@@ -1695,6 +1695,562 @@
   }
 
   /* ----------------------------------------------------------------
+     4b. Progressive Book & Video Covers + Quick Cover Modal (Desktop)
+     ---------------------------------------------------------------- */
+  body.lute-app-ui.lute-books-listing table#booktable tbody:has(tr.has-book-cover),
+  body.lute-app-ui.lute-books-listing table#booktable tbody:has(tr.has-book-editorial) {
+    align-items: stretch !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover,
+  body.lute-app-ui.lute-books-listing table#booktable.stripe > tbody > tr.odd.has-book-cover,
+  body.lute-app-ui.lute-books-listing table#booktable.stripe > tbody > tr.even.has-book-cover,
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial,
+  body.lute-app-ui.lute-books-listing table#booktable.stripe > tbody > tr.odd.has-book-editorial,
+  body.lute-app-ui.lute-books-listing table#booktable.stripe > tbody > tr.even.has-book-editorial {
+    grid-template-areas:
+      "cover cover cover"
+      "title title actions"
+      "lang tags tags"
+      "status status status"
+      "words words lastread" !important;
+    grid-template-rows: auto auto auto 1fr auto !important;
+    overflow: visible !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover > td.col-book-title,
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial > td.col-book-title {
+    display: contents !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover td.col-book-title .book-title-wrap,
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial td.col-book-title .book-title-wrap {
+    grid-area: title !important;
+    min-width: 0 !important;
+    align-self: start !important;
+  }
+
+  /* Idea 2: Editorial Book-Poster fallback (Desktop) */
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial {
+    --ed-bg-1: #1b2434;
+    --ed-bg-2: #141923;
+    --ed-accent: #74c0fc;
+    grid-area: cover !important;
+    position: relative !important;
+    display: block !important;
+    aspect-ratio: 16 / 9 !important;
+    margin: -16px -18px 14px -18px !important;
+    border-radius: 11px 11px 0 0 !important;
+    overflow: hidden !important;
+    background: linear-gradient(135deg, var(--ed-bg-1) 0%, var(--ed-bg-2) 100%) !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    text-decoration: none !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Dark mode palettes (0..5) */
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-0 {
+    --ed-bg-1: #1b2434;
+    --ed-bg-2: #141923;
+    --ed-accent: #74c0fc;
+  }
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-1 {
+    --ed-bg-1: #2a1e2e;
+    --ed-bg-2: #191520;
+    --ed-accent: #da77f2;
+  }
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-2 {
+    --ed-bg-1: #192925;
+    --ed-bg-2: #131c1a;
+    --ed-accent: #63e6be;
+  }
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-3 {
+    --ed-bg-1: #2b211b;
+    --ed-bg-2: #1a1614;
+    --ed-accent: #ffc078;
+  }
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-4 {
+    --ed-bg-1: #162730;
+    --ed-bg-2: #121b21;
+    --ed-accent: #66d9e8;
+  }
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-5 {
+    --ed-bg-1: #212233;
+    --ed-bg-2: #161722;
+    --ed-accent: #91a7ff;
+  }
+
+  /* Light mode paper palettes (0..5) */
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-0 {
+    --ed-bg-1: #e9eff7;
+    --ed-bg-2: #f4f7fb;
+    --ed-accent: #1971c2;
+  }
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-1 {
+    --ed-bg-1: #f3ebf5;
+    --ed-bg-2: #f9f4fa;
+    --ed-accent: #862e9c;
+  }
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-2 {
+    --ed-bg-1: #e8f3ef;
+    --ed-bg-2: #f3f9f6;
+    --ed-accent: #099268;
+  }
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-3 {
+    --ed-bg-1: #f6efe7;
+    --ed-bg-2: #faf6f1;
+    --ed-accent: #d9480f;
+  }
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-4 {
+    --ed-bg-1: #e6f3f6;
+    --ed-bg-2: #f2f9fa;
+    --ed-accent: #0c8599;
+  }
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial.tone-5 {
+    --ed-bg-1: #eceefa;
+    --ed-bg-2: #f5f6fc;
+    --ed-accent: #3b5bdb;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-spine {
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 14px !important;
+    width: 2px !important;
+    pointer-events: none !important;
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.08)) !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-spine {
+    background: linear-gradient(to right, rgba(15, 23, 42, 0.09), rgba(255, 255, 255, 0.75)) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-monogram {
+    position: absolute !important;
+    right: 14px !important;
+    top: -14px !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 132px !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    color: var(--ed-accent) !important;
+    opacity: 0.13 !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    transition: opacity 0.18s ease !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-monogram {
+    opacity: 0.14 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial:hover a.book-card-cover.is-editorial .book-editorial-monogram {
+    opacity: 0.18 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-eyebrow {
+    position: absolute !important;
+    top: 14px !important;
+    left: 26px !important;
+    max-width: calc(100% - 110px) !important;
+    padding: 3px 8px !important;
+    border-radius: 6px !important;
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    background: rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: rgba(255, 255, 255, 0.78) !important;
+    z-index: 2 !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-eyebrow {
+    background: rgba(255, 255, 255, 0.72) !important;
+    border-color: rgba(15, 23, 42, 0.12) !important;
+    color: #343a40 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-copy {
+    position: absolute !important;
+    left: 26px !important;
+    right: 48px !important;
+    bottom: 15px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+    z-index: 2 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-title {
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 18.5px !important;
+    font-weight: 400 !important;
+    line-height: 1.22 !important;
+    color: #f1f3f5 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    word-break: break-word !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-title {
+    color: #1a1b1e !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-subtitle {
+    font-size: 10.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    color: rgba(255, 255, 255, 0.56) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-subtitle {
+    color: rgba(33, 37, 41, 0.62) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-icon {
+    position: absolute !important;
+    right: 14px !important;
+    bottom: 13px !important;
+    width: 22px !important;
+    height: 22px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: var(--ed-accent) !important;
+    opacity: 0.45 !important;
+    pointer-events: none !important;
+    z-index: 2 !important;
+    transition: opacity 0.18s ease, transform 0.18s ease !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial a.book-card-cover.is-editorial .book-editorial-icon svg {
+    width: 100% !important;
+    height: 100% !important;
+    display: block !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-editorial:hover a.book-card-cover.is-editorial .book-editorial-icon {
+    opacity: 0.78 !important;
+    transform: translateY(-1px) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover a.book-card-cover {
+    grid-area: cover !important;
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    aspect-ratio: 16 / 9 !important;
+    margin: -16px -18px 14px -18px !important;
+    border-radius: 11px 11px 0 0 !important;
+    overflow: hidden !important;
+    background-color: var(--surface-elevated) !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    text-decoration: none !important;
+    line-height: 0 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover a.book-card-cover.is-cover .book-card-cover-fg {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
+    transition: transform 0.25s ease !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover:hover a.book-card-cover.is-cover .book-card-cover-fg {
+    transform: scale(1.02) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover a.book-card-cover.is-contain .book-card-cover-bg {
+    position: absolute !important;
+    inset: -16px !important;
+    width: calc(100% + 32px) !important;
+    height: calc(100% + 32px) !important;
+    object-fit: cover !important;
+    filter: blur(16px) brightness(0.62) !important;
+    transform: scale(1.1) !important;
+    pointer-events: none !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover a.book-card-cover.is-contain .book-card-cover-fg {
+    position: relative !important;
+    z-index: 1 !important;
+    height: 90% !important;
+    width: auto !important;
+    max-width: 82% !important;
+    object-fit: contain !important;
+    border-radius: 4px !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+    display: block !important;
+    transition: transform 0.25s ease !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover:hover a.book-card-cover.is-contain .book-card-cover-fg {
+    transform: scale(1.02) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing table#booktable tbody tr.has-book-cover .book-cover-media-badge {
+    position: absolute !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    z-index: 2 !important;
+    padding: 3px 7px !important;
+    border-radius: 6px !important;
+    background: rgba(15, 16, 19, 0.78) !important;
+    color: #fff !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    pointer-events: none !important;
+  }
+
+  /* Quick Set Cover Modal (Desktop) */
+  body.lute-app-ui.lute-books-listing #book-cover-modal-backdrop {
+    display: none;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2100 !important;
+    background: rgba(0, 0, 0, 0.58) !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 20px !important;
+    box-sizing: border-box !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal-backdrop.is-open {
+    display: flex !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal {
+    width: 440px !important;
+    max-width: 100% !important;
+    background-color: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--shadow-lg) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    color: var(--text-main) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-header {
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    padding: 16px 18px 12px 18px !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-heading {
+    min-width: 0 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-kicker {
+    display: block !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    color: var(--text-muted) !important;
+    margin-bottom: 2px !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal #book-cover-modal-title {
+    margin: 0 !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: var(--text-bright) !important;
+    line-height: 1.3 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-close {
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    border-radius: 6px !important;
+    border: 1px solid var(--border) !important;
+    background-color: var(--surface-elevated) !important;
+    color: var(--text-main) !important;
+    font-size: 18px !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-close:hover {
+    background-color: var(--hover-tint) !important;
+    color: var(--text-bright) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-body {
+    padding: 16px 18px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-preview {
+    width: 100% !important;
+    aspect-ratio: 16 / 9 !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background-color: var(--surface-elevated) !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-preview-img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+    display: block !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-preview-empty {
+    font-size: 12.5px !important;
+    color: var(--text-muted) !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-field {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-field label {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--text-subtle) !important;
+    margin: 0 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal input[type="file"],
+  body.lute-app-ui.lute-books-listing #book-cover-modal input[type="url"] {
+    width: 100% !important;
+    box-sizing: border-box !important;
+    border-radius: 6px !important;
+    border: 1px solid var(--border) !important;
+    background-color: var(--surface-elevated) !important;
+    color: var(--text-bright) !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    padding: 7px 10px !important;
+    margin: 0 !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal input[type="url"]:focus {
+    outline: none !important;
+    border-color: var(--primary) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-error {
+    font-size: 12.5px !important;
+    color: var(--danger) !important;
+    background-color: var(--danger-soft) !important;
+    border: 1px solid var(--danger-border) !important;
+    border-radius: 6px !important;
+    padding: 8px 10px !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-footer {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    padding: 12px 18px 16px 18px !important;
+    border-top: 1px solid var(--border) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-actions-right {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin-left: auto !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn {
+    height: 34px !important;
+    padding: 0 14px !important;
+    margin: 0 !important;
+    border-radius: 6px !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+    box-sizing: border-box !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn:disabled {
+    opacity: 0.6 !important;
+    cursor: not-allowed !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-secondary {
+    background-color: var(--surface-elevated) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text-main) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-secondary:hover:not(:disabled) {
+    background-color: var(--hover-tint) !important;
+    color: var(--text-bright) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-primary {
+    background-color: var(--primary) !important;
+    border: 1px solid var(--primary) !important;
+    color: #FFFFFF !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-primary:hover:not(:disabled) {
+    background-color: var(--primary-hover) !important;
+    border-color: var(--primary-hover) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-danger {
+    background-color: var(--danger-soft) !important;
+    border: 1px solid var(--danger-border) !important;
+    color: var(--danger) !important;
+  }
+
+  body.lute-app-ui.lute-books-listing #book-cover-modal .book-cover-modal-btn.is-danger:hover:not(:disabled) {
+    background-color: var(--danger) !important;
+    border-color: var(--danger) !important;
+    color: #FFFFFF !important;
+  }
+
+  /* ----------------------------------------------------------------
      5. Bottom Pagination
      ---------------------------------------------------------------- */
   body.lute-app-ui.lute-books-listing #booktable_wrapper div.dt-layout-row:last-child {

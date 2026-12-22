@@ -2,6 +2,7 @@
 /book routes.
 """
 
+import io
 import json
 import os
 import shutil
@@ -33,7 +34,14 @@ from lute.models.repositories import (
     LanguageRepository,
 )
 from lute.book.model import Book, Repository
-from lute.media.service import get_book_media
+from lute.media.service import (
+    MAX_COVER_BYTES,
+    delete_book_cover,
+    extract_epub_cover_bytes,
+    get_book_media,
+    get_books_cover_meta,
+    save_book_cover_bytes,
+)
 from lute.stats.service import get_known_word_counts_by_language
 
 
@@ -132,9 +140,25 @@ def new():
 
     if form.validate_on_submit():
         try:
+            raw_epub = None
+            epub_cover_bytes = None
+            tfd = form.textfile.data
+            if tfd and tfd.filename and tfd.filename.lower().endswith(".epub"):
+                try:
+                    raw_epub = tfd.stream.read()
+                    epub_cover_bytes = extract_epub_cover_bytes(raw_epub)
+                except Exception:
+                    epub_cover_bytes = None
             form.populate_obj(b)
+            if raw_epub is not None:
+                b.text_stream = io.BytesIO(raw_epub)
             svc = BookService()
             book = svc.import_book(b, db.session)
+            if epub_cover_bytes:
+                try:
+                    save_book_cover_bytes(book.id, epub_cover_bytes, source_type="epub")
+                except Exception:
+                    pass
             return redirect(f"/read/{book.id}/page/1", 302)
         except BookImportException as e:
             flash(e.message, "notice")
@@ -163,6 +187,10 @@ def edit(bookid):
     form = EditBookForm(obj=b)
     media_info = get_book_media(bookid)
     has_media_sync = bool(media_info)
+    try:
+        cover_meta = get_books_cover_meta([bookid]).get(bookid)
+    except Exception:
+        cover_meta = None
 
     if form.validate_on_submit():
         if has_media_sync:
@@ -170,6 +198,19 @@ def edit(bookid):
         form.populate_obj(b)
         svc = BookService()
         svc.import_book(b, db.session)
+        try:
+            if request.form.get("remove_cover") == "1":
+                delete_book_cover(bookid)
+            else:
+                cover_file = request.files.get("cover_file")
+                if cover_file and cover_file.filename:
+                    raw = cover_file.stream.read(MAX_COVER_BYTES + 1)
+                    _, cext = os.path.splitext(cover_file.filename)
+                    save_book_cover_bytes(
+                        bookid, raw, source_type="manual", original_ext=cext.lower()
+                    )
+        except Exception as e:
+            flash(f"Cover image could not be updated: {str(e)}", "notice")
         flash(f"{b.title} updated.")
         return redirect("/", 302)
 
@@ -183,6 +224,7 @@ def edit(bookid):
         tags=repo.get_book_tags(),
         allowed_extensions=ALLOWED_AUDIO_EXTENSIONS,
         has_media_sync=has_media_sync,
+        cover_meta=cover_meta,
     )
 
 
@@ -234,6 +276,10 @@ def delete(bookid):
             shutil.rmtree(img_dir, ignore_errors=True)
         db.session.delete(b)
         db.session.commit()
+        try:
+            delete_book_cover(bookid)
+        except Exception:
+            pass
     return redirect("/", 302)
 
 

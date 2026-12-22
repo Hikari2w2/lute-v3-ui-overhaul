@@ -15,13 +15,18 @@ from lute.media.service import (
     ALLOWED_AUDIO_EXTS,
     ALLOWED_MEDIA_EXTS,
     ALLOWED_VIDEO_EXTS,
+    MAX_COVER_BYTES,
     create_synced_book,
+    delete_book_cover,
     extract_local_subtitles,
+    fetch_image_bytes_from_url,
     fetch_youtube_metadata_and_subtitles,
     get_all_book_cues,
+    get_book_cover_info,
     get_book_media,
     get_media_duration,
     get_page_cues,
+    save_book_cover_bytes,
     save_book_media_progress,
 )
 
@@ -215,3 +220,59 @@ def stream_media(book_id):
         mime = "video/mp4" if ext.lower() in ALLOWED_VIDEO_EXTS else "audio/mpeg"
 
     return send_file(path, mimetype=mime, conditional=True, max_age=0)
+
+
+_COVER_MIME_MAP = {
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+}
+
+
+@bp.route("/cover/<int:book_id>", methods=["GET"])
+def serve_book_cover(book_id):
+    """Serve cached cover image for a book (with lazy YouTube fetch fallback)."""
+    info = get_book_cover_info(book_id)
+    if not info or not info.get("abs_path") or not os.path.isfile(info["abs_path"]):
+        return ("", 404)
+    _, ext = os.path.splitext(info["abs_path"])
+    mime = _COVER_MIME_MAP.get(ext.lower()) or mimetypes.guess_type(info["abs_path"])[0] or "image/jpeg"
+    resp = send_file(info["abs_path"], mimetype=mime, conditional=True)
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return resp
+
+
+@bp.route("/api/book/<int:book_id>/cover", methods=["POST"])
+def api_set_book_cover(book_id):
+    """Set or replace a book cover from an uploaded file or an HTTP/HTTPS image URL."""
+    try:
+        cover_file = request.files.get("cover_file")
+        if cover_file and cover_file.filename:
+            raw = cover_file.stream.read(MAX_COVER_BYTES + 1)
+            _, ext = os.path.splitext(cover_file.filename)
+            saved = save_book_cover_bytes(
+                book_id, raw, source_type="manual", original_ext=ext.lower()
+            )
+            return jsonify({"ok": True, **saved})
+
+        payload = request.get_json(silent=True) or {}
+        cover_url = (request.form.get("cover_url") or payload.get("cover_url") or "").strip()
+        if not cover_url:
+            return jsonify({"ok": False, "error": "Please select an image file or enter an image URL."}), 400
+
+        raw = fetch_image_bytes_from_url(cover_url)
+        saved = save_book_cover_bytes(book_id, raw, source_type="url")
+        return jsonify({"ok": True, **saved})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+
+@bp.route("/api/book/<int:book_id>/cover", methods=["DELETE"])
+def api_delete_book_cover(book_id):
+    """Delete a book's cover image."""
+    delete_book_cover(book_id)
+    return jsonify({"ok": True})

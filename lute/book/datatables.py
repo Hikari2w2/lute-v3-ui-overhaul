@@ -3,6 +3,7 @@ Show books in datatables.
 """
 
 from lute.utils.data_tables import DataTablesSqliteQuery, supported_parser_type_criteria
+from lute.media.service import get_books_cover_meta
 
 
 def get_data_tables_list(parameters, is_archived, session):
@@ -74,4 +75,20 @@ def get_data_tables_list(parameters, is_archived, session):
         base_sql += f" and LgID = {language_id}"
 
     connection = session.connection()
-    return DataTablesSqliteQuery.get_data(base_sql, parameters, connection)
+    result = DataTablesSqliteQuery.get_data(base_sql, parameters, connection)
+    rows = result.get("data") or []
+    if rows:
+        try:
+            cover_meta = get_books_cover_meta([r.get("BkID") for r in rows])
+        except Exception:
+            cover_meta = {}
+        for r in rows:
+            try:
+                bid = int(r.get("BkID"))
+            except (TypeError, ValueError):
+                bid = None
+            meta = cover_meta.get(bid) if bid is not None else None
+            r["CoverUrl"] = meta.get("cover_url", "") if meta else ""
+            r["CoverMode"] = meta.get("cover_mode", "contain") if meta else "contain"
+            r["MediaType"] = meta.get("media_type", "") if meta else ""
+    return result

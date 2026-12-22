@@ -6,14 +6,21 @@ and creates synced Lute books without altering lute.db schema.
 
 import glob
 import html
+import io
 import json
 import os
+import posixpath
 import re
 import shutil
 import sqlite3
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
+import zipfile
+import xml.etree.ElementTree as ET
 
 from flask import current_app
 from lute.book.model import Book as DTOBook
@@ -23,6 +30,9 @@ from lute.models.language import Language
 ALLOWED_VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov", ".m4v"}
 ALLOWED_AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus", ".wav", ".flac"}
 ALLOWED_MEDIA_EXTS = ALLOWED_VIDEO_EXTS | ALLOWED_AUDIO_EXTS
+MAX_COVER_BYTES = 10 * 1024 * 1024
+_YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 LANG_ISO_MAP = {
     "french": "fr",
@@ -85,6 +95,17 @@ def _init_media_db(db_path):
             """
             CREATE INDEX IF NOT EXISTS idx_book_cues_lookup
             ON book_cues (book_id, page_num, para_index);
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS book_covers (
+                book_id INTEGER PRIMARY KEY,
+                filename TEXT NOT NULL,
+                aspect_mode TEXT NOT NULL DEFAULT 'contain',
+                source_type TEXT NOT NULL DEFAULT 'manual',
+                updated_at INTEGER NOT NULL
+            );
             """
         )
         conn.commit()
@@ -517,6 +538,12 @@ def create_synced_book(
         )
         conn.commit()
 
+    if media_type == "youtube" and source_ref:
+        try:
+            ensure_youtube_cover(dbbook.id, source_ref)
+        except Exception:
+            pass
+
     return dbbook
 
 
@@ -621,3 +648,462 @@ def get_all_book_cues(book_id):
                 }
             )
         return pages
+
+
+def _detect_image_ext(raw_bytes):
+    """Detect image file extension from magic bytes, or return None."""
+    if not raw_bytes or len(raw_bytes) < 6:
+        return None
+    data = bytes(raw_bytes[:12])
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    return None
+
+
+def get_covers_dir():
+    """Return absolute path to DATAPATH/book_covers directory."""
+    datapath = current_app.config.get("DATAPATH") if current_app else "."
+    return os.path.join(datapath, "book_covers")
+
+
+def save_book_cover_bytes(book_id, raw_bytes, source_type="manual", original_ext=None):
+    """
+    Validate and store a book cover image in DATAPATH/book_covers/ and media_sync.db.
+    Uses Pillow (WebP <= 640px) when installed, falling back to magic-bytes storage.
+    """
+    bid = int(book_id)
+    if not raw_bytes or not isinstance(raw_bytes, (bytes, bytearray)):
+        raise ValueError("Image content is empty.")
+    raw = bytes(raw_bytes)
+    if len(raw) > MAX_COVER_BYTES:
+        raise ValueError("Image exceeds the 10 MB size limit.")
+
+    src = (source_type or "manual").strip().lower() or "manual"
+    covers_dir = get_covers_dir()
+    os.makedirs(covers_dir, exist_ok=True)
+
+    filename = None
+    aspect_mode = "cover" if src == "youtube" else "contain"
+
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        ext = _detect_image_ext(raw)
+        if not ext:
+            raise ValueError("Unsupported or invalid image format. Use JPEG, PNG, WEBP, or GIF.")
+        filename = f"cover_{bid}{ext}"
+        dest = os.path.join(covers_dir, filename)
+        tmp_path = f"{dest}.tmp"
+        try:
+            with open(tmp_path, "wb") as f:
+                f.write(raw)
+            os.replace(tmp_path, dest)
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            raise
+    else:
+        try:
+            with Image.open(io.BytesIO(raw)) as img:
+                img = ImageOps.exif_transpose(img)
+                if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                    rgba = img.convert("RGBA")
+                    bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    rgb = bg
+                else:
+                    rgb = img.convert("RGB")
+                rgb.thumbnail((640, 640))
+                w, h = rgb.size
+                aspect_mode = "cover" if (h > 0 and (w / h) >= 1.25) else "contain"
+                filename = f"cover_{bid}.webp"
+                dest = os.path.join(covers_dir, filename)
+                tmp_path = f"{dest}.tmp"
+                try:
+                    rgb.save(tmp_path, format="WEBP", quality=82, method=4)
+                    os.replace(tmp_path, dest)
+                except Exception:
+                    if os.path.exists(tmp_path):
+                        try:
+                            os.remove(tmp_path)
+                        except OSError:
+                            pass
+                    raise
+        except ValueError:
+            raise
+        except Exception as e:
+            raise ValueError(f"Invalid or corrupted image file: {e}") from e
+
+    db_path = get_media_db_path()
+    _init_media_db(db_path)
+
+    prev_filename = None
+    with sqlite3.connect(db_path, timeout=10.0) as conn:
+        row = conn.execute(
+            "SELECT filename FROM book_covers WHERE book_id = ?",
+            (bid,),
+        ).fetchone()
+        if row:
+            prev_filename = row[0]
+
+    # Remove any previous cover file with a different name/extension
+    candidates = set(glob.glob(os.path.join(covers_dir, f"cover_{bid}.*")))
+    if prev_filename:
+        candidates.add(os.path.join(covers_dir, os.path.basename(prev_filename)))
+    for old_path in candidates:
+        if os.path.basename(old_path) != filename and os.path.isfile(old_path):
+            try:
+                os.remove(old_path)
+            except OSError:
+                pass
+
+    updated_at = int(time.time())
+    with sqlite3.connect(db_path, timeout=10.0) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO book_covers (book_id, filename, aspect_mode, source_type, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (bid, filename, aspect_mode, src, updated_at),
+        )
+        conn.commit()
+
+    return {
+        "book_id": bid,
+        "filename": filename,
+        "aspect_mode": aspect_mode,
+        "source_type": src,
+        "updated_at": updated_at,
+        "cover_url": f"/media/cover/{bid}?v={updated_at}",
+    }
+
+
+def fetch_image_bytes_from_url(url, timeout=8):
+    """Download image bytes from an HTTP/HTTPS URL with strict size and type checks."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        raise ValueError("Image URL is empty.")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Only valid http:// or https:// image URLs are allowed.")
+
+    req = urllib.request.Request(
+        cleaned,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            )
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            content_type = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            raw = resp.read(MAX_COVER_BYTES + 1)
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"Could not download image (HTTP {e.code}).") from e
+    except Exception as e:
+        raise ValueError(f"Could not download image: {e}") from e
+
+    if not raw:
+        raise ValueError("Downloaded image is empty.")
+    if len(raw) > MAX_COVER_BYTES:
+        raise ValueError("Downloaded image exceeds the 10 MB size limit.")
+    if not (content_type.startswith("image/") or _detect_image_ext(raw) is not None):
+        raise ValueError("URL did not return a valid image.")
+    return raw
+
+
+def ensure_youtube_cover(book_id, video_id):
+    """Download and cache YouTube thumbnail for a synced video book. Never raises."""
+    vid = (video_id or "").strip()
+    if not _YOUTUBE_ID_RE.match(vid):
+        return None
+    for variant in ("maxresdefault.jpg", "hqdefault.jpg"):
+        url = f"https://i.ytimg.com/vi/{vid}/{variant}"
+        try:
+            raw = fetch_image_bytes_from_url(url, timeout=5)
+            return save_book_cover_bytes(book_id, raw, source_type="youtube")
+        except Exception:
+            continue
+    return None
+
+
+def extract_epub_cover_bytes(epub_bytes_or_stream):
+    """
+    Extract cover image bytes from an EPUB (zip archive) using stdlib zipfile + ElementTree.
+    Returns raw image bytes or None if no cover is found or archive is invalid.
+    """
+    if epub_bytes_or_stream is None:
+        return None
+
+    is_seekable = hasattr(epub_bytes_or_stream, "seek")
+    try:
+        if isinstance(epub_bytes_or_stream, (bytes, bytearray)):
+            stream = io.BytesIO(epub_bytes_or_stream)
+        elif is_seekable:
+            epub_bytes_or_stream.seek(0)
+            stream = epub_bytes_or_stream
+        else:
+            stream = io.BytesIO(epub_bytes_or_stream.read())
+
+        if not zipfile.is_zipfile(stream):
+            return None
+        stream.seek(0)
+
+        with zipfile.ZipFile(stream, "r") as z:
+            names_set = set(z.namelist())
+            names_lower = {n.lower(): n for n in names_set}
+
+            def _read_member(member_path):
+                if not member_path:
+                    return None
+                norm = posixpath.normpath(member_path).lstrip("/")
+                actual = norm if norm in names_set else names_lower.get(norm.lower())
+                if not actual:
+                    return None
+                data = z.read(actual)
+                if data and len(data) <= MAX_COVER_BYTES:
+                    return data
+                return None
+
+            container_xml = _read_member("META-INF/container.xml")
+            if not container_xml:
+                return None
+            container_tree = ET.fromstring(container_xml)
+            opf_path = None
+            for elem in container_tree.iter():
+                if elem.tag.rsplit("}", 1)[-1] == "rootfile":
+                    fp = elem.attrib.get("full-path")
+                    if fp:
+                        opf_path = fp.strip()
+                        break
+            if not opf_path:
+                return None
+
+            opf_xml = _read_member(opf_path)
+            if not opf_xml:
+                return None
+            opf_dir = posixpath.dirname(opf_path)
+            opf_tree = ET.fromstring(opf_xml)
+
+            items = []
+            items_by_id = {}
+            meta_cover_id = None
+            for elem in opf_tree.iter():
+                tag = elem.tag.rsplit("}", 1)[-1]
+                if tag == "item":
+                    item = {
+                        "id": (elem.attrib.get("id") or "").strip(),
+                        "href": (elem.attrib.get("href") or "").strip(),
+                        "media_type": (elem.attrib.get("media-type") or "").strip().lower(),
+                        "properties": (elem.attrib.get("properties") or "").strip().lower().split(),
+                    }
+                    items.append(item)
+                    if item["id"]:
+                        items_by_id[item["id"]] = item
+                elif tag == "meta" and (elem.attrib.get("name") or "").strip().lower() == "cover":
+                    content = (elem.attrib.get("content") or "").strip()
+                    if content:
+                        meta_cover_id = content
+
+            def _resolve_href(href):
+                if not href:
+                    return None
+                clean = urllib.parse.unquote(href.split("#", 1)[0].split("?", 1)[0])
+                if clean.startswith("/"):
+                    return clean.lstrip("/")
+                return posixpath.normpath(posixpath.join(opf_dir, clean))
+
+            def _is_image_item(item):
+                if item["media_type"].startswith("image/"):
+                    return True
+                _, ext = posixpath.splitext(item["href"].lower())
+                return ext in _IMAGE_EXTS
+
+            # Priority 1: EPUB 3 properties="cover-image"
+            for item in items:
+                if "cover-image" in item["properties"] and item["href"]:
+                    data = _read_member(_resolve_href(item["href"]))
+                    if data:
+                        return data
+
+            # Priority 2: EPUB 2 <meta name="cover" content="ID">
+            if meta_cover_id:
+                target = items_by_id.get(meta_cover_id)
+                if target and target["href"]:
+                    data = _read_member(_resolve_href(target["href"]))
+                    if data:
+                        return data
+                data = _read_member(_resolve_href(meta_cover_id))
+                if data:
+                    return data
+
+            # Priority 3: Fallback image item whose id or href mentions "cover"
+            for item in items:
+                if not _is_image_item(item):
+                    continue
+                if "cover" in item["id"].lower() or "cover" in item["href"].lower():
+                    data = _read_member(_resolve_href(item["href"]))
+                    if data:
+                        return data
+
+            return None
+    except Exception:
+        return None
+    finally:
+        if is_seekable:
+            try:
+                epub_bytes_or_stream.seek(0)
+            except Exception:
+                pass
+
+
+def get_book_cover_info(book_id):
+    """
+    Return cover row + abs_path if stored file exists on disk.
+    Lazily fetches YouTube thumbnail once if book has media_type == 'youtube'.
+    """
+    bid = int(book_id)
+    db_path = get_media_db_path()
+    if not os.path.exists(db_path):
+        return None
+    _init_media_db(db_path)
+
+    covers_dir = get_covers_dir()
+    yt_source_ref = None
+    with sqlite3.connect(db_path, timeout=10.0) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT book_id, filename, aspect_mode, source_type, updated_at FROM book_covers WHERE book_id = ?",
+            (bid,),
+        ).fetchone()
+        if row:
+            abs_path = os.path.join(covers_dir, os.path.basename(row["filename"]))
+            if os.path.isfile(abs_path):
+                return {
+                    "book_id": row["book_id"],
+                    "filename": row["filename"],
+                    "aspect_mode": row["aspect_mode"],
+                    "source_type": row["source_type"],
+                    "updated_at": row["updated_at"],
+                    "abs_path": abs_path,
+                    "cover_url": f"/media/cover/{bid}?v={row['updated_at']}",
+                }
+        media_row = conn.execute(
+            "SELECT media_type, source_ref FROM book_media WHERE book_id = ?",
+            (bid,),
+        ).fetchone()
+        if media_row and media_row["media_type"] == "youtube" and media_row["source_ref"]:
+            yt_source_ref = media_row["source_ref"]
+
+    if yt_source_ref:
+        saved = ensure_youtube_cover(bid, yt_source_ref)
+        if saved:
+            abs_path = os.path.join(covers_dir, os.path.basename(saved["filename"]))
+            if os.path.isfile(abs_path):
+                saved["abs_path"] = abs_path
+                return saved
+    return None
+
+
+def get_books_cover_meta(book_ids):
+    """
+    Batch-fetch cover URL, cover mode, and media_type for a list of book IDs.
+    Returns {int(book_id): {"cover_url": str, "cover_mode": "cover"|"contain", "media_type": str}}.
+    """
+    clean_ids = []
+    for raw_id in (book_ids or []):
+        try:
+            clean_ids.append(int(raw_id))
+        except (TypeError, ValueError):
+            continue
+    if not clean_ids:
+        return {}
+
+    unique_ids = list(dict.fromkeys(clean_ids))
+    db_path = get_media_db_path()
+    if not os.path.exists(db_path):
+        return {}
+    _init_media_db(db_path)
+
+    covers_dir = get_covers_dir()
+    placeholders = ",".join("?" for _ in unique_ids)
+    cover_rows = {}
+    media_rows = {}
+
+    with sqlite3.connect(db_path, timeout=10.0) as conn:
+        conn.row_factory = sqlite3.Row
+        for r in conn.execute(
+            f"SELECT book_id, filename, aspect_mode, updated_at FROM book_covers WHERE book_id IN ({placeholders})",
+            unique_ids,
+        ).fetchall():
+            cover_rows[int(r["book_id"])] = r
+        for r in conn.execute(
+            f"SELECT book_id, media_type, source_ref FROM book_media WHERE book_id IN ({placeholders})",
+            unique_ids,
+        ).fetchall():
+            media_rows[int(r["book_id"])] = r
+
+    result = {}
+    for bid in unique_ids:
+        c_row = cover_rows.get(bid)
+        m_row = media_rows.get(bid)
+        media_type = m_row["media_type"] if m_row and m_row["media_type"] else ""
+
+        cover_url = ""
+        cover_mode = "contain"
+        if c_row:
+            abs_path = os.path.join(covers_dir, os.path.basename(c_row["filename"]))
+            if os.path.isfile(abs_path):
+                cover_url = f"/media/cover/{bid}?v={c_row['updated_at']}"
+                cover_mode = "cover" if c_row["aspect_mode"] == "cover" else "contain"
+
+        if not cover_url and media_type == "youtube" and m_row and m_row["source_ref"]:
+            cover_url = f"/media/cover/{bid}?v=yt"
+            cover_mode = "cover"
+
+        if cover_url or media_type:
+            result[bid] = {
+                "cover_url": cover_url,
+                "cover_mode": cover_mode,
+                "media_type": media_type,
+            }
+    return result
+
+
+def delete_book_cover(book_id):
+    """Remove cover image file(s) from disk and row from book_covers table."""
+    bid = int(book_id)
+    covers_dir = get_covers_dir()
+    db_path = get_media_db_path()
+    candidates = set(glob.glob(os.path.join(covers_dir, f"cover_{bid}.*")))
+
+    if os.path.exists(db_path):
+        _init_media_db(db_path)
+        with sqlite3.connect(db_path, timeout=10.0) as conn:
+            row = conn.execute(
+                "SELECT filename FROM book_covers WHERE book_id = ?",
+                (bid,),
+            ).fetchone()
+            if row and row[0]:
+                candidates.add(os.path.join(covers_dir, os.path.basename(row[0])))
+            conn.execute("DELETE FROM book_covers WHERE book_id = ?", (bid,))
+            conn.commit()
+
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return True
