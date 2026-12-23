@@ -253,6 +253,8 @@ def prepare_audio_mp3(source_mode, source_ref, workdir, on_progress=None):
         }
 
     if source_mode == "local":
+        from lute.media.service import ALLOWED_VIDEO_EXTS
+
         clean_path = (source_ref or "").strip().strip('"').strip("'")
         if not clean_path or not os.path.isfile(clean_path):
             raise ValueError(f"Local media file not found: {clean_path}")
@@ -264,8 +266,7 @@ def prepare_audio_mp3(source_mode, source_ref, workdir, on_progress=None):
         duration = probe_audio_duration(out_mp3) or probe_audio_duration(clean_path)
         fallback_title = os.path.splitext(os.path.basename(clean_path))[0].replace("_", " ")
         ext = os.path.splitext(clean_path)[1].lower()
-        video_exts = {".mp4", ".webm", ".mkv", ".mov", ".m4v"}
-        media_type = "local_video" if ext in video_exts else "local_audio"
+        media_type = "local_video" if ext in ALLOWED_VIDEO_EXTS else "local_audio"
         return out_mp3, duration, {
             "video_id": None,
             "title": fallback_title[:180],
@@ -860,6 +861,8 @@ def start_transcription_job(
     language_id,
     is_cjk,
     options,
+    upload_token=None,
+    suggested_title=None,
 ):
     """Launch a background transcription job and return its `job_id`."""
     job_id = uuid.uuid4().hex
@@ -918,11 +921,12 @@ def start_transcription_job(
                     "provider": provider,
                     "language_id": int(language_id) if language_id else None,
                     "video_id": meta.get("video_id"),
-                    "title": meta.get("title"),
+                    "title": (suggested_title or meta.get("title")),
                     "duration": float(duration_sec or (raw_cues[-1]["end_sec"] if raw_cues else 0.0)),
                     "source_ref": meta.get("source_ref"),
                     "source_url": meta.get("source_url"),
                     "media_type": meta.get("media_type"),
+                    "upload_token": upload_token or None,
                     "raw_cues": raw_cues,
                     "has_word_timings": has_words,
                 }
@@ -936,6 +940,7 @@ def start_transcription_job(
                     "media_type": preview_entry["media_type"],
                     "source_ref": preview_entry["source_ref"],
                     "source_url": preview_entry["source_url"],
+                    "upload_token": preview_entry["upload_token"],
                     "raw_cues": raw_cues,
                     "provider": provider,
                     "has_word_timings": has_words,

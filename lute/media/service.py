@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -1057,6 +1058,395 @@ def analyze_cues_difficulty(session, language_id, cues, words_per_page=250):
     }
 
 
+def find_sibling_subtitle(media_path):
+    """Return path to the first sibling .srt/.vtt subtitle next to media_path, or None."""
+    if not media_path:
+        return None
+    base, _ = os.path.splitext(media_path)
+    for ext in (".srt", ".vtt", ".SRT", ".VTT"):
+        candidate = base + ext
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def get_local_media_root():
+    """Return configured local media root (realpath) if it exists and is a directory, else ''."""
+    from lute.ai.service import get_setting
+
+    raw = (get_setting("media_local_dir", "") or "").strip().strip('"').strip("'")
+    if not raw:
+        return ""
+    expanded = os.path.expanduser(raw)
+    if os.path.isdir(expanded):
+        return os.path.realpath(expanded)
+    return ""
+
+
+def set_local_media_root(raw_path):
+    """Validate and save media_local_dir in ai_settings (empty string clears it)."""
+    from lute.ai.service import set_setting
+
+    cleaned = (raw_path or "").strip().strip('"').strip("'")
+    if not cleaned:
+        set_setting("media_local_dir", "")
+        return ""
+    expanded = os.path.expanduser(cleaned)
+    if not os.path.isdir(expanded):
+        raise ValueError(f"Directory not found: {expanded}")
+    real = os.path.realpath(expanded)
+    set_setting("media_local_dir", real)
+    return real
+
+
+def get_suggested_local_dirs():
+    """Return existing common media directories under the user's home directory."""
+    home = os.path.expanduser("~")
+    suggestions = []
+    seen = set()
+    for name in ("Videos", "Music", "Downloads", "Media"):
+        candidate = os.path.join(home, name)
+        if os.path.isdir(candidate):
+            real = os.path.realpath(candidate)
+            if real not in seen:
+                seen.add(real)
+                suggestions.append(real)
+    return suggestions
+
+
+def resolve_safe_local_path(rel_path=""):
+    """
+    Resolve a relative path strictly inside the configured local media root.
+    Raises ValueError if no root is configured, or PermissionError on traversal/external symlink.
+    """
+    root = get_local_media_root()
+    if not root:
+        raise ValueError("No local media folder configured.")
+    root_real = os.path.realpath(root)
+    rel = (rel_path or "").replace("\\", "/").lstrip("/")
+    target_real = os.path.realpath(os.path.join(root_real, rel)) if rel else root_real
+    try:
+        common = os.path.commonpath([root_real, target_real])
+    except ValueError as e:
+        raise PermissionError("Path escapes configured local media root.") from e
+    if common != root_real:
+        raise PermissionError("Path escapes configured local media root.")
+    return target_real
+
+
+def browse_local_media_dir(sub_path="", query=""):
+    """
+    List visible subdirectories and supported media files under the configured local root.
+    Detects sibling .srt/.vtt subtitles for each media file.
+    """
+    root_real = get_local_media_root()
+    if not root_real:
+        return {
+            "root_dir": "",
+            "current_rel": "",
+            "parent_rel_path": None,
+            "breadcrumbs": [],
+            "items": [],
+        }
+
+    dir_real = resolve_safe_local_path(sub_path)
+    if not os.path.isdir(dir_real):
+        raise ValueError(f"Directory not found: {sub_path or root_real}")
+
+    current_rel = "" if dir_real == root_real else os.path.relpath(dir_real, root_real).replace(os.sep, "/")
+    if not current_rel:
+        parent_rel_path = None
+    else:
+        parent = os.path.dirname(current_rel)
+        parent_rel_path = "" if parent in ("", ".") else parent.replace(os.sep, "/")
+
+    root_label = os.path.basename(root_real) or root_real
+    breadcrumbs = [{"label": root_label, "rel_path": ""}]
+    if current_rel:
+        acc = []
+        for part in current_rel.split("/"):
+            acc.append(part)
+            breadcrumbs.append({"label": part, "rel_path": "/".join(acc)})
+
+    q = (query or "").strip().lower()
+    dirs = []
+    files = []
+
+    with os.scandir(dir_real) as entries:
+        for entry in entries:
+            name = entry.name
+            if name.startswith("."):
+                continue
+            if q and q not in name.lower():
+                continue
+            try:
+                entry_real = os.path.realpath(entry.path)
+                if os.path.commonpath([root_real, entry_real]) != root_real:
+                    continue
+                is_dir = os.path.isdir(entry_real)
+            except (OSError, ValueError):
+                continue
+
+            item_rel = os.path.relpath(os.path.join(dir_real, name), root_real).replace(os.sep, "/")
+            if is_dir:
+                dirs.append({
+                    "name": name,
+                    "rel_path": item_rel,
+                    "abs_path": entry_real,
+                    "is_dir": True,
+                })
+                continue
+
+            _, ext = os.path.splitext(name)
+            ext_lower = ext.lower()
+            if ext_lower not in ALLOWED_MEDIA_EXTS:
+                continue
+
+            try:
+                st = os.stat(entry_real)
+                size_bytes = int(st.st_size)
+                mtime = float(st.st_mtime)
+            except OSError:
+                continue
+
+            sib_path = find_sibling_subtitle(entry_real)
+            sib_name = os.path.basename(sib_path) if sib_path else None
+            sib_ext = os.path.splitext(sib_name)[1].lstrip(".").upper() if sib_name else None
+            files.append({
+                "name": name,
+                "rel_path": item_rel,
+                "abs_path": entry_real,
+                "is_dir": False,
+                "media_type": "local_video" if ext_lower in ALLOWED_VIDEO_EXTS else "local_audio",
+                "size_bytes": size_bytes,
+                "mtime": mtime,
+                "has_sibling_sub": bool(sib_path),
+                "sibling_sub_name": sib_name,
+                "sibling_sub_ext": sib_ext,
+            })
+
+    dirs.sort(key=lambda d: d["name"].lower())
+    files.sort(key=lambda f: (-f["mtime"], f["name"].lower()))
+
+    return {
+        "root_dir": root_real,
+        "current_rel": current_rel,
+        "parent_rel_path": parent_rel_path,
+        "breadcrumbs": breadcrumbs,
+        "items": dirs + files,
+    }
+
+
+_UPLOAD_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+_UPLOAD_STAGING_LOCK = threading.Lock()
+_UPLOAD_STAGING = {}
+
+
+def get_media_uploads_dir():
+    """Return absolute path to DATAPATH/media_uploads directory."""
+    datapath = current_app.config.get("DATAPATH") if current_app else "."
+    return os.path.join(datapath, "media_uploads")
+
+
+def get_media_uploads_tmp_dir():
+    """Return absolute path to DATAPATH/media_uploads/_tmp staging directory."""
+    return os.path.join(get_media_uploads_dir(), "_tmp")
+
+
+def cleanup_stale_upload_staging(max_age_hours=24):
+    """Remove staged upload files older than max_age_hours from media_uploads/_tmp/."""
+    tmp_dir = get_media_uploads_tmp_dir()
+    if not os.path.isdir(tmp_dir):
+        return 0
+    cutoff = time.time() - (max(1, int(max_age_hours)) * 3600)
+    removed = 0
+    try:
+        names = list(os.listdir(tmp_dir))
+    except OSError:
+        return 0
+
+    removed_tokens = set()
+    for name in names:
+        path = os.path.join(tmp_dir, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            if os.path.getmtime(path) < cutoff:
+                os.remove(path)
+                removed += 1
+                stem = os.path.splitext(name)[0]
+                if _UPLOAD_TOKEN_RE.match(stem):
+                    removed_tokens.add(stem)
+        except OSError:
+            pass
+
+    if removed_tokens:
+        with _UPLOAD_STAGING_LOCK:
+            for tok in removed_tokens:
+                _UPLOAD_STAGING.pop(tok, None)
+    return removed
+
+
+def save_staged_media_upload(file_storage):
+    """
+    Validate and save an uploaded audio/video file into DATAPATH/media_uploads/_tmp/.
+    Returns metadata dict with upload_token.
+    """
+    if file_storage is None or not (getattr(file_storage, "filename", "") or "").strip():
+        raise ValueError("Please select an audio or video file to upload.")
+
+    orig_filename = os.path.basename(file_storage.filename.strip())
+    stem, ext = os.path.splitext(orig_filename)
+    ext_lower = ext.lower()
+    if ext_lower not in ALLOWED_MEDIA_EXTS:
+        raise ValueError(
+            f"Unsupported file extension '{ext_lower}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
+        )
+
+    tmp_dir = get_media_uploads_tmp_dir()
+    os.makedirs(tmp_dir, exist_ok=True)
+    upload_token = uuid.uuid4().hex
+    staged_path = os.path.join(tmp_dir, f"{upload_token}{ext_lower}")
+
+    try:
+        file_storage.save(staged_path)
+        size_bytes = os.path.getsize(staged_path)
+        if size_bytes <= 0:
+            raise ValueError("Uploaded media file is empty.")
+    except Exception:
+        if os.path.isfile(staged_path):
+            try:
+                os.remove(staged_path)
+            except OSError:
+                pass
+        raise
+
+    media_type = "local_video" if ext_lower in ALLOWED_VIDEO_EXTS else "local_audio"
+    duration_sec = float(get_media_duration(staged_path) or 0.0)
+    suggested_title = stem.replace("_", " ").strip()[:180] or orig_filename[:180]
+
+    entry = {
+        "upload_token": upload_token,
+        "staged_path": os.path.abspath(staged_path),
+        "ext": ext_lower,
+        "filename": orig_filename,
+        "suggested_title": suggested_title,
+        "media_type": media_type,
+        "size_bytes": int(size_bytes),
+        "duration_sec": duration_sec,
+        "created_at": time.time(),
+    }
+    with _UPLOAD_STAGING_LOCK:
+        _UPLOAD_STAGING[upload_token] = entry
+
+    return {
+        "upload_token": upload_token,
+        "filename": orig_filename,
+        "suggested_title": suggested_title,
+        "media_type": media_type,
+        "size_bytes": int(size_bytes),
+        "duration_sec": duration_sec,
+    }
+
+
+def get_staged_media_upload(upload_token):
+    """Look up a staged upload entry by token (with disk fallback after reload)."""
+    tok = (upload_token or "").strip().lower()
+    if not _UPLOAD_TOKEN_RE.match(tok):
+        return None
+
+    with _UPLOAD_STAGING_LOCK:
+        entry = _UPLOAD_STAGING.get(tok)
+        if entry:
+            if os.path.isfile(entry["staged_path"]):
+                return dict(entry)
+            _UPLOAD_STAGING.pop(tok, None)
+
+    tmp_dir = get_media_uploads_tmp_dir()
+    if not os.path.isdir(tmp_dir):
+        return None
+    for candidate in glob.glob(os.path.join(tmp_dir, f"{tok}.*")):
+        if not os.path.isfile(candidate):
+            continue
+        ext_lower = os.path.splitext(candidate)[1].lower()
+        if ext_lower not in ALLOWED_MEDIA_EXTS:
+            continue
+        try:
+            size_bytes = int(os.path.getsize(candidate))
+        except OSError:
+            continue
+        media_type = "local_video" if ext_lower in ALLOWED_VIDEO_EXTS else "local_audio"
+        duration_sec = float(get_media_duration(candidate) or 0.0)
+        reconstructed = {
+            "upload_token": tok,
+            "staged_path": os.path.abspath(candidate),
+            "ext": ext_lower,
+            "filename": os.path.basename(candidate),
+            "suggested_title": "Uploaded media",
+            "media_type": media_type,
+            "size_bytes": size_bytes,
+            "duration_sec": duration_sec,
+            "created_at": time.time(),
+        }
+        with _UPLOAD_STAGING_LOCK:
+            _UPLOAD_STAGING[tok] = reconstructed
+        return dict(reconstructed)
+    return None
+
+
+def delete_staged_media_upload(upload_token):
+    """Delete a staged upload file from media_uploads/_tmp/ and remove its registry entry."""
+    tok = (upload_token or "").strip().lower()
+    if not _UPLOAD_TOKEN_RE.match(tok):
+        return False
+
+    entry = None
+    with _UPLOAD_STAGING_LOCK:
+        entry = _UPLOAD_STAGING.pop(tok, None)
+
+    deleted = False
+    paths = set()
+    if entry and entry.get("staged_path"):
+        paths.add(entry["staged_path"])
+    tmp_dir = get_media_uploads_tmp_dir()
+    if os.path.isdir(tmp_dir):
+        for candidate in glob.glob(os.path.join(tmp_dir, f"{tok}.*")):
+            paths.add(candidate)
+
+    for p in paths:
+        if os.path.isfile(p):
+            try:
+                os.remove(p)
+                deleted = True
+            except OSError:
+                pass
+    return deleted
+
+
+def promote_staged_media_upload(upload_token):
+    """
+    Atomically move a staged upload from _tmp/<token><ext> to media_uploads/<uuid><ext>.
+    Returns (permanent_abs_path, meta_dict).
+    """
+    staged = get_staged_media_upload(upload_token)
+    if not staged or not os.path.isfile(staged["staged_path"]):
+        raise ValueError("Uploaded media file expired or was not found. Please upload it again.")
+
+    uploads_dir = get_media_uploads_dir()
+    os.makedirs(uploads_dir, exist_ok=True)
+    permanent_path = os.path.join(uploads_dir, f"{uuid.uuid4().hex}{staged['ext']}")
+
+    try:
+        os.replace(staged["staged_path"], permanent_path)
+    except OSError:
+        shutil.move(staged["staged_path"], permanent_path)
+
+    with _UPLOAD_STAGING_LOCK:
+        _UPLOAD_STAGING.pop(staged["upload_token"], None)
+
+    return os.path.abspath(permanent_path), dict(staged)
+
+
 def extract_local_subtitles(media_path, uploaded_subtitle_stream=None, uploaded_filename=None):
     """
     Resolve subtitle cues for a local media file:
@@ -1072,14 +1462,12 @@ def extract_local_subtitles(media_path, uploaded_subtitle_stream=None, uploaded_
             if cues:
                 return cues
 
-    base, _ = os.path.splitext(media_path)
-    for ext in (".srt", ".vtt", ".SRT", ".VTT"):
-        candidate = base + ext
-        if os.path.exists(candidate):
-            with open(candidate, "r", encoding="utf-8-sig", errors="replace") as f:
-                cues = parse_subtitle_cues(f.read())
-                if cues:
-                    return cues
+    sib_path = find_sibling_subtitle(media_path)
+    if sib_path:
+        with open(sib_path, "r", encoding="utf-8-sig", errors="replace") as f:
+            cues = parse_subtitle_cues(f.read())
+            if cues:
+                return cues
 
     ffmpeg_bin = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
     if os.path.exists(ffmpeg_bin):
@@ -1850,14 +2238,48 @@ def delete_book_cover(book_id):
 
 
 def delete_book_media_sidecar(book_id):
-    """Purge all sidecar data (book_media, book_cues incl. word timings, and cover) for a book."""
+    """
+    Purge all sidecar data (book_media, book_cues incl. word timings, and cover) for a book.
+    Deletes the physical media file ONLY if it resides strictly inside DATAPATH/media_uploads/
+    and no other book references the same source_ref.
+    """
     bid = int(book_id)
     db_path = get_media_db_path()
+    source_ref = None
+    ref_count = 0
     if os.path.exists(db_path):
         _init_media_db(db_path)
         with sqlite3.connect(db_path, timeout=10.0) as conn:
+            row = conn.execute(
+                "SELECT source_ref FROM book_media WHERE book_id = ?",
+                (bid,),
+            ).fetchone()
+            if row and row[0]:
+                source_ref = str(row[0])
             conn.execute("DELETE FROM book_cues WHERE book_id = ?", (bid,))
             conn.execute("DELETE FROM book_media WHERE book_id = ?", (bid,))
+            if source_ref:
+                ref_count = int(
+                    conn.execute(
+                        "SELECT COUNT(*) FROM book_media WHERE source_ref = ?",
+                        (source_ref,),
+                    ).fetchone()[0]
+                    or 0
+                )
             conn.commit()
+
+    if source_ref and ref_count == 0 and os.path.isfile(source_ref):
+        try:
+            uploads_root = os.path.realpath(get_media_uploads_dir())
+            real_file = os.path.realpath(source_ref)
+            if (
+                os.path.commonpath([uploads_root, real_file]) == uploads_root
+                and real_file != uploads_root
+                and os.path.isfile(real_file)
+            ):
+                os.remove(real_file)
+        except (OSError, ValueError):
+            pass
+
     delete_book_cover(bid)
     return True

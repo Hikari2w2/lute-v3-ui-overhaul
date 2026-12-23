@@ -16,6 +16,16 @@
 
   var state = {
     mode: 'youtube',
+    localTab: 'library',
+    localRootDir: String(boot.localRootDir || ''),
+    localSubPath: '',
+    localSelectedPath: '',
+    localItems: [],
+    localLoadedOnce: false,
+    stagedUpload: null,
+    activeUploadXhr: null,
+    lastAutoTitle: '',
+    localSearchTimer: null,
     subtitleSource: 'track',
     lineGrouping: 'original',
     provider: 'gemini',
@@ -59,6 +69,32 @@
       return h + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
     }
     return m + ':' + String(r).padStart(2, '0');
+  }
+
+  function formatBytes(bytes) {
+    var b = Number(bytes) || 0;
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(b >= 100 * 1024 * 1024 ? 0 : 1) + ' MB';
+    return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  function extractFirstUrl(text) {
+    if (!text) return '';
+    var m = String(text).match(/https?:\/\/\S+/i);
+    return m ? m[0].replace(/[.,;:!?)\]}>"']+$/, '') : '';
+  }
+
+  function setAutoTitle(title) {
+    var clean = String(title || '').trim();
+    if (!clean) return;
+    var titleInput = $('media-title');
+    if (!titleInput) return;
+    var cur = titleInput.value.trim();
+    if (!cur || cur === state.lastAutoTitle) {
+      titleInput.value = clean;
+      state.lastAutoTitle = clean;
+    }
   }
 
   function getSelectedLanguageName() {
@@ -195,12 +231,115 @@
     }
   }
 
+  function openQuickImportModal() {
+    var modal = $('mi-quick-import-modal');
+    if (modal) modal.hidden = false;
+  }
+
+  function closeQuickImportModal() {
+    var modal = $('mi-quick-import-modal');
+    if (modal) modal.hidden = true;
+  }
+
+  function buildBookmarkletCode() {
+    var origin = window.location.origin;
+    return "javascript:(function(){window.open('" + origin + "/media/import?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank');})();";
+  }
+
+  function initBookmarklet() {
+    var link = $('mi-bookmarklet-link');
+    if (link) {
+      link.setAttribute('href', buildBookmarkletCode());
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+      });
+    }
+    var copyBtn = $('mi-copy-bookmarklet-btn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var code = buildBookmarkletCode();
+        var done = function () {
+          var prev = copyBtn.textContent;
+          copyBtn.textContent = 'Copied \u2713';
+          setTimeout(function () { copyBtn.textContent = prev || 'Copy Bookmarklet'; }, 1600);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(code).then(done).catch(function () {
+            window.prompt('Copy bookmarklet URL:', code);
+          });
+        } else {
+          window.prompt('Copy bookmarklet URL:', code);
+        }
+      });
+    }
+  }
+
+  async function pasteAndInspectYouTube() {
+    var ytInput = $('youtube_url');
+    setAlert($('mi-inspect-error'), '');
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      if (ytInput) ytInput.focus();
+      setAlert($('mi-inspect-error'), 'Clipboard access is unavailable in this browser. Paste the URL manually into the field.');
+      return;
+    }
+    try {
+      var text = await navigator.clipboard.readText();
+      var url = extractFirstUrl(text);
+      if (!url) {
+        if (ytInput) ytInput.focus();
+        setAlert($('mi-inspect-error'), 'No http(s) URL found in clipboard.');
+        return;
+      }
+      if (ytInput) ytInput.value = url;
+      inspectYouTube();
+    } catch (e) {
+      if (ytInput) ytInput.focus();
+      setAlert($('mi-inspect-error'), 'Clipboard read blocked by browser. Paste the URL manually into the field.');
+    }
+  }
+
   /* ----------------------------------------------------------------
      Mode / Subtitle source / Provider / Line grouping toggles
      ---------------------------------------------------------------- */
+  function setLocalTab(tab) {
+    state.localTab = tab === 'upload' ? 'upload' : 'library';
+    document.querySelectorAll('.mi-local-subswitch .mi-seg-btn').forEach(function (btn) {
+      var active = btn.getAttribute('data-local-tab') === state.localTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    show($('mi-local-panel-library'), state.localTab === 'library');
+    show($('mi-local-panel-upload'), state.localTab === 'upload');
+
+    var tokInput = $('mi-upload-token-input');
+    var pathInput = $('media_path');
+    if (state.localTab === 'library') {
+      if (tokInput) tokInput.value = '';
+      if (!state.localLoadedOnce) {
+        loadLocalConfig();
+      }
+    } else {
+      if (pathInput) pathInput.value = '';
+      state.localSelectedPath = '';
+      renderLocalFileList();
+      if (tokInput) {
+        tokInput.value = state.stagedUpload ? state.stagedUpload.upload_token : '';
+      }
+    }
+
+    setAlert($('mi-preview-error'), '');
+    clearPreviewState(true);
+    updateGeminiDiarizeWarning();
+  }
+
   function setMode(mode) {
     state.mode = mode === 'local' ? 'local' : 'youtube';
     $('media-mode-input').value = state.mode;
+
+    var sourceBar = document.querySelector('.mi-source-bar');
+    if (sourceBar) {
+      sourceBar.classList.toggle('is-local-mode', state.mode === 'local');
+    }
 
     document.querySelectorAll('.media-tab-btn').forEach(function (btn) {
       var active = btn.getAttribute('data-mode') === state.mode;
@@ -212,13 +351,25 @@
     show($('mi-source-local'), state.mode === 'local');
     show($('mi-sub-btn-track'), state.mode === 'youtube');
 
+    var tokInput = $('mi-upload-token-input');
     if (state.mode === 'local') {
       show($('mi-yt-preview-card'), false);
       if (state.subtitleSource === 'track') {
         setSubtitleSource('upload');
       }
-    } else if (state.inspected) {
-      show($('mi-yt-preview-card'), true);
+      if (tokInput) {
+        tokInput.value = (state.localTab === 'upload' && state.stagedUpload)
+          ? state.stagedUpload.upload_token
+          : '';
+      }
+      if (state.localTab === 'library' && !state.localLoadedOnce) {
+        loadLocalConfig();
+      }
+    } else {
+      if (tokInput) tokInput.value = '';
+      if (state.inspected) {
+        show($('mi-yt-preview-card'), true);
+      }
     }
 
     var uploadHint = $('mi-upload-hint');
@@ -231,6 +382,7 @@
     setAlert($('mi-inspect-error'), '');
     setAlert($('mi-preview-error'), '');
     clearPreviewState(true);
+    updateGeminiDiarizeWarning();
   }
 
   function setSubtitleSource(src) {
@@ -332,7 +484,12 @@
 
   function updateGeminiDiarizeWarning() {
     var checked = Boolean($('mi-gem-diarize') && $('mi-gem-diarize').checked);
-    var dur = state.inspected ? Number(state.inspected.duration || 0) : 0;
+    var dur = 0;
+    if (state.mode === 'local' && state.localTab === 'upload' && state.stagedUpload) {
+      dur = Number(state.stagedUpload.duration_sec || 0);
+    } else if (state.mode === 'youtube' && state.inspected) {
+      dur = Number(state.inspected.duration || 0);
+    }
     show($('mi-gem-diarize-warn'), checked && dur > 900);
   }
 
@@ -583,10 +740,7 @@
       $('mi-inspected-title-input').value = data.title || '';
       $('mi-inspected-duration-input').value = String(data.duration || 0);
 
-      var titleInput = $('media-title');
-      if (titleInput && !titleInput.value.trim() && data.title) {
-        titleInput.value = data.title;
-      }
+      setAutoTitle(data.title);
 
       $('mi-yt-thumb').src = data.thumbnail_url || '';
       $('mi-yt-duration').textContent = data.duration ? formatDuration(data.duration) : '';
@@ -616,6 +770,434 @@
         btn.disabled = false;
         btn.textContent = 'Inspect';
       }
+    }
+  }
+
+  /* ----------------------------------------------------------------
+     Local Server Library Browser & Sibling Auto-Preview
+     ---------------------------------------------------------------- */
+  function renderFolderSuggestions(suggestions) {
+    var wrap = $('mi-local-root-suggestions');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var list = Array.isArray(suggestions) ? suggestions : [];
+    if (!list.length) {
+      wrap.hidden = true;
+      return;
+    }
+    list.forEach(function (dir) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'mi-track-chip mi-folder-chip';
+      chip.textContent = dir;
+      chip.addEventListener('click', function () {
+        var inp = $('mi-local-root-input');
+        if (inp) inp.value = dir;
+        saveLocalRoot(dir);
+      });
+      wrap.appendChild(chip);
+    });
+    wrap.hidden = false;
+  }
+
+  function openFolderEditor(suggestions) {
+    var editor = $('mi-folder-editor');
+    if (!editor) return;
+    var inp = $('mi-local-root-input');
+    if (inp) inp.value = state.localRootDir || '';
+    setAlert($('mi-local-config-error'), '');
+    if (Array.isArray(suggestions)) {
+      renderFolderSuggestions(suggestions);
+    }
+    editor.hidden = false;
+  }
+
+  function closeFolderEditor() {
+    var editor = $('mi-folder-editor');
+    if (editor) editor.hidden = true;
+    setAlert($('mi-local-config-error'), '');
+  }
+
+  async function loadLocalConfig() {
+    state.localLoadedOnce = true;
+    try {
+      var resp = await fetch('/media/api/local/config');
+      var data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        setAlert($('mi-local-config-error'), data.error || 'Could not load folder configuration.');
+        return;
+      }
+      state.localRootDir = data.root_dir || '';
+      var rootEl = $('mi-local-root-display');
+      if (rootEl) {
+        rootEl.textContent = state.localRootDir || 'No media folder configured';
+        rootEl.title = state.localRootDir || 'Click Folder to configure a server media directory';
+      }
+      renderFolderSuggestions(data.suggestions || []);
+      if (state.localRootDir) {
+        closeFolderEditor();
+        browseLocalDir(state.localSubPath || '', $('mi-local-search') ? $('mi-local-search').value : '');
+      } else {
+        state.localItems = [];
+        renderLocalFileList();
+        var statusEl = $('mi-local-list-status');
+        if (statusEl) {
+          statusEl.textContent = 'Choose a server media folder above (or use Upload File / manual path below).';
+          statusEl.hidden = false;
+        }
+        openFolderEditor(data.suggestions || []);
+      }
+    } catch (e) {
+      setAlert($('mi-local-config-error'), 'Network error loading local folder config.');
+    }
+  }
+
+  async function saveLocalRoot(dir) {
+    setAlert($('mi-local-config-error'), '');
+    try {
+      var resp = await fetch('/media/api/local/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ root_dir: dir })
+      });
+      var data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        setAlert($('mi-local-config-error'), data.error || 'Invalid folder path.');
+        return;
+      }
+      state.localRootDir = data.root_dir || '';
+      state.localSubPath = '';
+      var rootEl = $('mi-local-root-display');
+      if (rootEl) {
+        rootEl.textContent = state.localRootDir || 'No media folder configured';
+        rootEl.title = state.localRootDir || '';
+      }
+      renderFolderSuggestions(data.suggestions || []);
+      if (state.localRootDir) {
+        closeFolderEditor();
+        browseLocalDir('', $('mi-local-search') ? $('mi-local-search').value : '');
+      } else {
+        state.localItems = [];
+        renderLocalBreadcrumbs([]);
+        renderLocalFileList();
+      }
+    } catch (e) {
+      setAlert($('mi-local-config-error'), 'Network error saving local folder.');
+    }
+  }
+
+  function renderLocalBreadcrumbs(crumbs) {
+    var wrap = $('mi-local-breadcrumbs');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (!Array.isArray(crumbs) || crumbs.length === 0 || !state.localRootDir) {
+      wrap.hidden = true;
+      return;
+    }
+    crumbs.forEach(function (c, idx) {
+      if (idx > 0) {
+        var sep = document.createElement('span');
+        sep.className = 'mi-crumb-sep';
+        sep.textContent = '/';
+        wrap.appendChild(sep);
+      }
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mi-crumb-btn' + (idx === crumbs.length - 1 ? ' is-current' : '');
+      btn.textContent = c.label;
+      btn.addEventListener('click', function () {
+        var q = $('mi-local-search') ? $('mi-local-search').value : '';
+        browseLocalDir(c.rel_path, q);
+      });
+      wrap.appendChild(btn);
+    });
+    wrap.hidden = false;
+  }
+
+  function renderLocalFileList() {
+    var wrap = $('mi-local-file-list');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var statusEl = $('mi-local-list-status');
+
+    if (!state.localRootDir) {
+      wrap.hidden = true;
+      return;
+    }
+
+    if (!state.localItems.length) {
+      wrap.hidden = true;
+      if (statusEl) {
+        var q = $('mi-local-search') ? $('mi-local-search').value.trim() : '';
+        statusEl.textContent = q
+          ? 'No files or folders match "' + q + '".'
+          : 'No supported video/audio files found in this folder.';
+        statusEl.hidden = false;
+      }
+      return;
+    }
+
+    if (statusEl) statusEl.hidden = true;
+    wrap.hidden = false;
+
+    state.localItems.forEach(function (item) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'mi-file-row';
+      if (item.is_dir) {
+        row.classList.add('is-dir');
+      } else if (state.localSelectedPath && state.localSelectedPath === item.abs_path) {
+        row.classList.add('is-selected');
+      }
+
+      var icon = document.createElement('span');
+      icon.className = 'mi-file-icon';
+      icon.textContent = item.is_dir ? '\uD83D\uDCC1' : (item.media_type === 'local_video' ? '\uD83C\uDFAC' : '\uD83C\uDFA7');
+      row.appendChild(icon);
+
+      var nameEl = document.createElement('span');
+      nameEl.className = 'mi-file-name';
+      nameEl.textContent = item.name;
+      nameEl.title = item.name;
+      row.appendChild(nameEl);
+
+      if (!item.is_dir) {
+        var metaWrap = document.createElement('span');
+        metaWrap.className = 'mi-file-meta';
+        if (item.has_sibling_sub) {
+          var subBadge = document.createElement('span');
+          subBadge.className = 'mi-sub-badge';
+          subBadge.textContent = (item.sibling_sub_ext || 'SUB') + ' \u2713';
+          subBadge.title = 'Sibling subtitle: ' + (item.sibling_sub_name || '');
+          metaWrap.appendChild(subBadge);
+        }
+        var sizeEl = document.createElement('span');
+        sizeEl.className = 'mi-file-size';
+        sizeEl.textContent = formatBytes(item.size_bytes);
+        metaWrap.appendChild(sizeEl);
+        row.appendChild(metaWrap);
+      }
+
+      row.addEventListener('click', function () {
+        if (item.is_dir) {
+          var q = $('mi-local-search') ? $('mi-local-search').value : '';
+          browseLocalDir(item.rel_path, q);
+        } else {
+          selectLocalLibraryFile(item);
+        }
+      });
+
+      wrap.appendChild(row);
+    });
+  }
+
+  async function browseLocalDir(subPath, query) {
+    var statusEl = $('mi-local-list-status');
+    if (statusEl) {
+      statusEl.textContent = 'Loading folder...';
+      statusEl.hidden = false;
+    }
+    var params = new URLSearchParams();
+    if (subPath) params.set('sub', subPath);
+    if (query && query.trim()) params.set('q', query.trim());
+
+    try {
+      var resp = await fetch('/media/api/local/browse?' + params.toString());
+      var data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        state.localItems = [];
+        renderLocalFileList();
+        if (statusEl) {
+          statusEl.textContent = data.error || 'Could not browse folder.';
+          statusEl.hidden = false;
+        }
+        return;
+      }
+      state.localSubPath = data.current_rel || '';
+      state.localItems = Array.isArray(data.items) ? data.items : [];
+      renderLocalBreadcrumbs(data.breadcrumbs || []);
+      renderLocalFileList();
+    } catch (e) {
+      if (statusEl) {
+        statusEl.textContent = 'Network error while listing folder.';
+        statusEl.hidden = false;
+      }
+    }
+  }
+
+  async function selectLocalLibraryFile(item) {
+    state.localSelectedPath = item.abs_path;
+    var pathInput = $('media_path');
+    if (pathInput) pathInput.value = item.abs_path;
+    var tokInput = $('mi-upload-token-input');
+    if (tokInput) tokInput.value = '';
+
+    var baseName = String(item.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+    setAutoTitle(baseName);
+
+    renderLocalFileList();
+    setAlert($('mi-preview-error'), '');
+    clearPreviewState(true);
+
+    var sibStatus = $('mi-local-sibling-status');
+    if (!item.has_sibling_sub) {
+      if (sibStatus) {
+        sibStatus.hidden = true;
+        sibStatus.textContent = '';
+      }
+      return;
+    }
+
+    if (sibStatus) {
+      sibStatus.textContent = 'Loading sibling subtitle ' + (item.sibling_sub_name || '') + ' & estimating % Known...';
+      sibStatus.hidden = false;
+    }
+
+    try {
+      var resp = await fetch('/media/api/import/preview-cues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: 'local_sibling',
+          rel_path: item.rel_path,
+          language_id: $('media-lang-select').value,
+          line_grouping: state.lineGrouping,
+          words_per_page: $('threshold_page_tokens').value || 250
+        })
+      });
+      var data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        if (sibStatus) sibStatus.hidden = true;
+        setAlert($('mi-preview-error'), data.error || 'Could not preview sibling subtitle.');
+        return;
+      }
+      state.previewToken = data.preview_token || '';
+      state.hasWordTimings = Boolean(data.has_word_timings);
+      $('mi-preview-token-input').value = state.previewToken;
+      if (sibStatus) {
+        sibStatus.textContent = 'Auto-preview loaded from ' + (data.subtitle_name || item.sibling_sub_name || 'sibling subtitle');
+        sibStatus.hidden = false;
+      }
+      renderDifficulty(data.difficulty, state.hasWordTimings);
+    } catch (e) {
+      if (sibStatus) sibStatus.hidden = true;
+      setAlert($('mi-preview-error'), 'Network error while previewing sibling subtitle.');
+    }
+  }
+
+  /* ----------------------------------------------------------------
+     Direct Browser Upload (Staging with Real Progress)
+     ---------------------------------------------------------------- */
+  function renderStagedUploadCard() {
+    var card = $('mi-staged-file-card');
+    var dropzone = $('mi-media-dropzone');
+    if (!state.stagedUpload) {
+      show(card, false);
+      show(dropzone, true);
+      return;
+    }
+    var u = state.stagedUpload;
+    $('mi-staged-name').textContent = u.filename || 'Uploaded media';
+    var parts = [];
+    if (u.duration_sec > 0) parts.push(formatDuration(u.duration_sec));
+    if (u.size_bytes > 0) parts.push(formatBytes(u.size_bytes));
+    parts.push(u.media_type === 'local_video' ? 'Video' : 'Audio');
+    $('mi-staged-meta').textContent = parts.join(' \u00B7 ');
+    show(dropzone, false);
+    show(card, true);
+  }
+
+  function startMediaFileUpload(file) {
+    if (!file) return;
+    setAlert($('mi-media-upload-error'), '');
+    setAlert($('mi-preview-error'), '');
+
+    if (state.activeUploadXhr) {
+      try { state.activeUploadXhr.abort(); } catch (e) {}
+      state.activeUploadXhr = null;
+    }
+
+    var progressWrap = $('mi-upload-progress');
+    var stageEl = $('mi-upload-stage');
+    var pctEl = $('mi-upload-pct');
+    var barEl = $('mi-upload-bar');
+    show($('mi-media-dropzone'), false);
+    show($('mi-staged-file-card'), false);
+    show(progressWrap, true);
+    if (stageEl) stageEl.textContent = 'Uploading... 0%';
+    if (pctEl) pctEl.textContent = '0%';
+    if (barEl) barEl.style.width = '0%';
+
+    var fd = new FormData();
+    fd.append('media_file', file);
+
+    var xhr = new XMLHttpRequest();
+    state.activeUploadXhr = xhr;
+    xhr.open('POST', '/media/api/local/upload', true);
+
+    xhr.upload.onprogress = function (evt) {
+      if (!evt.lengthComputable) return;
+      var pct = Math.max(0, Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+      if (stageEl) stageEl.textContent = pct >= 100 ? 'Processing file...' : ('Uploading... ' + pct + '%');
+      if (pctEl) pctEl.textContent = pct + '%';
+      if (barEl) barEl.style.width = pct + '%';
+    };
+
+    xhr.onload = function () {
+      state.activeUploadXhr = null;
+      show(progressWrap, false);
+      var data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch (e) {
+        data = {};
+      }
+      if (xhr.status < 200 || xhr.status >= 300 || !data.ok) {
+        show($('mi-media-dropzone'), true);
+        setAlert($('mi-media-upload-error'), data.error || ('Upload failed (HTTP ' + xhr.status + ').'));
+        return;
+      }
+      state.stagedUpload = data;
+      $('mi-upload-token-input').value = data.upload_token || '';
+      var pathInput = $('media_path');
+      if (pathInput) pathInput.value = '';
+      state.localSelectedPath = '';
+      setAutoTitle(data.suggested_title || '');
+      renderStagedUploadCard();
+      updateGeminiDiarizeWarning();
+    };
+
+    xhr.onerror = function () {
+      state.activeUploadXhr = null;
+      show(progressWrap, false);
+      show($('mi-media-dropzone'), true);
+      setAlert($('mi-media-upload-error'), 'Network error during file upload.');
+    };
+
+    xhr.onabort = function () {
+      state.activeUploadXhr = null;
+      show(progressWrap, false);
+      show($('mi-media-dropzone'), true);
+      var fileInp = $('mi-media-file-input');
+      if (fileInp) fileInp.value = '';
+    };
+
+    xhr.send(fd);
+  }
+
+  async function removeStagedUpload() {
+    var tok = state.stagedUpload ? state.stagedUpload.upload_token : '';
+    state.stagedUpload = null;
+    $('mi-upload-token-input').value = '';
+    var fileInp = $('mi-media-file-input');
+    if (fileInp) fileInp.value = '';
+    clearPreviewState(true);
+    renderStagedUploadCard();
+    updateGeminiDiarizeWarning();
+    if (tok) {
+      try {
+        await fetch('/media/api/local/upload/' + encodeURIComponent(tok), { method: 'DELETE' });
+      } catch (e) {}
     }
   }
 
@@ -822,7 +1404,12 @@
     var payload = {
       mode: state.mode,
       youtube_url: $('youtube_url') ? $('youtube_url').value.trim() : '',
-      media_path: $('media_path') ? $('media_path').value.trim() : '',
+      media_path: (state.mode === 'local' && state.localTab === 'library' && $('media_path'))
+        ? $('media_path').value.trim()
+        : '',
+      upload_token: (state.mode === 'local' && state.localTab === 'upload' && state.stagedUpload)
+        ? state.stagedUpload.upload_token
+        : '',
       provider: state.provider,
       language_id: $('media-lang-select').value,
       options: buildTranscribeOptions()
@@ -864,11 +1451,19 @@
   function init() {
     loadAiOptions();
     updateKeyBadges();
+    initBookmarklet();
 
     // Source tabs
     document.querySelectorAll('.media-tab-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         setMode(btn.getAttribute('data-mode'));
+      });
+    });
+
+    // Local sub-tabs (Server Library / Upload File)
+    document.querySelectorAll('.mi-local-subswitch .mi-seg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setLocalTab(btn.getAttribute('data-local-tab'));
       });
     });
 
@@ -893,7 +1488,11 @@
       });
     });
 
-    // YouTube inspect button & Enter key
+    // YouTube paste / inspect buttons & Enter key
+    var pasteBtn = $('mi-paste-url-btn');
+    if (pasteBtn) {
+      pasteBtn.addEventListener('click', pasteAndInspectYouTube);
+    }
     var inspectBtn = $('mi-inspect-btn');
     if (inspectBtn) {
       inspectBtn.addEventListener('click', inspectYouTube);
@@ -905,6 +1504,109 @@
           e.preventDefault();
           inspectYouTube();
         }
+      });
+    }
+
+    // Local Server Library controls
+    $('mi-local-folder-btn')?.addEventListener('click', function () {
+      var ed = $('mi-folder-editor');
+      if (ed && !ed.hidden) {
+        closeFolderEditor();
+      } else {
+        openFolderEditor();
+      }
+    });
+    $('mi-local-root-save')?.addEventListener('click', function () {
+      var inp = $('mi-local-root-input');
+      saveLocalRoot(inp ? inp.value : '');
+    });
+    $('mi-local-root-cancel')?.addEventListener('click', closeFolderEditor);
+    $('mi-local-root-input')?.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveLocalRoot(this.value);
+      }
+    });
+
+    var localSearch = $('mi-local-search');
+    if (localSearch) {
+      localSearch.addEventListener('input', function () {
+        if (state.localSearchTimer) clearTimeout(state.localSearchTimer);
+        state.localSearchTimer = setTimeout(function () {
+          browseLocalDir(state.localSubPath || '', localSearch.value);
+        }, 180);
+      });
+    }
+
+    var manualPath = $('media_path');
+    if (manualPath) {
+      manualPath.addEventListener('input', function () {
+        state.localSelectedPath = '';
+        var tokInput = $('mi-upload-token-input');
+        if (tokInput) tokInput.value = '';
+        var sibStatus = $('mi-local-sibling-status');
+        if (sibStatus) sibStatus.hidden = true;
+        renderLocalFileList();
+      });
+    }
+
+    // Direct Media Upload (dropzone + picker)
+    var dropzone = $('mi-media-dropzone');
+    var mediaFileInp = $('mi-media-file-input');
+    if (dropzone && mediaFileInp) {
+      dropzone.addEventListener('click', function (e) {
+        if (e.target !== mediaFileInp) {
+          mediaFileInp.click();
+        }
+      });
+      dropzone.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          mediaFileInp.click();
+        }
+      });
+      ['dragenter', 'dragover'].forEach(function (evName) {
+        dropzone.addEventListener(evName, function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (evName) {
+        dropzone.addEventListener(evName, function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove('is-dragover');
+        });
+      });
+      dropzone.addEventListener('drop', function (e) {
+        var files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) {
+          startMediaFileUpload(files[0]);
+        }
+      });
+      mediaFileInp.addEventListener('change', function () {
+        if (mediaFileInp.files && mediaFileInp.files.length) {
+          startMediaFileUpload(mediaFileInp.files[0]);
+        }
+      });
+    }
+
+    $('mi-upload-cancel-btn')?.addEventListener('click', function () {
+      if (state.activeUploadXhr) {
+        state.activeUploadXhr.abort();
+      }
+    });
+    $('mi-staged-remove-btn')?.addEventListener('click', removeStagedUpload);
+
+    // Quick Import modal
+    var quickModal = $('mi-quick-import-modal');
+    $('mi-open-quick-import-btn')?.addEventListener('click', openQuickImportModal);
+    $('mi-quick-import-close-btn')?.addEventListener('click', closeQuickImportModal);
+    $('mi-quick-import-done-btn')?.addEventListener('click', closeQuickImportModal);
+    if (quickModal) {
+      quickModal.addEventListener('click', function (e) {
+        if (e.target === quickModal) closeQuickImportModal();
       });
     }
 
@@ -982,8 +1684,9 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && keysModal && !keysModal.hidden) {
-        closeKeysModal();
+      if (e.key === 'Escape') {
+        if (keysModal && !keysModal.hidden) closeKeysModal();
+        if (quickModal && !quickModal.hidden) closeQuickImportModal();
       }
     });
 
@@ -1008,6 +1711,19 @@
         enforceWhitelist: false,
         whitelist: Array.isArray(boot.tags) ? boot.tags : []
       });
+    }
+
+    // Deep-link / Share Target auto-preview (/media/import?url=...)
+    if (boot.initialUrl) {
+      setMode('youtube');
+      if (ytInput) ytInput.value = boot.initialUrl;
+      if (boot.initialTitle && !/^https?:\/\//i.test(boot.initialTitle)) {
+        setAutoTitle(boot.initialTitle);
+      }
+      try {
+        window.history.replaceState({}, '', '/media/import');
+      } catch (e) {}
+      inspectYouTube();
     }
   }
 
