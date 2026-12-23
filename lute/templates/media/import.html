@@ -14,6 +14,7 @@
   <input type="hidden" name="track_is_auto" id="mi-track-is-auto-input" value="0" />
   <input type="hidden" name="inspected_title" id="mi-inspected-title-input" value="" />
   <input type="hidden" name="inspected_duration" id="mi-inspected-duration-input" value="0" />
+  <input type="hidden" name="upload_token" id="mi-upload-token-input" value="" />
 
   <div class="mi-shell">
     <!-- Top Header Row -->
@@ -22,10 +23,15 @@
         <h2 class="mi-title">Import Video / Audio</h2>
         <p class="mi-subtitle">Preview subtitles, estimate comprehension, or generate word-timed transcripts with AI.</p>
       </div>
-      <button type="button" id="mi-open-keys-btn" class="mi-keys-trigger" title="Configure AI Transcription API Keys">
-        <span class="mi-key-dot{% if has_gemini_key or has_deepgram_key %} is-ready{% endif %}" id="mi-header-key-dot"></span>
-        <span>&#9881; API Keys</span>
-      </button>
+      <div class="mi-header-actions">
+        <button type="button" id="mi-open-quick-import-btn" class="mi-keys-trigger" title="Quick Import: PC Bookmarklet & Android Share">
+          <span>&#9889; Quick Import</span>
+        </button>
+        <button type="button" id="mi-open-keys-btn" class="mi-keys-trigger" title="Configure AI Transcription API Keys">
+          <span class="mi-key-dot{% if has_gemini_key or has_deepgram_key %} is-ready{% endif %}" id="mi-header-key-dot"></span>
+          <span>&#9881; API Keys</span>
+        </button>
+      </div>
     </div>
 
     <!-- Source Bar -->
@@ -37,11 +43,88 @@
 
       <div class="mi-source-input-wrap mi-source-youtube" id="mi-source-youtube">
         <input type="url" name="youtube_url" id="youtube_url" class="mi-input" placeholder="https://www.youtube.com/watch?v=..." autofocus />
-        <button type="button" id="mi-inspect-btn" class="mi-btn mi-btn-primary">Inspect</button>
+        <div class="mi-yt-actions">
+          <button type="button" id="mi-paste-url-btn" class="mi-btn mi-btn-secondary mi-paste-btn" title="Paste URL from clipboard & inspect">Paste</button>
+          <button type="button" id="mi-inspect-btn" class="mi-btn mi-btn-primary">Inspect</button>
+        </div>
       </div>
 
       <div class="mi-source-input-wrap mi-source-local" id="mi-source-local" hidden>
-        <input type="text" name="media_path" id="media_path" class="mi-input" placeholder="/absolute/path/to/video.mp4 or audio.mp3" />
+        <div class="mi-local-panel">
+          <div class="mi-seg-switch mi-local-subswitch" role="tablist" aria-label="Local media input mode">
+            <button type="button" class="mi-seg-btn is-active" data-local-tab="library" role="tab" aria-selected="true">Server Library</button>
+            <button type="button" class="mi-seg-btn" data-local-tab="upload" role="tab" aria-selected="false">Upload File</button>
+          </div>
+
+          <!-- Sub-panel: Server Library -->
+          <div id="mi-local-panel-library" class="mi-local-subpanel">
+            <div class="mi-local-toolbar">
+              <span id="mi-local-root-display" class="mi-local-root-display" title="Active server media folder">No media folder configured</span>
+              <button type="button" id="mi-local-folder-btn" class="mi-btn mi-btn-secondary mi-btn-sm">&#9881; Folder</button>
+              <input type="search" id="mi-local-search" class="mi-input mi-input-sm mi-local-search" placeholder="Filter files..." />
+            </div>
+
+            <div id="mi-folder-editor" class="mi-folder-editor" hidden>
+              <div class="mi-folder-editor-row">
+                <input type="text" id="mi-local-root-input" class="mi-input mi-input-sm" placeholder="/path/to/your/media/folder" />
+                <button type="button" id="mi-local-root-save" class="mi-btn mi-btn-primary mi-btn-sm">Save</button>
+                <button type="button" id="mi-local-root-cancel" class="mi-btn mi-btn-secondary mi-btn-sm">Cancel</button>
+              </div>
+              <div id="mi-local-root-suggestions" class="mi-folder-chips" hidden></div>
+              <div id="mi-local-config-error" class="mi-alert mi-alert-error" hidden></div>
+            </div>
+
+            <div id="mi-local-breadcrumbs" class="mi-breadcrumbs" hidden></div>
+
+            <div id="mi-local-file-list" class="mi-file-list" role="listbox" aria-label="Server media files"></div>
+            <div id="mi-local-list-status" class="mi-helper-text" hidden></div>
+            <div id="mi-local-sibling-status" class="mi-inline-status" hidden></div>
+
+            <details class="mi-manual-path-details" id="mi-manual-path-details">
+              <summary>Or enter server path manually</summary>
+              <div class="mi-manual-path-body">
+                <input type="text" name="media_path" id="media_path" class="mi-input mi-input-sm" placeholder="/absolute/path/to/video.mp4 or audio.mp3" />
+              </div>
+            </details>
+          </div>
+
+          <!-- Sub-panel: Upload File -->
+          <div id="mi-local-panel-upload" class="mi-local-subpanel" hidden>
+            <div id="mi-media-dropzone" class="mi-dropzone" tabindex="0" role="button" aria-label="Choose or drop audio or video file">
+              <input type="file" id="mi-media-file-input" class="mi-file-hidden" accept="video/*,audio/*,.mp4,.mkv,.webm,.mov,.m4v,.mp3,.m4a,.ogg,.opus,.wav,.flac" />
+              <div class="mi-dropzone-content">
+                <span class="mi-dropzone-title">Drop audio / video here or tap to browse</span>
+                <span class="mi-dropzone-sub">MP4, WebM, MKV, MOV, M4V, MP3, M4A, OGG, OPUS, WAV, FLAC</span>
+              </div>
+            </div>
+
+            <div id="mi-upload-progress" class="mi-upload-progress" hidden>
+              <div class="mi-progress-meta">
+                <span id="mi-upload-stage">Uploading... 0%</span>
+                <span id="mi-upload-pct">0%</span>
+              </div>
+              <div class="mi-progress-track">
+                <div id="mi-upload-bar" class="mi-progress-bar"></div>
+              </div>
+              <div class="mi-upload-progress-actions">
+                <button type="button" id="mi-upload-cancel-btn" class="mi-btn mi-btn-secondary mi-btn-sm">Cancel upload</button>
+              </div>
+            </div>
+
+            <div id="mi-staged-file-card" class="mi-staged-file-card" hidden>
+              <div class="mi-staged-info">
+                <span id="mi-staged-name" class="mi-staged-name"></span>
+                <span id="mi-staged-meta" class="mi-staged-meta"></span>
+              </div>
+              <div class="mi-staged-actions">
+                <span class="mi-badge mi-badge-quality">Ready</span>
+                <button type="button" id="mi-staged-remove-btn" class="mi-btn mi-btn-secondary mi-btn-sm">Remove</button>
+              </div>
+            </div>
+
+            <div id="mi-media-upload-error" class="mi-alert mi-alert-error" hidden></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -400,13 +483,49 @@
   </div>
 </div>
 
+<!-- Quick Import Modal -->
+<div id="mi-quick-import-modal" class="mi-modal" hidden>
+  <div class="mi-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="mi-quick-import-title">
+    <div class="mi-modal-header">
+      <h3 id="mi-quick-import-title" class="mi-modal-title">&#9889; Quick Import</h3>
+      <button type="button" id="mi-quick-import-close-btn" class="mi-modal-close" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="mi-modal-body">
+      <div class="mi-field">
+        <span class="mi-label">PC Bookmarklet</span>
+        <p class="mi-helper-text">Drag this link to your bookmarks bar to send any YouTube video directly to Lute in one click.</p>
+        <div class="mi-bookmarklet-box">
+          <a id="mi-bookmarklet-link" href="#" class="mi-bookmarklet-pill" draggable="true">Send to Lute</a>
+          <button type="button" id="mi-copy-bookmarklet-btn" class="mi-btn mi-btn-secondary mi-btn-sm">Copy Bookmarklet</button>
+        </div>
+      </div>
+
+      <div class="mi-field">
+        <span class="mi-label">Android PWA Share</span>
+        <p class="mi-helper-text">When Lute is installed as a PWA over HTTPS or localhost, use Android's <strong>Share &rarr; Lute</strong> menu from YouTube to open this importer automatically. Over plain LAN HTTP, copy the link and tap <strong>Paste</strong>.</p>
+      </div>
+    </div>
+
+    <div class="mi-modal-footer">
+      <span></span>
+      <div class="mi-modal-footer-right">
+        <button type="button" id="mi-quick-import-done-btn" class="mi-btn mi-btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script id="mi-bootstrap-data" type="application/json">
 {{ {
   "tags": tags,
   "langIsoMap": lang_iso_map,
   "langBcp47Map": lang_bcp47_map,
   "hasGeminiKey": has_gemini_key,
-  "hasDeepgramKey": has_deepgram_key
+  "hasDeepgramKey": has_deepgram_key,
+  "initialUrl": initial_url,
+  "initialTitle": initial_title,
+  "localRootDir": local_root_dir
 } | tojson }}
 </script>
 <script src="{{ url_for('static', filename='js/media-import.js') }}" defer></script>

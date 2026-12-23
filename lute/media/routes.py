@@ -5,6 +5,7 @@ Blueprint routes for Sidecar Media Sync (/media/import, /media/api/*, /media/str
 import json
 import mimetypes
 import os
+import re
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file
 
 import lute.utils.formutils
@@ -21,24 +22,35 @@ from lute.media.service import (
     LANG_ISO_MAP,
     MAX_COVER_BYTES,
     analyze_cues_difficulty,
+    browse_local_media_dir,
+    cleanup_stale_upload_staging,
     create_synced_book,
     delete_book_cover,
+    delete_staged_media_upload,
     extract_local_subtitles,
     extract_youtube_video_id,
     fetch_image_bytes_from_url,
     fetch_youtube_metadata_and_subtitles,
     fetch_youtube_subtitle_track,
+    find_sibling_subtitle,
     get_all_book_cues,
     get_book_cover_info,
     get_book_media,
+    get_local_media_root,
     get_media_duration,
     get_page_cues,
+    get_staged_media_upload,
+    get_suggested_local_dirs,
     inspect_youtube_video,
     is_cjk_language,
     merge_short_cues,
     parse_subtitle_cues,
+    promote_staged_media_upload,
+    resolve_safe_local_path,
     save_book_cover_bytes,
     save_book_media_progress,
+    save_staged_media_upload,
+    set_local_media_root,
 )
 from lute.media.transcribe import (
     get_preview_cache,
@@ -113,6 +125,20 @@ def _preferred_isos_from_choices(lang_choices):
         if iso and iso not in isos:
             isos.append(iso)
     return isos
+
+
+def _extract_first_http_url(*candidates):
+    """Extract the first http(s) URL from candidate strings, trimming trailing punctuation."""
+    for raw in candidates:
+        s = (raw or "").strip()
+        if not s:
+            continue
+        m = re.search(r"https?://\S+", s, re.IGNORECASE)
+        if m:
+            cleaned = m.group(0).rstrip(".,;:!?)]}>\"'")
+            if cleaned:
+                return cleaned
+    return ""
 
 
 def _apply_line_grouping(raw_cues, line_grouping, lang):
@@ -250,27 +276,53 @@ def import_media():
                 return redirect(f"/read/{book.id}/page/1", 302)
 
             if mode == "local":
+                upload_token = (request.form.get("upload_token") or "").strip()
                 media_path = (request.form.get("media_path") or "").strip().strip('"').strip("'")
-                if not media_path:
-                    raise ValueError("Please enter the absolute path to your local video or audio file.")
-                if not os.path.isfile(media_path):
-                    raise ValueError(f"File not found: {media_path}")
+                staged_duration = 0.0
+                promoted_path = None
 
-                _, ext = os.path.splitext(media_path)
-                ext = ext.lower()
-                if ext not in ALLOWED_MEDIA_EXTS:
-                    raise ValueError(
-                        f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
-                    )
+                if upload_token:
+                    staged = get_staged_media_upload(upload_token)
+                    if not staged or not os.path.isfile(staged["staged_path"]):
+                        raise ValueError("Uploaded media file expired or was not found. Please upload it again.")
+                    working_path = staged["staged_path"]
+                    _, ext = os.path.splitext(working_path)
+                    ext = ext.lower()
+                    if ext not in ALLOWED_MEDIA_EXTS:
+                        raise ValueError(
+                            f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
+                        )
+                    fallback_title = staged.get("suggested_title") or "Uploaded media"
+                    staged_duration = float(staged.get("duration_sec") or 0.0)
+                else:
+                    if not media_path:
+                        raise ValueError("Please select a local file, upload a file, or enter its absolute path.")
+                    if not os.path.isfile(media_path):
+                        raise ValueError(f"File not found: {media_path}")
+                    _, ext = os.path.splitext(media_path)
+                    ext = ext.lower()
+                    if ext not in ALLOWED_MEDIA_EXTS:
+                        raise ValueError(
+                            f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
+                        )
+                    working_path = os.path.abspath(media_path)
+                    fallback_title = os.path.splitext(os.path.basename(media_path))[0].replace("_", " ")
 
-                abs_media_path = os.path.abspath(media_path)
                 raw_cues = None
                 cached_duration = 0.0
 
                 if cached and cached.get("raw_cues"):
                     cached_ref = cached.get("source_ref")
-                    if (cached.get("source") == "subtitle_file") or (
-                        cached.get("source") == "ai" and (not cached_ref or cached_ref == abs_media_path)
+                    cached_src = cached.get("source")
+                    if cached_src == "subtitle_file":
+                        raw_cues = cached["raw_cues"]
+                        cached_duration = float(cached.get("duration") or 0.0)
+                    elif cached_src == "local_sibling" and (not cached_ref or cached_ref == working_path):
+                        raw_cues = cached["raw_cues"]
+                        cached_duration = float(cached.get("duration") or 0.0)
+                    elif cached_src == "ai" and (
+                        (upload_token and cached.get("upload_token") == upload_token)
+                        or (not cached_ref or cached_ref == working_path)
                     ):
                         raw_cues = cached["raw_cues"]
                         cached_duration = float(cached.get("duration") or 0.0)
@@ -280,36 +332,54 @@ def import_media():
                         raise ValueError("Please run 'Generate & Preview Subtitles' before importing.")
                     sub_file = request.files.get("subtitle_file")
                     raw_cues = extract_local_subtitles(
-                        media_path,
+                        working_path,
                         uploaded_subtitle_stream=sub_file.stream if sub_file and sub_file.filename else None,
                         uploaded_filename=sub_file.filename if sub_file else None,
                     )
 
                 final_cues = _apply_line_grouping(raw_cues, line_grouping, lang)
                 media_type = "local_video" if ext in ALLOWED_VIDEO_EXTS else "local_audio"
-                duration = cached_duration or get_media_duration(media_path) or (
+                duration = cached_duration or staged_duration or get_media_duration(working_path) or (
                     final_cues[-1]["end_sec"] if final_cues else 0.0
                 )
-                fallback_title = os.path.splitext(os.path.basename(media_path))[0].replace("_", " ")
 
-                book = create_synced_book(
-                    session=db.session,
-                    language_id=language_id,
-                    title=custom_title or fallback_title,
-                    media_type=media_type,
-                    source_ref=abs_media_path,
-                    cues=final_cues,
-                    source_url=None,
-                    duration_sec=duration,
-                    tags=parsed_tags,
-                    words_per_page=words_per_page,
-                )
+                final_source_ref = working_path
+                if upload_token:
+                    promoted_path, _ = promote_staged_media_upload(upload_token)
+                    final_source_ref = promoted_path
+
+                try:
+                    book = create_synced_book(
+                        session=db.session,
+                        language_id=language_id,
+                        title=custom_title or fallback_title,
+                        media_type=media_type,
+                        source_ref=final_source_ref,
+                        cues=final_cues,
+                        source_url=None,
+                        duration_sec=duration,
+                        tags=parsed_tags,
+                        words_per_page=words_per_page,
+                    )
+                except Exception:
+                    if promoted_path and os.path.isfile(promoted_path):
+                        try:
+                            os.remove(promoted_path)
+                        except OSError:
+                            pass
+                    raise
                 return redirect(f"/read/{book.id}/page/1", 302)
 
             raise ValueError(f"Unknown import mode: {mode}")
 
         except Exception as e:
             flash(f"Media import error: {str(e)}", "notice")
+
+    arg_url = request.args.get("url") or ""
+    arg_text = request.args.get("text") or ""
+    arg_title = (request.args.get("title") or "").strip()
+    initial_url = _extract_first_http_url(arg_url, arg_text)
+    initial_title = "" if (not arg_title or re.match(r"^https?://", arg_title, re.I)) else arg_title
 
     return render_template(
         "media/import.html",
@@ -322,7 +392,71 @@ def import_media():
         lang_bcp47_map=LANG_BCP47_MAP,
         has_gemini_key=bool(get_gemini_api_key()),
         has_deepgram_key=bool((get_setting("deepgram_api_key", "") or "").strip()),
+        initial_url=initial_url,
+        initial_title=initial_title,
+        local_root_dir=get_local_media_root(),
     )
+
+
+@bp.route("/api/local/config", methods=["GET", "POST"])
+def api_local_config():
+    """Get or save the configured local media library root folder."""
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        raw_root = data.get("root_dir", "")
+        try:
+            saved = set_local_media_root(raw_root)
+            return jsonify({
+                "ok": True,
+                "root_dir": saved,
+                "suggestions": get_suggested_local_dirs(),
+            })
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({
+        "ok": True,
+        "root_dir": get_local_media_root(),
+        "suggestions": get_suggested_local_dirs(),
+    })
+
+
+@bp.route("/api/local/browse", methods=["GET"])
+def api_local_browse():
+    """List folders and media files inside the configured local media root."""
+    sub = request.args.get("sub", "")
+    query = request.args.get("q", "")
+    try:
+        result = browse_local_media_dir(sub_path=sub, query=query)
+        return jsonify({"ok": True, **result})
+    except PermissionError as e:
+        return jsonify({"ok": False, "error": str(e)}), 403
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@bp.route("/api/local/upload", methods=["POST"])
+def api_local_upload():
+    """Stage a browser-uploaded audio/video file in DATAPATH/media_uploads/_tmp/."""
+    media_file = request.files.get("media_file")
+    if not media_file or not media_file.filename:
+        return jsonify({"ok": False, "error": "No media file uploaded."}), 400
+    try:
+        cleanup_stale_upload_staging(max_age_hours=24)
+        meta = save_staged_media_upload(media_file)
+        return jsonify({"ok": True, **meta})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@bp.route("/api/local/upload/<upload_token>", methods=["DELETE"])
+def api_local_upload_delete(upload_token):
+    """Remove a staged upload file before importing."""
+    delete_staged_media_upload(upload_token)
+    return jsonify({"ok": True})
 
 
 @bp.route("/api/import/inspect-youtube", methods=["POST"])
@@ -360,6 +494,8 @@ def api_preview_cues():
         video_id = (data.get("video_id") or "").strip()
         track_code = (data.get("track_code") or "").strip()
         is_auto = _parse_bool_flag(data.get("is_auto"), False)
+        rel_path = (data.get("rel_path") or "").strip()
+        media_path = (data.get("media_path") or "").strip().strip('"').strip("'")
     else:
         source = (request.form.get("source") or "").strip().lower()
         language_id = request.form.get("language_id")
@@ -369,6 +505,8 @@ def api_preview_cues():
         video_id = (request.form.get("video_id") or "").strip()
         track_code = (request.form.get("track_code") or "").strip()
         is_auto = _parse_bool_flag(request.form.get("is_auto"), False)
+        rel_path = (request.form.get("rel_path") or "").strip()
+        media_path = (request.form.get("media_path") or "").strip().strip('"').strip("'")
 
     try:
         words_per_page = _parse_words_per_page(str(raw_wpp))
@@ -418,6 +556,37 @@ def api_preview_cues():
                 "raw_cues": raw_cues,
                 "has_word_timings": has_word_timings,
             })
+        elif source == "local_sibling":
+            if rel_path:
+                resolved_path = resolve_safe_local_path(rel_path)
+            elif media_path:
+                resolved_path = os.path.abspath(media_path)
+            else:
+                raise ValueError("Missing rel_path or media_path.")
+            if not os.path.isfile(resolved_path):
+                raise ValueError(f"File not found: {resolved_path}")
+            ext = os.path.splitext(resolved_path)[1].lower()
+            if ext not in ALLOWED_MEDIA_EXTS:
+                raise ValueError(
+                    f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
+                )
+            sib_path = find_sibling_subtitle(resolved_path)
+            if not sib_path:
+                raise ValueError("No sibling .srt or .vtt subtitle found next to this file.")
+            with open(sib_path, "r", encoding="utf-8-sig", errors="replace") as f:
+                raw_cues = parse_subtitle_cues(f.read())
+            if not raw_cues:
+                raise ValueError(f"Sibling subtitle '{os.path.basename(sib_path)}' contained no readable text cues.")
+            subtitle_name = os.path.basename(sib_path)
+            has_word_timings = False
+            out_token = store_preview_cache({
+                "source": "local_sibling",
+                "mode": "local",
+                "source_ref": os.path.abspath(resolved_path),
+                "subtitle_name": subtitle_name,
+                "raw_cues": raw_cues,
+                "has_word_timings": has_word_timings,
+            })
         else:
             raise ValueError(f"Unsupported preview source: {source or 'none'}")
 
@@ -425,12 +594,17 @@ def api_preview_cues():
         difficulty = analyze_cues_difficulty(
             db.session, lang.id, effective_cues, words_per_page=words_per_page
         )
-        return jsonify({
+        resp_payload = {
             "ok": True,
             "preview_token": out_token,
             "difficulty": difficulty,
             "has_word_timings": has_word_timings,
-        })
+        }
+        if source == "local_sibling":
+            resp_payload["subtitle_name"] = subtitle_name
+        return jsonify(resp_payload)
+    except PermissionError as e:
+        return jsonify({"ok": False, "error": str(e)}), 403
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:
@@ -445,6 +619,7 @@ def api_transcribe_start():
     mode = (data.get("mode") or "youtube").strip().lower()
     youtube_url = (data.get("youtube_url") or "").strip()
     media_path = (data.get("media_path") or "").strip().strip('"').strip("'")
+    upload_token = (data.get("upload_token") or "").strip()
     provider = (data.get("provider") or "gemini").strip().lower()
     language_id = data.get("language_id")
     options = data.get("options") if isinstance(data.get("options"), dict) else {}
@@ -454,12 +629,26 @@ def api_transcribe_start():
     if provider not in ("gemini", "deepgram"):
         return jsonify({"ok": False, "error": "Invalid transcription provider."}), 400
 
+    suggested_title = None
     if mode == "youtube":
         if not youtube_url or not extract_youtube_video_id(youtube_url):
             return jsonify({"ok": False, "error": "Please enter a valid YouTube URL."}), 400
     else:
-        if not media_path or not os.path.isfile(media_path):
-            return jsonify({"ok": False, "error": f"Local file not found: {media_path}"}), 400
+        if upload_token:
+            staged = get_staged_media_upload(upload_token)
+            if not staged or not os.path.isfile(staged["staged_path"]):
+                return jsonify({"ok": False, "error": "Uploaded media file expired or was not found. Please upload it again."}), 400
+            media_path = staged["staged_path"]
+            suggested_title = staged.get("suggested_title")
+        else:
+            if not media_path or not os.path.isfile(media_path):
+                return jsonify({"ok": False, "error": f"Local file not found: {media_path}"}), 400
+        ext = os.path.splitext(media_path)[1].lower()
+        if ext not in ALLOWED_MEDIA_EXTS:
+            return jsonify({
+                "ok": False,
+                "error": f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}",
+            }), 400
 
     if provider == "gemini" and not get_gemini_api_key():
         return jsonify({
@@ -490,6 +679,8 @@ def api_transcribe_start():
         language_id=language_id,
         is_cjk=is_cjk,
         options=options,
+        upload_token=upload_token or None,
+        suggested_title=suggested_title,
     )
     return jsonify({"ok": True, "job_id": job_id})
 

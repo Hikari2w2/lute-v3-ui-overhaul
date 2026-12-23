@@ -5500,6 +5500,380 @@
     gap: 8px;
   }
 
+  /* Phase B2: Header actions, Quick Import, Paste, Server Library & Direct Upload */
+  body.lute-app-ui.lute-media-import-page .mi-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-source-bar.is-local-mode {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-source-bar.is-local-mode .media-source-switch {
+    align-self: flex-start;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-yt-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-paste-btn {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-btn-sm {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-panel {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background-color: var(--surface-elevated);
+    box-sizing: border-box;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-media-import-page .mi-local-panel {
+    background-color: var(--surface);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-subswitch {
+    align-self: flex-start;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-subpanel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-root-display {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-local-search {
+    width: 210px;
+    max-width: 210px;
+    flex: 0 0 210px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-folder-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-folder-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-folder-editor-row .mi-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-folder-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-folder-chip {
+    font-size: 11.5px;
+    padding: 3px 8px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-breadcrumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-crumb-btn {
+    background: transparent;
+    border: none;
+    padding: 2px 6px;
+    border-radius: 5px;
+    color: var(--primary);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-crumb-btn:hover {
+    background-color: var(--primary-soft);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-crumb-btn.is-current {
+    color: var(--text-bright);
+    font-weight: 600;
+    cursor: default;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-crumb-sep {
+    color: var(--text-muted);
+    opacity: 0.6;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-list {
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background-color: var(--surface);
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-main);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.12s ease;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-row:last-child {
+    border-bottom: none;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-row:hover {
+    background-color: var(--surface-elevated);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-row.is-selected {
+    background-color: var(--primary-soft);
+    color: var(--text-bright);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-icon {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-sub-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--success);
+    background-color: var(--success-soft);
+    border: 1px solid rgba(34, 197, 94, 0.25);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-size {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 54px;
+    text-align: right;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-manual-path-details {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-manual-path-details > summary {
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-manual-path-body {
+    margin-top: 6px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-dropzone {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 112px;
+    padding: 18px 16px;
+    border-radius: 8px;
+    border: 1.5px dashed var(--border);
+    background-color: var(--surface);
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-dropzone:hover,
+  body.lute-app-ui.lute-media-import-page .mi-dropzone.is-dragover {
+    border-color: var(--primary);
+    background-color: var(--primary-soft);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-file-hidden {
+    display: none;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-dropzone-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-dropzone-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-bright);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-dropzone-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-upload-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-upload-progress-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-staged-file-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-staged-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-staged-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-bright);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-staged-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-staged-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-bookmarklet-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background-color: var(--surface-elevated);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-bookmarklet-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 6px;
+    background-color: var(--primary);
+    color: #ffffff !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: grab;
+  }
+
   /* 10C.5. Term Import (body.lute-termimport-page) */
   body.lute-app-ui.lute-termimport-page .container > br {
     display: none !important;
