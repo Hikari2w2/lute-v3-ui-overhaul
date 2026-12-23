@@ -6,6 +6,8 @@ and creates synced Lute books without altering lute.db schema.
 
 import glob
 import html
+import http.client
+import importlib.util
 import io
 import json
 import os
@@ -14,7 +16,9 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -23,6 +27,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from flask import current_app
+from sqlalchemy import text as sa_text
 from lute.book.model import Book as DTOBook
 from lute.book.service import Service as BookService
 from lute.models.language import Language
@@ -51,6 +56,72 @@ LANG_ISO_MAP = {
     "polish": "pl",
     "swedish": "sv",
 }
+
+LANG_BCP47_MAP = {
+    "french": "fr-FR",
+    "english": "en-US",
+    "spanish": "es-ES",
+    "german": "de-DE",
+    "italian": "it-IT",
+    "portuguese": "pt-BR",
+    "japanese": "ja-JP",
+    "korean": "ko-KR",
+    "chinese": "zh-CN",
+    "russian": "ru-RU",
+    "dutch": "nl-NL",
+    "arabic": "ar-SA",
+    "turkish": "tr-TR",
+    "polish": "pl-PL",
+    "swedish": "sv-SE",
+}
+
+_CJK_PARSER_TYPES = {"japanese", "classicalchinese", "mandarin", "cantonese", "thai", "khmer"}
+_CJK_LANG_NAMES = {"japanese", "chinese", "mandarin", "cantonese", "classical chinese", "thai", "khmer"}
+_STRONG_END_RE = re.compile(r"[.?!…。？！][\"'”’»)\]]*$")
+_SOFT_BREAK_RE = re.compile(r"[,;:、，；：][\"'”’»)\]]*$")
+_ASCII_WORD_RE = re.compile(r"^[A-Za-z0-9]")
+_ASCII_END_RE = re.compile(r"[A-Za-z0-9]$")
+_TRACK_CODE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def is_cjk_language(lang):
+    """Return True if the Language object uses a CJK / non-space-delimited script."""
+    if not lang:
+        return False
+    pt = (getattr(lang, "parser_type", "") or "").strip().lower()
+    if pt in _CJK_PARSER_TYPES:
+        return True
+    name = (getattr(lang, "name", "") or "").strip().lower()
+    return name in _CJK_LANG_NAMES
+
+
+def _sanitize_cue_text(raw_text, is_cjk=False):
+    """
+    Guarantee 1 cue = 1 paragraph with no newlines or '---' page breaks.
+    """
+    if not raw_text:
+        return ""
+    sep = "" if is_cjk else " "
+    txt = str(raw_text).replace("\r\n", "\n").replace("\r", "\n").replace("\n", sep)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    if txt == "---":
+        txt = "—"
+    return txt
+
+
+def _join_tokens(tokens, is_cjk=False):
+    """Join word tokens cleanly for spaced or CJK (mixed ASCII-aware) scripts."""
+    if not is_cjk:
+        return " ".join(t for t in tokens if t).strip()
+    out = []
+    for tok in tokens:
+        if not tok:
+            continue
+        if out and _ASCII_END_RE.search(out[-1]) and _ASCII_WORD_RE.search(tok):
+            out.append(" " + tok)
+        else:
+            out.append(tok)
+    return "".join(out).strip()
 
 
 def get_media_db_path():
@@ -87,10 +158,14 @@ def _init_media_db(db_path):
                 para_index INTEGER NOT NULL,
                 start_sec REAL NOT NULL,
                 end_sec REAL NOT NULL,
-                cue_text TEXT NOT NULL
+                cue_text TEXT NOT NULL,
+                word_timings_json TEXT
             );
             """
         )
+        cue_cols = {r[1] for r in conn.execute("PRAGMA table_info(book_cues)").fetchall()}
+        if "word_timings_json" not in cue_cols:
+            conn.execute("ALTER TABLE book_cues ADD COLUMN word_timings_json TEXT")
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_book_cues_lookup
@@ -266,8 +341,128 @@ def extract_youtube_video_id(url):
     return m.group(1) if m else None
 
 
-def _get_yt_dlp_bin():
+_YT_CACHE_TTL_SEC = 1200  # 20 minutes
+_YT_CACHE_LOCK = threading.Lock()
+_YT_VTT_URL_CACHE = {}     # (video_id, track_code, is_auto) -> {"url": str, "ts": float}
+_YT_TRACK_CUES_CACHE = {}  # (video_id, track_code, is_auto) -> {"cues": list, "ts": float}
+
+
+def _purge_yt_caches_locked(now=None):
+    ts = now if now is not None else time.time()
+    for cache in (_YT_VTT_URL_CACHE, _YT_TRACK_CUES_CACHE):
+        expired = [k for k, v in cache.items() if ts - v.get("ts", 0) > _YT_CACHE_TTL_SEC]
+        for k in expired:
+            cache.pop(k, None)
+
+
+def _cache_put_vtt_url(video_id, track_code, is_auto, vtt_url):
+    if not video_id or not track_code or not vtt_url:
+        return
+    now = time.time()
+    with _YT_CACHE_LOCK:
+        _purge_yt_caches_locked(now)
+        _YT_VTT_URL_CACHE[(str(video_id), str(track_code), bool(is_auto))] = {
+            "url": str(vtt_url),
+            "ts": now,
+        }
+
+
+def _cache_get_vtt_url(video_id, track_code, is_auto):
+    now = time.time()
+    with _YT_CACHE_LOCK:
+        _purge_yt_caches_locked(now)
+        entry = _YT_VTT_URL_CACHE.get((str(video_id), str(track_code), bool(is_auto)))
+        if not entry:
+            return None
+        entry["ts"] = now
+        return entry["url"]
+
+
+def _cache_put_track_cues(video_id, track_code, is_auto, cues):
+    if not video_id or not track_code or not cues:
+        return
+    now = time.time()
+    with _YT_CACHE_LOCK:
+        _purge_yt_caches_locked(now)
+        _YT_TRACK_CUES_CACHE[(str(video_id), str(track_code), bool(is_auto))] = {
+            "cues": [dict(c) for c in cues],
+            "ts": now,
+        }
+
+
+def _cache_get_track_cues(video_id, track_code, is_auto):
+    now = time.time()
+    with _YT_CACHE_LOCK:
+        _purge_yt_caches_locked(now)
+        entry = _YT_TRACK_CUES_CACHE.get((str(video_id), str(track_code), bool(is_auto)))
+        if not entry:
+            return None
+        entry["ts"] = now
+        return [dict(c) for c in entry["cues"]]
+
+
+def resolve_yt_dlp_bin():
+    """
+    Resolve yt-dlp executable prioritizing the active Python virtualenv:
+    1. <dirname(sys.executable)>/yt-dlp
+    2. shutil.which("yt-dlp")
+    3. /home/axm/.local/bin/yt-dlp
+    """
+    venv_bin = os.path.join(os.path.dirname(sys.executable), "yt-dlp")
+    if os.path.isfile(venv_bin) and os.access(venv_bin, os.X_OK):
+        return venv_bin
     return shutil.which("yt-dlp") or "/home/axm/.local/bin/yt-dlp"
+
+
+def _get_yt_dlp_bin():
+    return resolve_yt_dlp_bin()
+
+
+def build_media_subprocess_env():
+    """Return a copy of os.environ with sys.executable's directory prepended to PATH."""
+    env = os.environ.copy()
+    py_bin_dir = os.path.dirname(sys.executable)
+    cur_path = env.get("PATH") or ""
+    parts = [p for p in cur_path.split(os.pathsep) if p]
+    if not parts or os.path.normpath(parts[0]) != os.path.normpath(py_bin_dir):
+        env["PATH"] = os.pathsep.join([py_bin_dir] + [p for p in parts if os.path.normpath(p) != os.path.normpath(py_bin_dir)])
+    return env
+
+
+build_yt_dlp_env = build_media_subprocess_env
+
+
+def yt_dlp_common_flags(include_ffmpeg=False, impersonate=True):
+    """Return common yt-dlp flags without 429 retry loops."""
+    flags = []
+    if impersonate and importlib.util.find_spec("curl_cffi") is not None:
+        flags.extend(["--impersonate", "chrome"])
+    flags.extend([
+        "--sleep-requests", "1",
+        "--retries", "0",
+    ])
+    if include_ffmpeg:
+        ffmpeg_bin = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+        if ffmpeg_bin and os.path.exists(ffmpeg_bin):
+            flags.extend(["--ffmpeg-location", os.path.dirname(ffmpeg_bin)])
+    return flags
+
+
+def extract_yt_dlp_error(stderr_str, stdout_str=""):
+    """Extract the real ERROR: line cleanly without cutting words in half."""
+    for blob in (stderr_str or "", stdout_str or ""):
+        error_lines = [ln.strip() for ln in blob.splitlines() if "ERROR:" in ln]
+        if error_lines:
+            msg = error_lines[-1]
+            break
+    else:
+        lines = [ln.strip() for ln in ((stderr_str or "") + "\n" + (stdout_str or "")).splitlines() if ln.strip()]
+        msg = lines[-1] if lines else "unknown error"
+
+    if len(msg) > 400:
+        cut = msg[:400].rsplit(" ", 1)[0]
+        msg = (cut if cut else msg[:400]).rstrip(" ,;:") + "..."
+    return msg
 
 
 def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_override=None):
@@ -279,7 +474,7 @@ def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_o
     if not video_id:
         raise ValueError("Invalid YouTube URL. Could not extract video ID.")
 
-    yt_dlp = _get_yt_dlp_bin()
+    yt_dlp = resolve_yt_dlp_bin()
     if not os.path.exists(yt_dlp):
         raise RuntimeError(f"yt-dlp not found at {yt_dlp}")
 
@@ -287,10 +482,12 @@ def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_o
     if not iso:
         iso = LANG_ISO_MAP.get((language_name or "").strip().lower(), "en")
 
+    yt_env = build_media_subprocess_env()
     with tempfile.TemporaryDirectory() as tmpdir:
         out_tmpl = os.path.join(tmpdir, "%(id)s.%(ext)s")
         cmd = [
             yt_dlp,
+            *yt_dlp_common_flags(),
             "--skip-download",
             "--no-simulate",
             "--ignore-errors",
@@ -303,13 +500,13 @@ def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_o
             "-o", out_tmpl,
             f"https://www.youtube.com/watch?v={video_id}",
         ]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45, env=yt_env)
         stdout_str = proc.stdout.decode("utf-8", errors="replace").strip()
         stderr_str = proc.stderr.decode("utf-8", errors="replace").strip()
 
         vtt_files = sorted(glob.glob(os.path.join(tmpdir, "*.vtt")))
         if proc.returncode != 0 and not vtt_files:
-            raise RuntimeError(f"yt-dlp failed: {stderr_str or stdout_str}")
+            raise RuntimeError(f"yt-dlp failed: {extract_yt_dlp_error(stderr_str, stdout_str)}")
 
         title = f"YouTube ({video_id})"
         duration = 0.0
@@ -328,8 +525,8 @@ def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_o
             avail_msg = ""
             try:
                 info_proc = subprocess.run(
-                    [yt_dlp, "--skip-download", "--no-playlist", "--dump-single-json", f"https://www.youtube.com/watch?v={video_id}"],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25
+                    [yt_dlp, *yt_dlp_common_flags(), "--skip-download", "--no-playlist", "--dump-single-json", f"https://www.youtube.com/watch?v={video_id}"],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25, env=yt_env
                 )
                 if info_proc.returncode == 0 and info_proc.stdout:
                     info_json = json.loads(info_proc.stdout.decode("utf-8", errors="replace"))
@@ -369,6 +566,497 @@ def fetch_youtube_metadata_and_subtitles(url, language_name="French", sub_lang_o
         }
 
 
+def inspect_youtube_video(url, preferred_isos=None):
+    """
+    Lightweight single yt-dlp --dump-single-json call returning metadata +
+    Manual vs Auto-generated subtitle track lists for the 2-step preview UI.
+    """
+    video_id = extract_youtube_video_id(url)
+    if not video_id:
+        raise ValueError("Invalid YouTube URL. Could not extract video ID.")
+
+    yt_dlp = resolve_yt_dlp_bin()
+    if not os.path.exists(yt_dlp):
+        raise RuntimeError(f"yt-dlp not found at {yt_dlp}")
+
+    cmd = [
+        yt_dlp,
+        *yt_dlp_common_flags(),
+        "--skip-download",
+        "--no-playlist",
+        "--dump-single-json",
+        f"https://www.youtube.com/watch?v={video_id}",
+    ]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env=build_media_subprocess_env())
+    if proc.returncode != 0 or not proc.stdout:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        out = proc.stdout.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"yt-dlp inspect failed: {extract_yt_dlp_error(err, out)}")
+
+    info = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+    title = str(info.get("title") or f"YouTube ({video_id})").strip()[:180]
+    try:
+        duration = float(info.get("duration") or 0.0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    channel = str(info.get("channel") or info.get("uploader") or "").strip()[:120]
+    thumbnail_url = str(info.get("thumbnail") or "").strip()
+    if not thumbnail_url:
+        thumbnail_url = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+
+    def _track_label(code, formats):
+        if isinstance(formats, list):
+            for fmt in formats:
+                if isinstance(fmt, dict) and fmt.get("name"):
+                    return str(fmt["name"]).strip()
+        return code
+
+    def _extract_vtt_url(formats):
+        if isinstance(formats, list):
+            for fmt in formats:
+                if isinstance(fmt, dict) and str(fmt.get("ext") or "").lower() == "vtt" and fmt.get("url"):
+                    return str(fmt["url"]).strip()
+        return None
+
+    raw_manual = info.get("subtitles") or {}
+    manual_tracks = []
+    for code, fmts in raw_manual.items():
+        if code == "live_chat":
+            continue
+        vtt_url = _extract_vtt_url(fmts)
+        if vtt_url:
+            _cache_put_vtt_url(video_id, code, False, vtt_url)
+        manual_tracks.append({
+            "code": code,
+            "name": _track_label(code, fmts),
+            "is_auto": False,
+        })
+    manual_tracks.sort(key=lambda t: (0 if t["code"].endswith("-orig") else 1, t["code"].lower()))
+
+    pref_set = {str(p).strip().lower() for p in (preferred_isos or []) if str(p).strip()}
+    known_bases = set(LANG_ISO_MAP.values())
+
+    raw_auto = info.get("automatic_captions") or {}
+    all_auto_count = sum(1 for k in raw_auto.keys() if k != "live_chat")
+    auto_tracks = []
+    for code, fmts in raw_auto.items():
+        if code == "live_chat":
+            continue
+        vtt_url = _extract_vtt_url(fmts)
+        if vtt_url:
+            _cache_put_vtt_url(video_id, code, True, vtt_url)
+        lc = code.lower()
+        base = lc.split("-", 1)[0]
+        is_orig = lc.endswith("-orig")
+        is_pref = base in pref_set
+        is_priority = is_orig or is_pref or ("-" not in lc and base in known_bases)
+        auto_tracks.append({
+            "code": code,
+            "name": _track_label(code, fmts),
+            "is_auto": True,
+            "priority": is_priority,
+            "_rank": (0 if is_orig else (1 if is_pref else (2 if is_priority else 3)), lc),
+        })
+    auto_tracks.sort(key=lambda t: t["_rank"])
+    for t in auto_tracks:
+        t.pop("_rank", None)
+
+    return {
+        "video_id": video_id,
+        "title": title,
+        "duration": duration,
+        "channel": channel,
+        "thumbnail_url": thumbnail_url,
+        "manual_tracks": manual_tracks,
+        "auto_tracks": auto_tracks,
+        "all_auto_count": all_auto_count,
+    }
+
+
+def fetch_youtube_subtitle_track(video_id, track_code, is_auto=False):
+    """
+    Download one exact YouTube VTT subtitle track and parse it into clean cues.
+    1. Return cached cues immediately if present (zero network calls).
+    2. If a direct .vtt URL was cached by inspect_youtube_video(), fetch it in a single
+       request via curl_cffi (fallback to requests). Never retry on HTTP 429.
+    3. Otherwise fall back to yt-dlp (--impersonate chrome --sleep-requests 1 --retries 0).
+    """
+    vid = (video_id or "").strip()
+    if not _YOUTUBE_ID_RE.match(vid):
+        raise ValueError("Invalid YouTube video ID.")
+    code = (track_code or "").strip()
+    if not code or not _TRACK_CODE_RE.match(code):
+        raise ValueError("Invalid subtitle track code.")
+    auto_flag = bool(is_auto)
+
+    # 1. Instant cues cache hit
+    cached_cues = _cache_get_track_cues(vid, code, auto_flag)
+    if cached_cues:
+        return cached_cues
+
+    # 2. Direct single-request fetch using cached .vtt URL from Inspect
+    vtt_url = _cache_get_vtt_url(vid, code, auto_flag)
+    if vtt_url:
+        resp = None
+        try:
+            try:
+                from curl_cffi import requests as cffi_requests
+                resp = cffi_requests.get(vtt_url, impersonate="chrome", timeout=20)
+            except ImportError:
+                import requests as std_requests
+                resp = std_requests.get(
+                    vtt_url,
+                    timeout=20,
+                    headers={
+                        "User-Agent": (
+                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                        )
+                    },
+                )
+        except Exception:
+            resp = None
+
+        if resp is not None:
+            if resp.status_code != 200:
+                reason = getattr(resp, "reason", None) or http.client.responses.get(resp.status_code, "Error")
+                raise RuntimeError(f"HTTP Error {resp.status_code}: {reason}")
+            if resp.text:
+                cues = parse_subtitle_cues(resp.text)
+                if cues:
+                    _cache_put_track_cues(vid, code, auto_flag, cues)
+                    return cues
+
+    # 3. Fallback to yt-dlp only when no cached vtt_url worked
+    yt_dlp = resolve_yt_dlp_bin()
+    if not os.path.exists(yt_dlp):
+        raise RuntimeError(f"yt-dlp not found at {yt_dlp}")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_tmpl = os.path.join(tmpdir, "%(id)s.%(ext)s")
+        cmd = [
+            yt_dlp,
+            *yt_dlp_common_flags(impersonate=True),
+            "--skip-download",
+            "--no-simulate",
+            "--no-playlist",
+            "--write-auto-subs" if auto_flag else "--write-subs",
+            "--sub-format", "vtt",
+            "--sub-langs", code,
+            "-o", out_tmpl,
+            f"https://www.youtube.com/watch?v={vid}",
+        ]
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=45,
+            env=build_media_subprocess_env(),
+        )
+        vtt_files = sorted(glob.glob(os.path.join(tmpdir, "*.vtt")))
+        if not vtt_files:
+            err = proc.stderr.decode("utf-8", errors="replace").strip()
+            out = proc.stdout.decode("utf-8", errors="replace").strip()
+            raise ValueError(f"Could not download track '{code}': {extract_yt_dlp_error(err, out)}")
+
+        chosen = vtt_files[0]
+        for vf in vtt_files:
+            if f".{code}." in os.path.basename(vf):
+                chosen = vf
+                break
+
+        with open(chosen, "r", encoding="utf-8", errors="replace") as f:
+            raw_vtt = f.read()
+
+        cues = parse_subtitle_cues(raw_vtt)
+        if not cues:
+            raise ValueError(f"Track '{code}' was downloaded but contained no readable text cues.")
+        _cache_put_track_cues(vid, code, auto_flag, cues)
+        return cues
+
+
+def group_words_into_cues(words, is_cjk=False, prefix_speakers=False):
+    """
+    Group word-level timestamps into comfortable subtitle cues.
+    Each word dict: {"w": str, "s": float, "e": float, "spk"?: str}.
+    Guarantees no '\\n' and no '---' inside cue text.
+    """
+    if not words:
+        return []
+
+    distinct_speakers = {str(w.get("spk")).strip() for w in words if w.get("spk")}
+    use_prefix = bool(prefix_speakers and len(distinct_speakers) > 1)
+
+    max_units = 38 if is_cjk else 16
+    soft_units = 26 if is_cjk else 11
+    pause_break = 0.85
+
+    cues = []
+    buf = []
+
+    def _buf_units():
+        if is_cjk:
+            return len(_join_tokens([w["w"] for w in buf], is_cjk=True))
+        return len(buf)
+
+    def _flush():
+        nonlocal buf
+        if not buf:
+            return
+        text = _sanitize_cue_text(_join_tokens([w["w"] for w in buf], is_cjk=is_cjk), is_cjk=is_cjk)
+        if not text:
+            buf = []
+            return
+        if use_prefix and buf[0].get("spk"):
+            spk = str(buf[0]["spk"]).strip()
+            if spk and not text.startswith(f"[{spk}]"):
+                text = f"[{spk}] {text}"
+        start_sec = round(max(0.0, float(buf[0]["s"])), 3)
+        end_sec = round(max(start_sec + 0.2, float(buf[-1]["e"])), 3)
+        cues.append({
+            "start_sec": start_sec,
+            "end_sec": end_sec,
+            "text": text,
+            "words": list(buf),
+        })
+        buf = []
+
+    for curr in words:
+        w_txt = str(curr.get("w") or "").strip()
+        if not w_txt:
+            continue
+        if buf:
+            prev = buf[-1]
+            prev_spk = prev.get("spk")
+            curr_spk = curr.get("spk")
+            if prev_spk and curr_spk and prev_spk != curr_spk:
+                _flush()
+            elif (float(curr["s"]) - float(prev["e"])) >= pause_break:
+                _flush()
+
+        buf.append(curr)
+        units = _buf_units()
+        if _STRONG_END_RE.search(w_txt):
+            _flush()
+        elif units >= max_units:
+            _flush()
+        elif units >= soft_units and _SOFT_BREAK_RE.search(w_txt):
+            _flush()
+
+    _flush()
+
+    for idx in range(len(cues) - 1):
+        if cues[idx]["end_sec"] > cues[idx + 1]["start_sec"]:
+            cues[idx]["end_sec"] = cues[idx + 1]["start_sec"]
+
+    return cues
+
+
+def merge_short_cues(cues, is_cjk=False, max_words=18, max_chars=40, pause_sec=1.0):
+    """
+    Smart Sentences grouper: merge broken subtitle cues into natural sentences
+    while respecting strong punctuation, pauses, speaker changes, 12s cap, and
+    comfortable length limits. Never mutates input cue dicts.
+    """
+    if not cues:
+        return []
+
+    max_dur = 12.0
+    soft_limit = 28 if is_cjk else 12
+    hard_limit = max_chars if is_cjk else max_words
+
+    def _cue_speaker(c, which="first"):
+        ws = c.get("words")
+        if isinstance(ws, list) and ws:
+            w = ws[0] if which == "first" else ws[-1]
+            if isinstance(w, dict) and w.get("spk"):
+                return str(w["spk"]).strip()
+        return None
+
+    def _measure(txt):
+        if is_cjk:
+            return len(txt)
+        return len(txt.split())
+
+    merged = []
+    for raw in cues:
+        txt = _sanitize_cue_text(raw.get("text") or "", is_cjk=is_cjk)
+        if not txt:
+            continue
+        start_sec = round(max(0.0, float(raw.get("start_sec", 0.0))), 3)
+        end_sec = round(max(start_sec + 0.2, float(raw.get("end_sec", start_sec + 0.2))), 3)
+        words = list(raw["words"]) if isinstance(raw.get("words"), list) and raw["words"] else None
+
+        if not merged:
+            entry = {"start_sec": start_sec, "end_sec": end_sec, "text": txt}
+            if words is not None:
+                entry["words"] = words
+            merged.append(entry)
+            continue
+
+        acc = merged[-1]
+        acc_txt = acc["text"]
+        acc_len = _measure(acc_txt)
+        gap = start_sec - acc["end_sec"]
+        acc_spk = _cue_speaker(acc, "last")
+        cur_spk = _cue_speaker({"words": words} if words else {}, "first")
+        speaker_changed = bool(acc_spk and cur_spk and acc_spk != cur_spk)
+
+        should_break = (
+            bool(_STRONG_END_RE.search(acc_txt))
+            or (acc_len >= soft_limit and bool(_SOFT_BREAK_RE.search(acc_txt)))
+            or gap >= pause_sec
+            or speaker_changed
+            or (end_sec - acc["start_sec"]) > max_dur
+        )
+
+        if not should_break:
+            candidate_txt = _sanitize_cue_text(_join_tokens([acc_txt, txt], is_cjk=is_cjk), is_cjk=is_cjk)
+            if _measure(candidate_txt) <= hard_limit:
+                acc["text"] = candidate_txt
+                acc["end_sec"] = round(max(acc["end_sec"], end_sec), 3)
+                if words is not None:
+                    if "words" in acc and isinstance(acc["words"], list):
+                        acc["words"].extend(words)
+                    else:
+                        acc["words"] = list(words)
+                continue
+
+        entry = {"start_sec": start_sec, "end_sec": end_sec, "text": txt}
+        if words is not None:
+            entry["words"] = words
+        merged.append(entry)
+
+    for idx in range(len(merged) - 1):
+        if merged[idx]["end_sec"] > merged[idx + 1]["start_sec"]:
+            merged[idx]["end_sec"] = merged[idx + 1]["start_sec"]
+
+    return merged
+
+
+def analyze_cues_difficulty(session, language_id, cues, words_per_page=250):
+    """
+    Strictly read-only % Known estimator for a list of cues against `words`.
+    Never writes to `lute.db`. Supports space-delimited and CJK/Japanese parsers.
+    """
+    lang = session.get(Language, int(language_id))
+    if not lang:
+        raise ValueError(f"Language ID {language_id} not found.")
+    if not lang.is_supported:
+        raise ValueError(f"Language '{lang.name}' parser ({lang.parser_type}) is not supported on this system.")
+
+    if not cues:
+        return {
+            "known_pct": 0.0,
+            "learning_pct": 0.0,
+            "new_pct": 0.0,
+            "unique_known_pct": 0.0,
+            "total_words": 0,
+            "unique_total": 0,
+            "unique_known": 0,
+            "unique_learning": 0,
+            "unique_new": 0,
+            "unique_ignored": 0,
+            "cue_count": 0,
+            "estimated_pages": 0,
+            "sample_lines": [],
+        }
+
+    full_text = "\n".join(str(c.get("text") or "") for c in cues)
+    tokens = lang.get_parsed_tokens(full_text)
+    word_lcs = [
+        lang.get_lowercase(t.token)
+        for t in tokens
+        if t.is_word and t.token and t.token.strip()
+    ]
+
+    unique_lcs = list(set(word_lcs))
+    status_map = {}
+    chunk_size = 800
+    for i in range(0, len(unique_lcs), chunk_size):
+        chunk = unique_lcs[i:i + chunk_size]
+        params = {"lg_id": int(lang.id)}
+        placeholders = []
+        for j, term_lc in enumerate(chunk):
+            pk = f"w{j}"
+            params[pk] = term_lc
+            placeholders.append(f":{pk}")
+        sql = sa_text(
+            f"SELECT WoTextLC, WoStatus FROM words "
+            f"WHERE WoLgID = :lg_id AND WoTokenCount = 1 "
+            f"AND WoTextLC IN ({','.join(placeholders)})"
+        )
+        for row in session.execute(sql, params).all():
+            status_map[row[0]] = int(row[1] or 0)
+
+    known_tok = learning_tok = ignored_tok = new_tok = 0
+    for wlc in word_lcs:
+        st = status_map.get(wlc, 0)
+        if st in (5, 99):
+            known_tok += 1
+        elif st in (1, 2, 3, 4):
+            learning_tok += 1
+        elif st == 98:
+            ignored_tok += 1
+        else:
+            new_tok += 1
+
+    unique_known = unique_learning = unique_ignored = unique_new = 0
+    for wlc in unique_lcs:
+        st = status_map.get(wlc, 0)
+        if st in (5, 99):
+            unique_known += 1
+        elif st in (1, 2, 3, 4):
+            unique_learning += 1
+        elif st == 98:
+            unique_ignored += 1
+        else:
+            unique_new += 1
+
+    total_words = len(word_lcs)
+    active_tokens = max(1, total_words - ignored_tok)
+    if total_words > 0 and (total_words - ignored_tok) > 0:
+        known_pct = round(100.0 * known_tok / active_tokens, 1)
+        learning_pct = round(100.0 * learning_tok / active_tokens, 1)
+        new_pct = round(max(0.0, 100.0 - known_pct - learning_pct), 1)
+    else:
+        known_pct = learning_pct = new_pct = 0.0
+
+    unique_total = len(unique_lcs)
+    active_unique = max(1, unique_total - unique_ignored)
+    unique_known_pct = (
+        round(100.0 * unique_known / active_unique, 1)
+        if unique_total > 0 and (unique_total - unique_ignored) > 0
+        else 0.0
+    )
+
+    def _count_cue_words(t):
+        try:
+            toks = lang.get_parsed_tokens(t)
+            return sum(1 for tk in toks if tk.is_word)
+        except Exception:
+            return len(t.split())
+
+    pages = _group_cues_into_pages(cues, max_words_per_page=max(1, int(words_per_page or 250)), word_counter=_count_cue_words)
+    sample_lines = [str(c.get("text") or "") for c in cues[:3]]
+
+    return {
+        "known_pct": known_pct,
+        "learning_pct": learning_pct,
+        "new_pct": new_pct,
+        "unique_known_pct": unique_known_pct,
+        "total_words": total_words,
+        "unique_total": unique_total,
+        "unique_known": unique_known,
+        "unique_learning": unique_learning,
+        "unique_new": unique_new,
+        "unique_ignored": unique_ignored,
+        "cue_count": len(cues),
+        "estimated_pages": len(pages),
+        "sample_lines": sample_lines,
+    }
+
+
 def extract_local_subtitles(media_path, uploaded_subtitle_stream=None, uploaded_filename=None):
     """
     Resolve subtitle cues for a local media file:
@@ -396,7 +1084,13 @@ def extract_local_subtitles(media_path, uploaded_subtitle_stream=None, uploaded_
     ffmpeg_bin = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
     if os.path.exists(ffmpeg_bin):
         cmd = [ffmpeg_bin, "-v", "error", "-i", media_path, "-map", "0:s:0", "-f", "webvtt", "-"]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25)
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=25,
+            env=build_media_subprocess_env(),
+        )
         if proc.returncode == 0 and proc.stdout:
             cues = parse_subtitle_cues(proc.stdout.decode("utf-8", errors="replace"))
             if cues:
@@ -417,7 +1111,13 @@ def get_media_duration(media_path):
             ffprobe, "-v", "error", "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1", media_path
         ]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=10,
+            env=build_media_subprocess_env(),
+        )
         if proc.returncode == 0:
             return float(proc.stdout.decode("utf-8").strip() or 0.0)
     except Exception:
@@ -473,8 +1173,23 @@ def create_synced_book(
         except Exception:
             return len(text.split())
 
+    cjk = is_cjk_language(lang)
+    clean_cues = []
+    for c in cues:
+        ctext = _sanitize_cue_text(c.get("text") or "", is_cjk=cjk)
+        if not ctext:
+            continue
+        item = {
+            "start_sec": float(c["start_sec"]),
+            "end_sec": float(c["end_sec"]),
+            "text": ctext,
+        }
+        if isinstance(c.get("words"), list) and c["words"]:
+            item["words"] = c["words"]
+        clean_cues.append(item)
+
     pages_of_cues = _group_cues_into_pages(
-        cues,
+        clean_cues,
         max_words_per_page=max_words,
         word_counter=_count_cue_words,
     )
@@ -520,6 +1235,11 @@ def create_synced_book(
         cue_rows = []
         for page_idx, p_cues in enumerate(pages_of_cues, start=1):
             for para_idx, c in enumerate(p_cues):
+                wt_json = (
+                    json.dumps(c["words"], ensure_ascii=False, separators=(",", ":"))
+                    if isinstance(c.get("words"), list) and c["words"]
+                    else None
+                )
                 cue_rows.append((
                     dbbook.id,
                     page_idx,
@@ -527,12 +1247,13 @@ def create_synced_book(
                     float(c["start_sec"]),
                     float(c["end_sec"]),
                     c["text"],
+                    wt_json,
                 ))
 
         conn.executemany(
             """
-            INSERT INTO book_cues (book_id, page_num, para_index, start_sec, end_sec, cue_text)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO book_cues (book_id, page_num, para_index, start_sec, end_sec, cue_text, word_timings_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             cue_rows,
         )
@@ -565,6 +1286,12 @@ def get_book_media(book_id):
             "SELECT COUNT(*) FROM book_cues WHERE book_id = ?",
             (int(book_id),),
         ).fetchone()[0]
+        has_word_timings = bool(
+            conn.execute(
+                "SELECT 1 FROM book_cues WHERE book_id = ? AND word_timings_json IS NOT NULL LIMIT 1",
+                (int(book_id),),
+            ).fetchone()
+        )
         return {
             "has_media": True,
             "book_id": row["book_id"],
@@ -574,6 +1301,7 @@ def get_book_media(book_id):
             "duration_sec": row["duration_sec"],
             "last_position_sec": float(row["last_position_sec"] or 0.0),
             "total_cues": total_cues,
+            "has_word_timings": has_word_timings,
         }
 
 
@@ -593,44 +1321,52 @@ def save_book_media_progress(book_id, position_sec):
     return True
 
 
-def get_page_cues(book_id, page_num):
+def get_page_cues(book_id, page_num, include_words=False):
     """Return ordered list of cues for a specific book page."""
     db_path = get_media_db_path()
     if not os.path.exists(db_path):
         return []
     _init_media_db(db_path)
+    cols = "para_index, start_sec, end_sec, cue_text" + (", word_timings_json" if include_words else "")
     with sqlite3.connect(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            """
-            SELECT para_index, start_sec, end_sec, cue_text
+            f"""
+            SELECT {cols}
             FROM book_cues
             WHERE book_id = ? AND page_num = ?
             ORDER BY para_index ASC
             """,
             (int(book_id), int(page_num)),
         ).fetchall()
-        return [
-            {
+        out = []
+        for r in rows:
+            item = {
                 "para_index": r["para_index"],
                 "start_sec": r["start_sec"],
                 "end_sec": r["end_sec"],
             }
-            for r in rows
-        ]
+            if include_words and r["word_timings_json"]:
+                try:
+                    item["words"] = json.loads(r["word_timings_json"])
+                except Exception:
+                    pass
+            out.append(item)
+        return out
 
 
-def get_all_book_cues(book_id):
+def get_all_book_cues(book_id, include_words=False):
     """Return dict mapping str(page_num) -> ordered list of cues for the entire book."""
     db_path = get_media_db_path()
     if not os.path.exists(db_path):
         return {}
     _init_media_db(db_path)
+    cols = "page_num, para_index, start_sec, end_sec" + (", word_timings_json" if include_words else "")
     with sqlite3.connect(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            """
-            SELECT page_num, para_index, start_sec, end_sec
+            f"""
+            SELECT {cols}
             FROM book_cues
             WHERE book_id = ?
             ORDER BY page_num ASC, para_index ASC
@@ -640,13 +1376,17 @@ def get_all_book_cues(book_id):
         pages = {}
         for r in rows:
             p = str(r["page_num"])
-            pages.setdefault(p, []).append(
-                {
-                    "para_index": r["para_index"],
-                    "start_sec": r["start_sec"],
-                    "end_sec": r["end_sec"],
-                }
-            )
+            item = {
+                "para_index": r["para_index"],
+                "start_sec": r["start_sec"],
+                "end_sec": r["end_sec"],
+            }
+            if include_words and r["word_timings_json"]:
+                try:
+                    item["words"] = json.loads(r["word_timings_json"])
+                except Exception:
+                    pass
+            pages.setdefault(p, []).append(item)
         return pages
 
 
@@ -1106,4 +1846,18 @@ def delete_book_cover(book_id):
                 os.remove(path)
             except OSError:
                 pass
+    return True
+
+
+def delete_book_media_sidecar(book_id):
+    """Purge all sidecar data (book_media, book_cues incl. word timings, and cover) for a book."""
+    bid = int(book_id)
+    db_path = get_media_db_path()
+    if os.path.exists(db_path):
+        _init_media_db(db_path)
+        with sqlite3.connect(db_path, timeout=10.0) as conn:
+            conn.execute("DELETE FROM book_cues WHERE book_id = ?", (bid,))
+            conn.execute("DELETE FROM book_media WHERE book_id = ?", (bid,))
+            conn.commit()
+    delete_book_cover(bid)
     return True

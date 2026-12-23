@@ -5,29 +5,46 @@ Blueprint routes for Sidecar Media Sync (/media/import, /media/api/*, /media/str
 import json
 import mimetypes
 import os
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, send_file
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, send_file
 
 import lute.utils.formutils
+from lute.ai.service import get_gemini_api_key, get_setting, set_setting
 from lute.book.model import Repository as BookModelRepository
 from lute.db import db
+from lute.models.language import Language
 from lute.models.repositories import UserSettingRepository
 from lute.media.service import (
     ALLOWED_AUDIO_EXTS,
     ALLOWED_MEDIA_EXTS,
     ALLOWED_VIDEO_EXTS,
+    LANG_BCP47_MAP,
+    LANG_ISO_MAP,
     MAX_COVER_BYTES,
+    analyze_cues_difficulty,
     create_synced_book,
     delete_book_cover,
     extract_local_subtitles,
+    extract_youtube_video_id,
     fetch_image_bytes_from_url,
     fetch_youtube_metadata_and_subtitles,
+    fetch_youtube_subtitle_track,
     get_all_book_cues,
     get_book_cover_info,
     get_book_media,
     get_media_duration,
     get_page_cues,
+    inspect_youtube_video,
+    is_cjk_language,
+    merge_short_cues,
+    parse_subtitle_cues,
     save_book_cover_bytes,
     save_book_media_progress,
+)
+from lute.media.transcribe import (
+    get_preview_cache,
+    get_transcription_job,
+    start_transcription_job,
+    store_preview_cache,
 )
 
 bp = Blueprint("media", __name__, url_prefix="/media")
@@ -67,9 +84,46 @@ def _parse_words_per_page(raw_value, default=250):
     return val
 
 
+def _mask_key(key_str):
+    k = (key_str or "").strip()
+    if not k:
+        return ""
+    if len(k) > 8:
+        return "••••••••" + k[-4:]
+    return "••••••••"
+
+
+def _parse_bool_flag(val, default=False):
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    s = str(val).strip().lower()
+    if s in ("1", "true", "yes", "on"):
+        return True
+    if s in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def _preferred_isos_from_choices(lang_choices):
+    isos = []
+    for _, lname in (lang_choices or []):
+        iso = LANG_ISO_MAP.get((lname or "").strip().lower())
+        if iso and iso not in isos:
+            isos.append(iso)
+    return isos
+
+
+def _apply_line_grouping(raw_cues, line_grouping, lang):
+    if (line_grouping or "original").strip().lower() == "smart":
+        return merge_short_cues(raw_cues, is_cjk=is_cjk_language(lang))
+    return list(raw_cues)
+
+
 @bp.route("/import", methods=["GET", "POST"])
 def import_media():
-    """Render and handle YouTube / Local Video+Subtitle import."""
+    """Render and handle YouTube / Local Video+Audio smart import."""
     lang_choices = lute.utils.formutils.language_choices(db.session)
     usrepo = UserSettingRepository(db.session)
     try:
@@ -83,6 +137,18 @@ def import_media():
 
     if request.method == "POST":
         mode = (request.form.get("mode") or "youtube").strip()
+        subtitle_source = (request.form.get("subtitle_source") or "").strip().lower()
+        line_grouping = (request.form.get("line_grouping") or "original").strip().lower()
+        preview_token = (request.form.get("preview_token") or "").strip()
+        track_code = (request.form.get("track_code") or "").strip()
+        track_is_auto = _parse_bool_flag(request.form.get("track_is_auto"), False)
+        inspected_title = (request.form.get("inspected_title") or "").strip()
+        raw_inspected_dur = (request.form.get("inspected_duration") or "").strip()
+        try:
+            inspected_duration = float(raw_inspected_dur) if raw_inspected_dur else 0.0
+        except ValueError:
+            inspected_duration = 0.0
+
         language_id = request.form.get("language_id", current_lang_id)
         custom_title = (request.form.get("title") or "").strip()
         book_tags_value = request.form.get("book_tags", "")
@@ -92,26 +158,92 @@ def import_media():
         try:
             parsed_tags = _parse_book_tags(book_tags_value)
             words_per_page = _parse_words_per_page(raw_wpp)
+            lang = db.session.get(Language, int(language_id))
+            if not lang:
+                raise ValueError(f"Language ID {language_id} not found.")
+
+            cached = get_preview_cache(preview_token) if preview_token else None
 
             if mode == "youtube":
                 yt_url = (request.form.get("youtube_url") or "").strip()
                 sub_lang = (request.form.get("sub_lang") or "").strip()
                 if not yt_url:
                     raise ValueError("Please enter a YouTube URL.")
+                video_id = extract_youtube_video_id(yt_url)
+                if not video_id:
+                    raise ValueError("Invalid YouTube URL. Could not extract video ID.")
 
-                lang_name = dict(lang_choices).get(int(language_id), "French")
-                meta = fetch_youtube_metadata_and_subtitles(
-                    yt_url, language_name=lang_name, sub_lang_override=sub_lang
-                )
+                sub_file = request.files.get("subtitle_file")
+                has_uploaded_file = bool(sub_file and sub_file.filename)
+
+                raw_cues = None
+                resolved_title = custom_title or inspected_title
+                resolved_duration = inspected_duration
+
+                # Reuse cached preview cues if matching this YouTube video
+                if cached and cached.get("raw_cues"):
+                    cached_vid = cached.get("video_id")
+                    cached_mode = cached.get("mode") or "youtube"
+                    if (cached_vid == video_id or (cached_mode == "youtube" and not cached_vid)) and (
+                        not subtitle_source or cached.get("source") in (subtitle_source, "youtube_track", "subtitle_file", "ai")
+                    ):
+                        raw_cues = cached["raw_cues"]
+                        if not resolved_title and cached.get("title"):
+                            resolved_title = cached["title"]
+                        if not resolved_duration and cached.get("duration"):
+                            resolved_duration = float(cached["duration"])
+
+                if raw_cues is None:
+                    if subtitle_source == "upload" or has_uploaded_file:
+                        if not has_uploaded_file:
+                            raise ValueError("Please select a .srt or .vtt subtitle file.")
+                        raw_bytes = sub_file.stream.read()
+                        if not raw_bytes:
+                            raise ValueError("Uploaded subtitle file is empty.")
+                        raw_text = raw_bytes.decode("utf-8-sig", errors="replace")
+                        raw_cues = parse_subtitle_cues(raw_text)
+                        if not raw_cues:
+                            raise ValueError("Subtitle file contained no readable text cues.")
+                        if not resolved_title:
+                            try:
+                                meta_info = inspect_youtube_video(
+                                    yt_url, preferred_isos=_preferred_isos_from_choices(lang_choices)
+                                )
+                                resolved_title = meta_info.get("title") or f"YouTube ({video_id})"
+                                if not resolved_duration:
+                                    resolved_duration = float(meta_info.get("duration") or 0.0)
+                            except Exception:
+                                resolved_title = f"YouTube ({video_id})"
+                    elif track_code:
+                        raw_cues = fetch_youtube_subtitle_track(
+                            video_id, track_code, is_auto=track_is_auto
+                        )
+                        if not resolved_title:
+                            resolved_title = f"YouTube ({video_id})"
+                    elif subtitle_source == "ai":
+                        raise ValueError("Please run 'Generate & Preview Subtitles' before importing.")
+                    else:
+                        lang_name = dict(lang_choices).get(int(language_id), "French")
+                        meta = fetch_youtube_metadata_and_subtitles(
+                            yt_url, language_name=lang_name, sub_lang_override=sub_lang
+                        )
+                        raw_cues = meta["cues"]
+                        resolved_title = resolved_title or meta["title"]
+                        resolved_duration = resolved_duration or float(meta["duration"] or 0.0)
+
+                final_cues = _apply_line_grouping(raw_cues, line_grouping, lang)
+                if not resolved_duration and final_cues:
+                    resolved_duration = float(final_cues[-1]["end_sec"])
+
                 book = create_synced_book(
                     session=db.session,
                     language_id=language_id,
-                    title=custom_title or meta["title"],
+                    title=resolved_title or f"YouTube ({video_id})",
                     media_type="youtube",
-                    source_ref=meta["video_id"],
-                    cues=meta["cues"],
+                    source_ref=video_id,
+                    cues=final_cues,
                     source_url=yt_url,
-                    duration_sec=meta["duration"],
+                    duration_sec=resolved_duration,
                     tags=parsed_tags,
                     words_per_page=words_per_page,
                 )
@@ -127,16 +259,37 @@ def import_media():
                 _, ext = os.path.splitext(media_path)
                 ext = ext.lower()
                 if ext not in ALLOWED_MEDIA_EXTS:
-                    raise ValueError(f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}")
+                    raise ValueError(
+                        f"Unsupported file extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_MEDIA_EXTS))}"
+                    )
 
-                sub_file = request.files.get("subtitle_file")
-                cues = extract_local_subtitles(
-                    media_path,
-                    uploaded_subtitle_stream=sub_file.stream if sub_file and sub_file.filename else None,
-                    uploaded_filename=sub_file.filename if sub_file else None,
-                )
+                abs_media_path = os.path.abspath(media_path)
+                raw_cues = None
+                cached_duration = 0.0
+
+                if cached and cached.get("raw_cues"):
+                    cached_ref = cached.get("source_ref")
+                    if (cached.get("source") == "subtitle_file") or (
+                        cached.get("source") == "ai" and (not cached_ref or cached_ref == abs_media_path)
+                    ):
+                        raw_cues = cached["raw_cues"]
+                        cached_duration = float(cached.get("duration") or 0.0)
+
+                if raw_cues is None:
+                    if subtitle_source == "ai":
+                        raise ValueError("Please run 'Generate & Preview Subtitles' before importing.")
+                    sub_file = request.files.get("subtitle_file")
+                    raw_cues = extract_local_subtitles(
+                        media_path,
+                        uploaded_subtitle_stream=sub_file.stream if sub_file and sub_file.filename else None,
+                        uploaded_filename=sub_file.filename if sub_file else None,
+                    )
+
+                final_cues = _apply_line_grouping(raw_cues, line_grouping, lang)
                 media_type = "local_video" if ext in ALLOWED_VIDEO_EXTS else "local_audio"
-                duration = get_media_duration(media_path) or (cues[-1]["end_sec"] if cues else 0.0)
+                duration = cached_duration or get_media_duration(media_path) or (
+                    final_cues[-1]["end_sec"] if final_cues else 0.0
+                )
                 fallback_title = os.path.splitext(os.path.basename(media_path))[0].replace("_", " ")
 
                 book = create_synced_book(
@@ -144,8 +297,8 @@ def import_media():
                     language_id=language_id,
                     title=custom_title or fallback_title,
                     media_type=media_type,
-                    source_ref=os.path.abspath(media_path),
-                    cues=cues,
+                    source_ref=abs_media_path,
+                    cues=final_cues,
                     source_url=None,
                     duration_sec=duration,
                     tags=parsed_tags,
@@ -165,7 +318,261 @@ def import_media():
         tags=book_tags_whitelist,
         book_tags_value=book_tags_value,
         threshold_page_tokens=threshold_page_tokens,
+        lang_iso_map=LANG_ISO_MAP,
+        lang_bcp47_map=LANG_BCP47_MAP,
+        has_gemini_key=bool(get_gemini_api_key()),
+        has_deepgram_key=bool((get_setting("deepgram_api_key", "") or "").strip()),
     )
+
+
+@bp.route("/api/import/inspect-youtube", methods=["POST"])
+def api_inspect_youtube():
+    """Step 1 preview: inspect YouTube metadata and available manual/auto subtitle tracks."""
+    data = request.get_json(silent=True) or {}
+    url = (data.get("url") or "").strip()
+    if not url:
+        return jsonify({"ok": False, "error": "Please enter a YouTube URL."}), 400
+    try:
+        lang_choices = lute.utils.formutils.language_choices(db.session)
+        preferred_isos = _preferred_isos_from_choices(lang_choices)
+        meta = inspect_youtube_video(url, preferred_isos=preferred_isos)
+        return jsonify({"ok": True, **meta})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        status = 429 if ("HTTP Error 429" in str(e) or "429" in str(e)) else 500
+        return jsonify({"ok": False, "error": str(e)}), status
+
+
+@bp.route("/api/import/preview-cues", methods=["POST"])
+def api_preview_cues():
+    """
+    Step 2 preview: fetch/parse subtitles (or reuse cached preview_token),
+    optionally apply Smart Sentences grouping, and return strictly read-only % Known stats.
+    """
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        source = (data.get("source") or "").strip().lower()
+        language_id = data.get("language_id")
+        line_grouping = (data.get("line_grouping") or "original").strip().lower()
+        raw_wpp = data.get("words_per_page", 250)
+        preview_token = (data.get("preview_token") or "").strip()
+        video_id = (data.get("video_id") or "").strip()
+        track_code = (data.get("track_code") or "").strip()
+        is_auto = _parse_bool_flag(data.get("is_auto"), False)
+    else:
+        source = (request.form.get("source") or "").strip().lower()
+        language_id = request.form.get("language_id")
+        line_grouping = (request.form.get("line_grouping") or "original").strip().lower()
+        raw_wpp = request.form.get("words_per_page", 250)
+        preview_token = (request.form.get("preview_token") or "").strip()
+        video_id = (request.form.get("video_id") or "").strip()
+        track_code = (request.form.get("track_code") or "").strip()
+        is_auto = _parse_bool_flag(request.form.get("is_auto"), False)
+
+    try:
+        words_per_page = _parse_words_per_page(str(raw_wpp))
+        if not language_id:
+            raise ValueError("Missing language_id.")
+        lang = db.session.get(Language, int(language_id))
+        if not lang:
+            raise ValueError(f"Language ID {language_id} not found.")
+
+        cached = None
+        if source == "cached" or (not source and preview_token):
+            cached = get_preview_cache(preview_token)
+            if not cached or not cached.get("raw_cues"):
+                return jsonify({"ok": False, "error": "Preview session expired. Please re-select the subtitle source."}), 404
+            raw_cues = cached["raw_cues"]
+            out_token = preview_token
+            has_word_timings = bool(cached.get("has_word_timings"))
+        elif source == "youtube_track":
+            if not video_id or not track_code:
+                raise ValueError("Missing video_id or track_code.")
+            raw_cues = fetch_youtube_subtitle_track(video_id, track_code, is_auto=is_auto)
+            has_word_timings = False
+            out_token = store_preview_cache({
+                "source": "youtube_track",
+                "mode": "youtube",
+                "video_id": video_id,
+                "track_code": track_code,
+                "is_auto": is_auto,
+                "raw_cues": raw_cues,
+                "has_word_timings": has_word_timings,
+            })
+        elif source == "subtitle_file":
+            sub_file = request.files.get("subtitle_file")
+            if not sub_file or not sub_file.filename:
+                raise ValueError("No subtitle file uploaded.")
+            raw_bytes = sub_file.stream.read()
+            if not raw_bytes:
+                raise ValueError("Uploaded subtitle file is empty.")
+            raw_text = raw_bytes.decode("utf-8-sig", errors="replace")
+            raw_cues = parse_subtitle_cues(raw_text)
+            if not raw_cues:
+                raise ValueError("Subtitle file contained no readable text cues.")
+            has_word_timings = False
+            out_token = store_preview_cache({
+                "source": "subtitle_file",
+                "video_id": video_id or None,
+                "raw_cues": raw_cues,
+                "has_word_timings": has_word_timings,
+            })
+        else:
+            raise ValueError(f"Unsupported preview source: {source or 'none'}")
+
+        effective_cues = _apply_line_grouping(raw_cues, line_grouping, lang)
+        difficulty = analyze_cues_difficulty(
+            db.session, lang.id, effective_cues, words_per_page=words_per_page
+        )
+        return jsonify({
+            "ok": True,
+            "preview_token": out_token,
+            "difficulty": difficulty,
+            "has_word_timings": has_word_timings,
+        })
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        status = 429 if ("HTTP Error 429" in str(e) or "429" in str(e)) else 500
+        return jsonify({"ok": False, "error": str(e)}), status
+
+
+@bp.route("/api/transcribe/start", methods=["POST"])
+def api_transcribe_start():
+    """Start an asynchronous Gemini Transcribe 1 or Deepgram transcription job."""
+    data = request.get_json(silent=True) or {}
+    mode = (data.get("mode") or "youtube").strip().lower()
+    youtube_url = (data.get("youtube_url") or "").strip()
+    media_path = (data.get("media_path") or "").strip().strip('"').strip("'")
+    provider = (data.get("provider") or "gemini").strip().lower()
+    language_id = data.get("language_id")
+    options = data.get("options") if isinstance(data.get("options"), dict) else {}
+
+    if mode not in ("youtube", "local"):
+        return jsonify({"ok": False, "error": "Invalid source mode."}), 400
+    if provider not in ("gemini", "deepgram"):
+        return jsonify({"ok": False, "error": "Invalid transcription provider."}), 400
+
+    if mode == "youtube":
+        if not youtube_url or not extract_youtube_video_id(youtube_url):
+            return jsonify({"ok": False, "error": "Please enter a valid YouTube URL."}), 400
+    else:
+        if not media_path or not os.path.isfile(media_path):
+            return jsonify({"ok": False, "error": f"Local file not found: {media_path}"}), 400
+
+    if provider == "gemini" and not get_gemini_api_key():
+        return jsonify({
+            "ok": False,
+            "error": "No Gemini API key configured. Click '⚙ API Keys' to add your key.",
+        }), 400
+    if provider == "deepgram" and not (get_setting("deepgram_api_key", "") or "").strip():
+        return jsonify({
+            "ok": False,
+            "error": "No Deepgram API key configured. Click '⚙ API Keys' to add your key.",
+        }), 400
+
+    is_cjk = False
+    if language_id:
+        try:
+            lang = db.session.get(Language, int(language_id))
+            is_cjk = is_cjk_language(lang)
+        except Exception:
+            is_cjk = False
+
+    app_obj = current_app._get_current_object()
+    job_id = start_transcription_job(
+        app=app_obj,
+        mode=mode,
+        youtube_url=youtube_url,
+        media_path=media_path,
+        provider=provider,
+        language_id=language_id,
+        is_cjk=is_cjk,
+        options=options,
+    )
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+@bp.route("/api/transcribe/status/<job_id>", methods=["GET"])
+def api_transcribe_status(job_id):
+    """Poll transcription job status; when done, return preview_token and % Known difficulty."""
+    job = get_transcription_job(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Transcription job not found or expired."}), 404
+
+    status = job.get("status")
+    if status != "done":
+        return jsonify({
+            "ok": True,
+            "status": status,
+            "stage": job.get("stage") or "",
+            "progress_pct": int(job.get("progress_pct") or 0),
+            "warnings": job.get("warnings") or [],
+            "error": job.get("error"),
+        })
+
+    result = job.get("result") or {}
+    raw_cues = result.get("raw_cues") or []
+    lang_id = request.args.get("language_id")
+    line_grouping = (request.args.get("line_grouping") or "original").strip().lower()
+    raw_wpp = request.args.get("words_per_page", "250")
+
+    difficulty = None
+    if lang_id:
+        try:
+            lang = db.session.get(Language, int(lang_id))
+            if lang and lang.is_supported:
+                words_per_page = _parse_words_per_page(raw_wpp)
+                effective_cues = _apply_line_grouping(raw_cues, line_grouping, lang)
+                difficulty = analyze_cues_difficulty(
+                    db.session, lang.id, effective_cues, words_per_page=words_per_page
+                )
+        except Exception:
+            difficulty = None
+
+    return jsonify({
+        "ok": True,
+        "status": "done",
+        "stage": job.get("stage") or "Transcription ready",
+        "progress_pct": 100,
+        "warnings": job.get("warnings") or [],
+        "error": None,
+        "preview_token": result.get("preview_token"),
+        "title": result.get("title"),
+        "duration": result.get("duration"),
+        "difficulty": difficulty,
+        "has_word_timings": bool(result.get("has_word_timings")),
+    })
+
+
+@bp.route("/api/transcribe/keys", methods=["GET", "POST"])
+def api_transcribe_keys():
+    """Read (masked) or save Gemini / Deepgram API keys in isolated ai_settings table."""
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        if "gemini_api_key" in data and data["gemini_api_key"] is not None:
+            gk = str(data["gemini_api_key"]).strip()
+            if gk == "":
+                set_setting("gemini_api_key", "")
+            elif not gk.startswith("••••"):
+                set_setting("gemini_api_key", gk)
+        if "deepgram_api_key" in data and data["deepgram_api_key"] is not None:
+            dk = str(data["deepgram_api_key"]).strip()
+            if dk == "":
+                set_setting("deepgram_api_key", "")
+            elif not dk.startswith("••••"):
+                set_setting("deepgram_api_key", dk)
+
+    gem_key = get_gemini_api_key() or ""
+    dg_key = (get_setting("deepgram_api_key", "") or "").strip()
+    return jsonify({
+        "ok": True,
+        "has_gemini_key": bool(gem_key),
+        "gemini_key_masked": _mask_key(gem_key),
+        "has_deepgram_key": bool(dg_key),
+        "deepgram_key_masked": _mask_key(dg_key),
+    })
 
 
 @bp.route("/api/book/<int:book_id>/info", methods=["GET"])

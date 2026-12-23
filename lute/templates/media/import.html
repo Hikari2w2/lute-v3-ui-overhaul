@@ -1,143 +1,413 @@
 {% extends 'base.html' %}
 
-{% block title %}Import Video / YouTube{% endblock %}
-{% block header %}Import Video / YouTube{% endblock %}
+{% block title %}Import Video / Audio{% endblock %}
+{% block header %}Import Video / Audio{% endblock %}
 {% block body_class %}lute-form-page lute-media-import-page{% endblock %}
 
 {% block body %}
-
 <form id="media-import-form" method="POST" enctype="multipart/form-data">
   <input type="hidden" name="mode" id="media-mode-input" value="youtube" />
+  <input type="hidden" name="subtitle_source" id="mi-subtitle-source-input" value="track" />
+  <input type="hidden" name="line_grouping" id="mi-line-grouping-input" value="original" />
+  <input type="hidden" name="preview_token" id="mi-preview-token-input" value="" />
+  <input type="hidden" name="track_code" id="mi-track-code-input" value="" />
+  <input type="hidden" name="track_is_auto" id="mi-track-is-auto-input" value="0" />
+  <input type="hidden" name="inspected_title" id="mi-inspected-title-input" value="" />
+  <input type="hidden" name="inspected_duration" id="mi-inspected-duration-input" value="0" />
 
-  <table id="book">
-    <tbody>
-      <tr>
-        <td>Source</td>
-        <td>
-          <div class="media-source-switch" role="tablist">
-            <button type="button" class="media-tab-btn is-active" data-mode="youtube">YouTube</button>
-            <button type="button" class="media-tab-btn" data-mode="local">Local file</button>
+  <div class="mi-shell">
+    <!-- Top Header Row -->
+    <div class="mi-header-row">
+      <div class="mi-header-text">
+        <h2 class="mi-title">Import Video / Audio</h2>
+        <p class="mi-subtitle">Preview subtitles, estimate comprehension, or generate word-timed transcripts with AI.</p>
+      </div>
+      <button type="button" id="mi-open-keys-btn" class="mi-keys-trigger" title="Configure AI Transcription API Keys">
+        <span class="mi-key-dot{% if has_gemini_key or has_deepgram_key %} is-ready{% endif %}" id="mi-header-key-dot"></span>
+        <span>&#9881; API Keys</span>
+      </button>
+    </div>
+
+    <!-- Source Bar -->
+    <div class="mi-source-bar">
+      <div class="media-source-switch mi-seg-switch" role="tablist" aria-label="Media source">
+        <button type="button" class="media-tab-btn is-active" data-mode="youtube" role="tab" aria-selected="true">YouTube</button>
+        <button type="button" class="media-tab-btn" data-mode="local" role="tab" aria-selected="false">Local file</button>
+      </div>
+
+      <div class="mi-source-input-wrap mi-source-youtube" id="mi-source-youtube">
+        <input type="url" name="youtube_url" id="youtube_url" class="mi-input" placeholder="https://www.youtube.com/watch?v=..." autofocus />
+        <button type="button" id="mi-inspect-btn" class="mi-btn mi-btn-primary">Inspect</button>
+      </div>
+
+      <div class="mi-source-input-wrap mi-source-local" id="mi-source-local" hidden>
+        <input type="text" name="media_path" id="media_path" class="mi-input" placeholder="/absolute/path/to/video.mp4 or audio.mp3" />
+      </div>
+    </div>
+
+    <div id="mi-inspect-error" class="mi-alert mi-alert-error" hidden></div>
+
+    <!-- Main 2-Column Grid (PC) / 1-Column Stacked (Mobile) -->
+    <div class="mi-main-grid">
+      <!-- Left Column: Preview & Metadata -->
+      <div class="mi-col mi-col-left">
+        <!-- YouTube Preview Card -->
+        <div id="mi-yt-preview-card" class="mi-yt-card" hidden>
+          <div class="mi-yt-thumb-wrap">
+            <img id="mi-yt-thumb" src="" alt="" loading="lazy" />
+            <span id="mi-yt-duration" class="mi-yt-duration"></span>
           </div>
-        </td>
-      </tr>
+          <div class="mi-yt-meta">
+            <div id="mi-yt-title" class="mi-yt-title"></div>
+            <div id="mi-yt-channel" class="mi-yt-channel"></div>
+            <div id="mi-yt-track-summary" class="mi-yt-track-summary"></div>
+          </div>
+        </div>
 
-      <tr>
-        <td><label for="media-lang-select">Language</label></td>
-        <td>
-          <select name="language_id" id="media-lang-select" class="form-control">
-            {% for lid, lname in language_choices %}
-            <option value="{{ lid }}" {% if lid == current_language_id %}selected{% endif %}>{{ lname }}</option>
-            {% endfor %}
-          </select>
-        </td>
-      </tr>
+        <!-- Book Metadata -->
+        <div class="mi-section-card">
+          <div class="mi-field">
+            <label for="media-title" class="mi-label">Title <span class="mi-label-opt">optional</span></label>
+            <input type="text" name="title" id="media-title" class="mi-input" placeholder="Auto-filled from video or filename" />
+          </div>
 
-      <tr class="media-row-youtube">
-        <td><label for="youtube_url">YouTube URL</label></td>
-        <td>
-          <input type="url" name="youtube_url" id="youtube_url" class="form-control" placeholder="https://www.youtube.com/watch?v=..." autofocus />
-        </td>
-      </tr>
+          <div class="mi-field">
+            <label for="media-lang-select" class="mi-label">Language</label>
+            <select name="language_id" id="media-lang-select" class="mi-input">
+              {% for lid, lname in language_choices %}
+              <option value="{{ lid }}" {% if lid == current_language_id %}selected{% endif %}>{{ lname }}</option>
+              {% endfor %}
+            </select>
+          </div>
 
-      <tr class="media-row-youtube">
-        <td>
-          <label for="sub_lang">Subtitles</label><br />
-          <span class="formfieldcomment">optional ISO code (e.g. fr, en, es)</span>
-        </td>
-        <td>
-          <input type="text" name="sub_lang" id="sub_lang" class="form-control" placeholder="Auto" />
-        </td>
-      </tr>
+          <div class="mi-field">
+            <label for="book_tags" class="mi-label">Tags <span class="mi-label-opt">optional</span></label>
+            <input type="text" name="book_tags" id="book_tags" class="mi-input" value="{{ book_tags_value | default('') }}" />
+          </div>
+        </div>
 
-      <tr class="media-row-local" style="display: none;">
-        <td>
-          <label for="media_path">File path</label><br />
-          <span class="formfieldcomment">mp4, mkv, webm, mp3, m4a, opus</span>
-        </td>
-        <td>
-          <input type="text" name="media_path" id="media_path" class="form-control" placeholder="/path/to/video.mp4" />
-        </td>
-      </tr>
+        <!-- Read-only % Known Difficulty Card -->
+        <div id="mi-difficulty-card" class="mi-difficulty-card" hidden>
+          <div class="mi-diff-header">
+            <div class="mi-diff-headline">
+              <span id="mi-diff-known-pct" class="mi-diff-pct">--%</span>
+              <span class="mi-diff-pct-label">Known</span>
+            </div>
+            <span id="mi-diff-word-badge" class="mi-badge mi-badge-subtle" hidden>Word timestamps</span>
+          </div>
 
-      <tr class="media-row-local" style="display: none;">
-        <td>
-          <label for="subtitle_file">Subtitles</label><br />
-          <span class="formfieldcomment">optional srt, vtt</span>
-        </td>
-        <td>
-          <input type="file" name="subtitle_file" id="subtitle_file" accept=".srt,.vtt" />
-        </td>
-      </tr>
+          <div class="mi-diff-bar" aria-hidden="true">
+            <div id="mi-diff-seg-known" class="mi-diff-seg is-known"></div>
+            <div id="mi-diff-seg-learning" class="mi-diff-seg is-learning"></div>
+            <div id="mi-diff-seg-new" class="mi-diff-seg is-new"></div>
+          </div>
 
-      <tr>
-        <td>
-          <label for="media-title">Title</label><br />
-          <span class="formfieldcomment">optional</span>
-        </td>
-        <td>
-          <input type="text" name="title" id="media-title" class="form-control" />
-        </td>
-      </tr>
+          <div id="mi-diff-breakdown" class="mi-diff-breakdown"></div>
 
-      <tr>
-        <td><label for="book_tags">Tags</label></td>
-        <td>
-          <input type="text" name="book_tags" id="book_tags" class="form-control" value="{{ book_tags_value | default('') }}" />
-        </td>
-      </tr>
+          <div class="mi-sample-box">
+            <div class="mi-sample-label">
+              <span>Preview lines (first 3)</span>
+              <span id="mi-sample-grouping-tag" class="mi-sample-tag">Original</span>
+            </div>
+            <div id="mi-sample-lines" class="mi-sample-lines"></div>
+          </div>
+        </div>
+      </div>
 
-      <tr>
-        <td><label for="threshold_page_tokens">Words per page</label></td>
-        <td>
-          <input type="number" name="threshold_page_tokens" id="threshold_page_tokens" class="form-control" min="1" max="1500" value="{{ threshold_page_tokens | default(250) }}" />
-        </td>
-      </tr>
-    </tbody>
-  </table>
+      <!-- Right Column: Subtitles, AI Transcribe & Options -->
+      <div class="mi-col mi-col-right">
+        <div class="mi-section-card">
+          <div class="mi-field">
+            <span class="mi-label">Subtitles Source</span>
+            <div class="mi-seg-switch mi-sub-source-switch" role="tablist" aria-label="Subtitles source">
+              <button type="button" class="mi-seg-btn is-active" data-sub-source="track" id="mi-sub-btn-track">YouTube Tracks</button>
+              <button type="button" class="mi-seg-btn" data-sub-source="upload" id="mi-sub-btn-upload">Upload .srt</button>
+              <button type="button" class="mi-seg-btn" data-sub-source="ai" id="mi-sub-btn-ai">AI Transcribe</button>
+            </div>
+          </div>
 
-  <div style="margin-top: 16px; display: flex; gap: 8px;">
-    <button type="submit" id="media-submit-btn" class="btn btn-primary">Import</button>
-    <button type="button" class="btn" onclick="window.location = '/'; return false;">Cancel</button>
+          <!-- Panel: YouTube Tracks -->
+          <div id="mi-panel-tracks" class="mi-sub-panel">
+            <div id="mi-tracks-empty" class="mi-helper-box">
+              <p class="mi-helper-text">Paste a YouTube URL above and click <strong>Inspect</strong> to choose between Manual and Auto-generated subtitle tracks and preview <strong>% Known</strong>.</p>
+              <div class="mi-field mi-field-inline-top">
+                <label for="sub_lang" class="mi-label">Direct subtitle code <span class="mi-label-opt">fallback without Inspect</span></label>
+                <input type="text" name="sub_lang" id="sub_lang" class="mi-input" placeholder="Auto (e.g. fr, en, es)" />
+              </div>
+            </div>
+
+            <div id="mi-tracks-list-wrap" hidden>
+              <div class="mi-track-filter-row" id="mi-track-filter-row" hidden>
+                <input type="search" id="mi-track-filter" class="mi-input mi-input-sm" placeholder="Filter tracks by language or code..." />
+              </div>
+
+              <div class="mi-track-group" id="mi-manual-tracks-group" hidden>
+                <div class="mi-track-group-label">
+                  <span>Manual</span>
+                  <span class="mi-badge mi-badge-quality">High quality</span>
+                </div>
+                <div class="mi-track-chips" id="mi-manual-tracks"></div>
+              </div>
+
+              <div class="mi-track-group" id="mi-auto-tracks-group" hidden>
+                <div class="mi-track-group-label">
+                  <span>Auto-generated</span>
+                  <span id="mi-auto-tracks-count" class="mi-track-count"></span>
+                </div>
+                <div class="mi-track-chips" id="mi-auto-tracks"></div>
+              </div>
+
+              <div id="mi-no-tracks-msg" class="mi-helper-text" hidden>
+                No subtitle tracks were found on YouTube. Switch to <strong>Upload .srt</strong> or <strong>AI Transcribe</strong>.
+              </div>
+            </div>
+
+            <div id="mi-track-loading" class="mi-inline-status" hidden>Loading track &amp; calculating % Known...</div>
+          </div>
+
+          <!-- Panel: Upload .srt/.vtt -->
+          <div id="mi-panel-upload" class="mi-sub-panel" hidden>
+            <div class="mi-upload-zone">
+              <label for="subtitle_file" class="mi-label">Upload subtitle file <span class="mi-label-opt">.srt or .vtt</span></label>
+              <input type="file" name="subtitle_file" id="subtitle_file" accept=".srt,.vtt" class="mi-file-input" />
+              <p class="mi-helper-text" id="mi-upload-hint">Works for both YouTube and local files. Selecting a file immediately estimates % Known.</p>
+            </div>
+            <div id="mi-upload-loading" class="mi-inline-status" hidden>Parsing subtitles &amp; calculating % Known...</div>
+          </div>
+
+          <!-- Panel: AI Transcribe -->
+          <div id="mi-panel-ai" class="mi-sub-panel" hidden>
+            <div class="mi-provider-row">
+              <div class="mi-seg-switch mi-provider-switch" role="tablist" aria-label="AI transcription provider">
+                <button type="button" class="mi-seg-btn is-active" data-provider="gemini">Gemini Transcribe 1</button>
+                <button type="button" class="mi-seg-btn" data-provider="deepgram">Deepgram</button>
+              </div>
+              <button type="button" id="mi-provider-key-badge" class="mi-key-status-badge" title="Configure API key"></button>
+            </div>
+
+            <!-- Collapsible Advanced API Options -->
+            <details class="mi-adv-accordion" id="mi-adv-accordion">
+              <summary class="mi-adv-summary">&#9881; Advanced API options</summary>
+              <div class="mi-adv-body">
+                <!-- Gemini Options -->
+                <div id="mi-opts-gemini" class="mi-opts-group">
+                  <div class="mi-field">
+                    <label for="mi-gem-lang-mode" class="mi-label">Language mode</label>
+                    <select id="mi-gem-lang-mode" class="mi-input mi-input-sm">
+                      <option value="book">Use book language</option>
+                      <option value="auto">Auto-detect (93 langs / code-switch)</option>
+                    </select>
+                  </div>
+
+                  <div class="mi-field" id="mi-gem-bcp-wrap">
+                    <label for="mi-gem-bcp-override" class="mi-label">BCP-47 override <span class="mi-label-opt">optional, e.g. fr-FR</span></label>
+                    <input type="text" id="mi-gem-bcp-override" class="mi-input mi-input-sm" placeholder="Leave empty for default" />
+                  </div>
+
+                  <div class="mi-static-row">
+                    <span class="mi-label">Word-level timestamps</span>
+                    <span class="mi-badge mi-badge-quality">Enabled (Verbatim &middot; Karaoke ready)</span>
+                  </div>
+
+                  <label class="mi-check-row">
+                    <input type="checkbox" id="mi-gem-diarize" />
+                    <span>Speaker diarization <small class="mi-check-note">Up to 8 speakers &middot; max 15 min</small></span>
+                  </label>
+                  <div id="mi-gem-diarize-warn" class="mi-alert mi-alert-warn" hidden>
+                    This video exceeds 15 min. Gemini Transcribe 1 will disable diarization automatically.
+                  </div>
+
+                  <label class="mi-check-row">
+                    <input type="checkbox" id="mi-gem-prefix-spk" />
+                    <span>Prefix speaker labels in text <small class="mi-check-note">off by default</small></span>
+                  </label>
+
+                  <div class="mi-field">
+                    <label for="mi-gem-vocab" class="mi-label">Custom vocabulary <span class="mi-label-opt">commas or lines, max 1,000</span></label>
+                    <textarea id="mi-gem-vocab" class="mi-input mi-textarea" rows="2" placeholder="Proper names, jargon, acronyms..."></textarea>
+                  </div>
+                </div>
+
+                <!-- Deepgram Options -->
+                <div id="mi-opts-deepgram" class="mi-opts-group" hidden>
+                  <div class="mi-grid-2">
+                    <div class="mi-field">
+                      <label for="mi-dg-model" class="mi-label">Model</label>
+                      <select id="mi-dg-model" class="mi-input mi-input-sm">
+                        <option value="nova-3">Nova-3 (Recommended)</option>
+                        <option value="nova-2">Nova-2</option>
+                      </select>
+                    </div>
+                    <div class="mi-field">
+                      <label for="mi-dg-lang-mode" class="mi-label">Language mode</label>
+                      <select id="mi-dg-lang-mode" class="mi-input mi-input-sm">
+                        <option value="book">Book language</option>
+                        <option value="auto">Auto-detect</option>
+                        <option value="multi">Multilingual (multi)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="mi-field" id="mi-dg-hints-wrap" hidden>
+                    <label for="mi-dg-hints" class="mi-label">Language hints <span class="mi-label-opt">comma-separated, e.g. en, es</span></label>
+                    <input type="text" id="mi-dg-hints" class="mi-input mi-input-sm" placeholder="en, es, fr" />
+                  </div>
+
+                  <div class="mi-check-grid">
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-smart-format" checked />
+                      <span>Smart format</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-punctuate" checked />
+                      <span>Punctuate</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-utterances" checked />
+                      <span>Utterances</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-numerals" />
+                      <span>Numerals</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-filler" />
+                      <span>Filler words</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-diarize" />
+                      <span>Speaker diarization</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-profanity" />
+                      <span>Profanity filter</span>
+                    </label>
+                    <label class="mi-check-row">
+                      <input type="checkbox" id="mi-dg-prefix-spk" />
+                      <span>Prefix speaker labels</span>
+                    </label>
+                  </div>
+
+                  <div class="mi-field" id="mi-dg-utt-split-wrap">
+                    <label for="mi-dg-utt-split" class="mi-label">Utt split sec <span class="mi-label-opt">pause threshold (default 0.8)</span></label>
+                    <input type="number" id="mi-dg-utt-split" class="mi-input mi-input-sm mi-input-narrow" min="0.1" max="5.0" step="0.1" value="0.8" />
+                  </div>
+
+                  <div class="mi-field">
+                    <label for="mi-dg-vocab" class="mi-label" id="mi-dg-vocab-label">Keyterms (Nova-3) <span class="mi-label-opt">commas or lines</span></label>
+                    <textarea id="mi-dg-vocab" class="mi-input mi-textarea" rows="2" placeholder="Proper names, jargon, acronyms..."></textarea>
+                  </div>
+
+                  <div class="mi-field">
+                    <label for="mi-dg-extra" class="mi-label">Extra query params <span class="mi-label-opt">optional power-user</span></label>
+                    <input type="text" id="mi-dg-extra" class="mi-input mi-input-sm" placeholder="measurements=true&paragraphs=true" />
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <button type="button" id="mi-ai-generate-btn" class="mi-btn mi-btn-ai">
+              Generate &amp; Preview Subtitles
+            </button>
+
+            <div id="mi-ai-progress" class="mi-progress-wrap" hidden>
+              <div class="mi-progress-meta">
+                <span id="mi-ai-stage">Preparing audio...</span>
+                <span id="mi-ai-pct">0%</span>
+              </div>
+              <div class="mi-progress-track">
+                <div id="mi-ai-bar" class="mi-progress-bar"></div>
+              </div>
+            </div>
+
+            <div id="mi-ai-warnings" class="mi-alert mi-alert-warn" hidden></div>
+            <div id="mi-ai-error" class="mi-alert mi-alert-error" hidden></div>
+          </div>
+
+          <div id="mi-preview-error" class="mi-alert mi-alert-error" hidden></div>
+        </div>
+
+        <!-- Line Grouping & Pagination Card -->
+        <div class="mi-section-card">
+          <div class="mi-field">
+            <span class="mi-label">Line Grouping</span>
+            <div class="mi-seg-switch mi-grouping-switch" role="tablist" aria-label="Line grouping">
+              <button type="button" class="mi-seg-btn is-active" data-grouping="original">Original</button>
+              <button type="button" class="mi-seg-btn" data-grouping="smart">Smart Sentences</button>
+            </div>
+            <p class="mi-helper-text">Groups broken lines into natural sentences (max ~18 words, breaks on pauses).</p>
+          </div>
+
+          <div class="mi-field mi-wpp-row">
+            <label for="threshold_page_tokens" class="mi-label">Words per page</label>
+            <input type="number" name="threshold_page_tokens" id="threshold_page_tokens" class="mi-input mi-input-narrow" min="1" max="1500" value="{{ threshold_page_tokens | default(250) }}" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Actions -->
+    <div class="mi-footer-actions">
+      <button type="button" class="mi-btn mi-btn-secondary" onclick="window.location = '/'; return false;">Cancel</button>
+      <button type="submit" id="media-submit-btn" class="mi-btn mi-btn-primary">Import Book</button>
+    </div>
   </div>
 </form>
 
-<script>
-  (function() {
-    var modeInput = document.getElementById('media-mode-input');
-    var btns = document.querySelectorAll('.media-tab-btn');
-    var ytRows = document.querySelectorAll('.media-row-youtube');
-    var localRows = document.querySelectorAll('.media-row-local');
+<!-- API Keys Modal -->
+<div id="mi-keys-modal" class="mi-modal" hidden>
+  <div class="mi-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="mi-keys-modal-title">
+    <div class="mi-modal-header">
+      <h3 id="mi-keys-modal-title" class="mi-modal-title">&#9881; Transcription API Keys</h3>
+      <button type="button" id="mi-keys-close-btn" class="mi-modal-close" aria-label="Close">&times;</button>
+    </div>
 
-    btns.forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        var mode = btn.getAttribute('data-mode');
-        modeInput.value = mode;
-        btns.forEach(function(b) { b.classList.remove('is-active'); });
-        btn.classList.add('is-active');
-        ytRows.forEach(function(r) { r.style.display = mode === 'youtube' ? '' : 'none'; });
-        localRows.forEach(function(r) { r.style.display = mode === 'local' ? '' : 'none'; });
-      });
-    });
+    <div class="mi-modal-body">
+      <div class="mi-field">
+        <div class="mi-label-row">
+          <label for="mi-key-gemini" class="mi-label">Gemini API Key</label>
+          <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="mi-link-sm">Get key &#8599;</a>
+        </div>
+        <div class="mi-key-input-wrap">
+          <input type="password" id="mi-key-gemini" class="mi-input" placeholder="AIzaSy..." autocomplete="off" spellcheck="false" />
+          <button type="button" class="mi-eye-btn" data-target="mi-key-gemini" title="Show/Hide key">&#128065;</button>
+        </div>
+        <p class="mi-helper-text">Shared with the AI Dictionary (stored locally in <code>ai_cache.db</code>).</p>
+      </div>
 
-    var form = document.getElementById('media-import-form');
-    var submitBtn = document.getElementById('media-submit-btn');
-    form.addEventListener('submit', function() {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Importing...';
-    });
+      <div class="mi-field">
+        <div class="mi-label-row">
+          <label for="mi-key-deepgram" class="mi-label">Deepgram API Key</label>
+          <a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer" class="mi-link-sm">Console &#8599;</a>
+        </div>
+        <div class="mi-key-input-wrap">
+          <input type="password" id="mi-key-deepgram" class="mi-input" placeholder="Paste Deepgram API key..." autocomplete="off" spellcheck="false" />
+          <button type="button" class="mi-eye-btn" data-target="mi-key-deepgram" title="Show/Hide key">&#128065;</button>
+        </div>
+        <p class="mi-helper-text">Stored locally in <code>ai_cache.db</code>. Never exposed to external sites.</p>
+      </div>
 
-    var TAGS = {{ tags | tojson }};
-    var tagslist = document.getElementById('book_tags');
-    if (tagslist && typeof Tagify !== 'undefined') {
-      new Tagify(tagslist, {
-        placeholder: 'Tags',
-        editTags: false,
-        autoComplete: { rightKey: true, tabKey: true },
-        dropdown: { enabled: 1 },
-        enforceWhitelist: false,
-        whitelist: TAGS
-      });
-    }
-  })();
+      <div id="mi-keys-feedback" class="mi-alert mi-alert-error" hidden></div>
+    </div>
+
+    <div class="mi-modal-footer">
+      <button type="button" id="mi-keys-clear-btn" class="mi-btn mi-btn-secondary">Clear</button>
+      <div class="mi-modal-footer-right">
+        <button type="button" id="mi-keys-cancel-btn" class="mi-btn mi-btn-secondary">Cancel</button>
+        <button type="button" id="mi-keys-save-btn" class="mi-btn mi-btn-primary">Save Keys</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="mi-bootstrap-data" type="application/json">
+{{ {
+  "tags": tags,
+  "langIsoMap": lang_iso_map,
+  "langBcp47Map": lang_bcp47_map,
+  "hasGeminiKey": has_gemini_key,
+  "hasDeepgramKey": has_deepgram_key
+} | tojson }}
 </script>
+<script src="{{ url_for('static', filename='js/media-import.js') }}" defer></script>
 {% endblock %}

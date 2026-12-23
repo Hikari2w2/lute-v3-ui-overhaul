@@ -37,6 +37,7 @@ from lute.book.model import Book, Repository
 from lute.media.service import (
     MAX_COVER_BYTES,
     delete_book_cover,
+    delete_book_media_sidecar,
     extract_epub_cover_bytes,
     get_book_media,
     get_books_cover_meta,
@@ -277,7 +278,7 @@ def delete(bookid):
         db.session.delete(b)
         db.session.commit()
         try:
-            delete_book_cover(bookid)
+            delete_book_media_sidecar(bookid)
         except Exception:
             pass
     return redirect("/", 302)
