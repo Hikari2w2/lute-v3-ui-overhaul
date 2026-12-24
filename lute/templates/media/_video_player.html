@@ -160,6 +160,36 @@
         <input type="checkbox" id="media-pop-autopause" class="media-pop-toggle" autocomplete="off" />
       </label>
 
+      <div class="media-pop-row" id="media-pop-highlight-row">
+        <label class="media-pop-row-label" for="media-pop-highlight-select">Highlight</label>
+        <select id="media-pop-highlight-select" class="media-pop-select" autocomplete="off" aria-label="Highlight mode">
+          <option value="line">Line</option>
+          <option value="word">Word</option>
+          <option value="both">Both</option>
+        </select>
+      </div>
+
+      <div class="media-pop-row" id="media-pop-word-style-row">
+        <label class="media-pop-row-label" for="media-pop-word-style-select">Word style</label>
+        <select id="media-pop-word-style-select" class="media-pop-select" autocomplete="off" aria-label="Word highlight style">
+          <option value="underline">Underline</option>
+          <option value="soft">Soft</option>
+          <option value="bold">Bold</option>
+        </select>
+      </div>
+
+      <div class="media-pop-row" id="media-pop-word-color-row">
+        <span class="media-pop-row-label">Word color</span>
+        <div class="media-color-swatches" id="media-pop-word-color-group" role="group" aria-label="Word highlight color">
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="blue" data-color="blue" aria-label="Blue" title="Blue"></button>
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="violet" data-color="violet" aria-label="Violet" title="Violet"></button>
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="cyan" data-color="cyan" aria-label="Cyan" title="Cyan"></button>
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="amber" data-color="amber" aria-label="Amber" title="Amber"></button>
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="pink" data-color="pink" aria-label="Rose" title="Rose"></button>
+          <button type="button" class="media-color-swatch" data-media-pref="wordHighlightColor" value="neutral" data-color="neutral" aria-label="Neutral" title="Neutral"></button>
+        </div>
+      </div>
+
       <label class="media-pop-row media-pop-row-clickable media-desktop-only" for="media-pop-hover-autopause">
         <span class="media-pop-row-label">Pause on tooltip hover</span>
         <input type="checkbox" id="media-pop-hover-autopause" class="media-pop-toggle" autocomplete="off" />
