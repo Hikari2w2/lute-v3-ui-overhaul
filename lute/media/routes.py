@@ -778,14 +778,16 @@ def api_book_info(book_id):
 @bp.route("/api/book/<int:book_id>/page/<int:page_num>/cues", methods=["GET"])
 def api_page_cues(book_id, page_num):
     """Return ordered timestamp cues for a book page."""
-    cues = get_page_cues(book_id, page_num)
+    include_words = _parse_bool_flag(request.args.get("include_words"), False)
+    cues = get_page_cues(book_id, page_num, include_words=include_words)
     return jsonify({"cues": cues})
 
 
 @bp.route("/api/book/<int:book_id>/cues", methods=["GET"])
 def api_all_book_cues(book_id):
     """Return all timestamp cues grouped by page_num for zero-flicker page turns."""
-    return jsonify({"pages": get_all_book_cues(book_id)})
+    include_words = _parse_bool_flag(request.args.get("include_words"), False)
+    return jsonify({"pages": get_all_book_cues(book_id, include_words=include_words)})
 
 
 @bp.route("/api/book/<int:book_id>/progress", methods=["POST"])

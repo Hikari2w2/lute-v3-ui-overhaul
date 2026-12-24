@@ -68,6 +68,12 @@
   var popHideDelaySelect = document.getElementById('media-pop-hide-delay');
   var menuScrollPauseSelect = document.getElementById('media-scroll-pause-select');
   var popAutopause = document.getElementById('media-pop-autopause');
+  var popHighlightRow = document.getElementById('media-pop-highlight-row');
+  var popHighlightSelect = document.getElementById('media-pop-highlight-select');
+  var popWordStyleRow = document.getElementById('media-pop-word-style-row');
+  var popWordStyleSelect = document.getElementById('media-pop-word-style-select');
+  var popWordColorRow = document.getElementById('media-pop-word-color-row');
+  var popWordColorGroup = document.getElementById('media-pop-word-color-group');
   var popHoverAutopause = document.getElementById('media-pop-hover-autopause');
   var popTipScale = document.getElementById('media-pop-tip-scale');
   var popTipScaleVal = document.getElementById('media-pop-tip-scale-val');
@@ -108,6 +114,12 @@
   var rightBody = document.getElementById('read_pane_right_body');
   var splitHandle = document.getElementById('media-split-col-handle');
   var menuSection = document.getElementById('media-menu-section');
+  var menuHighlightRow = document.getElementById('media-highlight-row');
+  var menuHighlightGroup = document.getElementById('media-highlight-group');
+  var menuWordStyleRow = document.getElementById('media-word-style-row');
+  var menuWordStyleGroup = document.getElementById('media-word-style-group');
+  var menuWordColorRow = document.getElementById('media-word-color-row');
+  var menuWordColorGroup = document.getElementById('media-word-color-group');
   var textScroll = document.getElementById('media-text-scroll');
 
   if (!dock || !stage) return;
@@ -153,6 +165,9 @@
   var ALLOWED_HIDE_DELAYS = [1000, 1500, 2500, 4000];
   var ALLOWED_SCROLL_PAUSES = [3000, 5000, 7000, 10000, 15000];
   var ALLOWED_FS_PAGE_MODES = ['ask', 'auto_read', 'auto_known', 'auto_next'];
+  var ALLOWED_HIGHLIGHT_MODES = ['line', 'word', 'both'];
+  var ALLOWED_WORD_STYLES = ['underline', 'soft', 'bold'];
+  var ALLOWED_WORD_COLORS = ['blue', 'violet', 'cyan', 'amber', 'pink', 'neutral'];
 
   var parsedSpeed = parseFloat(readPref('lute_media_speed', '1'));
   if (ALLOWED_SPEEDS.indexOf(parsedSpeed) === -1) parsedSpeed = 1;
@@ -185,6 +200,15 @@
 
   var parsedFsPageMode = readPref('lute_media_fs_page_mode', 'ask');
   if (ALLOWED_FS_PAGE_MODES.indexOf(parsedFsPageMode) === -1) parsedFsPageMode = 'ask';
+
+  var parsedHighlightMode = readPref('lute_media_highlight_mode', 'both');
+  if (ALLOWED_HIGHLIGHT_MODES.indexOf(parsedHighlightMode) === -1) parsedHighlightMode = 'both';
+
+  var parsedWordStyle = readPref('lute_media_word_hl_style', 'soft');
+  if (ALLOWED_WORD_STYLES.indexOf(parsedWordStyle) === -1) parsedWordStyle = 'soft';
+
+  var parsedWordColor = readPref('lute_media_word_hl_color', 'blue');
+  if (ALLOWED_WORD_COLORS.indexOf(parsedWordColor) === -1) parsedWordColor = 'blue';
 
   var clampedHeight = Math.max(150, Math.min(360, parseInt(readPref('lute_media_video_height', '220'), 10) || 220));
   var clampedSplitCol = Math.max(28, Math.min(72, parseFloat(readPref('lute_media_split_col_pct', '54')) || 54));
@@ -219,7 +243,10 @@
     fsSubSize: parsedFsSubSize,
     fsSubPos: parsedFsSubPos,
     fsHideColors: readPref('lute_media_fs_hide_colors', '0') === '1',
-    fsPageMode: parsedFsPageMode
+    fsPageMode: parsedFsPageMode,
+    highlightMode: parsedHighlightMode,
+    wordHighlightStyle: parsedWordStyle,
+    wordHighlightColor: parsedWordColor
   };
 
   var state = {
@@ -228,6 +255,16 @@
     cues: [],
     loadedPageNum: String(pageNum),
     activeIdx: -1,
+    hasWordTimings: false,
+    alignedWordsByCueIdx: new Map(),
+    fsWordElsByWidx: null,
+    activeWordCueIdx: -1,
+    activeWordIdx: -1,
+    activeWordEl: null,
+    activeFsWordEl: null,
+    wordRafId: null,
+    lastYtRawTime: -1,
+    lastYtPerfNow: 0,
     loopMode: 'off', // 'off' | '3x' | 'inf'
     loopCue: null,
     loopPlaysDone: 0,
@@ -385,10 +422,13 @@
     state.uiPlaying = true;
     updatePlayPauseUI();
     showOverlayBar(true);
+    startWordSyncLoop();
   }
 
   function pauseMedia() {
     state.pendingPlayUntil = 0;
+    resetSmoothClock();
+    stopWordSyncLoop();
     if (state.htmlMedia && !state.htmlMedia.paused) {
       state.htmlMedia.pause();
     } else if (state.ytPlayer && typeof state.ytPlayer.pauseVideo === 'function') {
@@ -425,6 +465,7 @@
   }
 
   function applySpeedToPlayer() {
+    resetSmoothClock();
     if (state.htmlMedia) {
       state.htmlMedia.playbackRate = prefs.speed;
     } else if (state.ytPlayer && typeof state.ytPlayer.setPlaybackRate === 'function') {
@@ -468,6 +509,7 @@
       targetSec: target,
       expiresAt: Date.now() + 1400
     };
+    resetSmoothClock();
 
     if (state.htmlMedia) {
       state.htmlMedia.currentTime = target;
@@ -487,6 +529,7 @@
 
     updatePlayPauseUI();
     updateScrubberUI(target, dur);
+    updateActiveWord(target);
     persistProgress(true, target);
 
     if (options.isManualSeek) {
@@ -881,6 +924,11 @@
     if (fsSubBox) {
       fsSubBox.style.setProperty('--media-fs-sub-size', sizePx);
       fsSubBox.classList.toggle('fs-hide-status-colors', prefs.fsHideColors);
+      var fsWordStyle = ALLOWED_WORD_STYLES.indexOf(prefs.wordHighlightStyle) !== -1 ? prefs.wordHighlightStyle : 'soft';
+      var fsWordColor = ALLOWED_WORD_COLORS.indexOf(prefs.wordHighlightColor) !== -1 ? prefs.wordHighlightColor : 'blue';
+      fsSubBox.classList.remove('media-wstyle-underline', 'media-wstyle-soft', 'media-wstyle-bold');
+      fsSubBox.classList.add('media-wstyle-' + fsWordStyle);
+      fsSubBox.setAttribute('data-word-color', fsWordColor);
     }
   }
 
@@ -889,12 +937,16 @@
     applyFsSubtitleStyle();
 
     if (!state.isFullscreen || !prefs.ccEnabled) {
+      state.fsWordElsByWidx = null;
+      state.activeFsWordEl = null;
       fsSubLayer.classList.add('is-hidden');
       return;
     }
 
     var theText = document.getElementById('thetext');
     if (!theText) {
+      state.fsWordElsByWidx = null;
+      state.activeFsWordEl = null;
       fsSubLayer.classList.add('is-hidden');
       return;
     }
@@ -904,6 +956,8 @@
     var paragraphs = theText.querySelectorAll('p');
     var activeP = (idx >= 0 && paragraphs[idx]) ? paragraphs[idx] : null;
     if (!activeP) {
+      state.fsWordElsByWidx = null;
+      state.activeFsWordEl = null;
       fsSubBox.innerHTML = '';
       fsSubLayer.classList.add('is-hidden');
       return;
@@ -921,10 +975,15 @@
       var clone = child.cloneNode(true);
       // Remove duplicate DOM IDs so #thetext remains the sole ID owner
       if (clone.removeAttribute) clone.removeAttribute('id');
+      if (clone.classList) clone.classList.remove('media-word-active');
       if (clone.style && clone.style.fontSize) clone.style.removeProperty('font-size');
       var nestedWithId = clone.querySelectorAll ? clone.querySelectorAll('[id]') : [];
       for (var k = 0; k < nestedWithId.length; k++) {
         nestedWithId[k].removeAttribute('id');
+      }
+      var nestedActiveWords = clone.querySelectorAll ? clone.querySelectorAll('.media-word-active') : [];
+      for (var nw = 0; nw < nestedActiveWords.length; nw++) {
+        nestedActiveWords[nw].classList.remove('media-word-active');
       }
       var innerItems = clone.querySelectorAll ? clone.querySelectorAll('span.textitem') : [];
       for (var j = 0; j < innerItems.length; j++) {
@@ -935,6 +994,25 @@
 
     fsSubBox.innerHTML = '';
     fsSubBox.appendChild(frag);
+    var fsWordMap = {};
+    var fsWordEls = fsSubBox.querySelectorAll('span.word[data-media-widx]');
+    for (var fw = 0; fw < fsWordEls.length; fw++) {
+      var widxAttr = parseInt(fsWordEls[fw].getAttribute('data-media-widx'), 10);
+      if (!isNaN(widxAttr)) {
+        fsWordMap[widxAttr] = fsWordEls[fw];
+      }
+    }
+    state.fsWordElsByWidx = fsWordMap;
+    state.activeFsWordEl = null;
+    if (
+      getEffectiveHighlightMode() !== 'line' &&
+      state.activeWordCueIdx === idx &&
+      state.activeWordIdx >= 0 &&
+      fsWordMap[state.activeWordIdx]
+    ) {
+      fsWordMap[state.activeWordIdx].classList.add('media-word-active');
+      state.activeFsWordEl = fsWordMap[state.activeWordIdx];
+    }
     var hasText = (fsSubBox.textContent || '').replace(/\u200B/g, '').trim().length > 0;
     fsSubLayer.classList.toggle('is-hidden', !hasText);
     if (window.LuteQuickTooltip && window.LuteQuickTooltip.getMode && window.LuteQuickTooltip.getMode() === 'hover') {
@@ -1253,6 +1331,7 @@
 
   function onTheTextRefreshed() {
     setTheTextRefreshing(false);
+    decorateParagraphs();
     renderFsSubtitle();
     if (!state.pendingFsLookup || !state.isFullscreen) {
       state.pendingFsLookup = null;
@@ -2122,6 +2201,7 @@
     if (popAutopause) {
       popAutopause.checked = prefs.autoPause;
     }
+    syncHighlightControlsUI();
     if (popHoverAutopause) {
       popHoverAutopause.checked = prefs.hoverAutoPause;
     }
@@ -2291,6 +2371,8 @@
 
   function rebuildYTPlayer(useNativeControls) {
     if (!state.mediaInfo || state.mediaInfo.media_type !== 'youtube') return;
+    resetSmoothClock();
+    stopWordSyncLoop();
     var savedTime = getCurrentTime();
     var wasPlaying = isPlaying();
     if (state.ytPlayer && typeof state.ytPlayer.destroy === 'function') {
@@ -2379,6 +2461,452 @@
     }
   }
 
+  function getEffectiveHighlightMode() {
+    if (!state.hasWordTimings) return 'line';
+    return ALLOWED_HIGHLIGHT_MODES.indexOf(prefs.highlightMode) !== -1 ? prefs.highlightMode : 'both';
+  }
+
+  function syncHighlightControlsUI() {
+    var hasWords = Boolean(state.hasWordTimings);
+    var effMode = getEffectiveHighlightMode();
+    var disabledTip = 'Word highlight requires an AI transcript with word timings';
+
+    if (menuHighlightRow) {
+      if (hasWords) menuHighlightRow.removeAttribute('title');
+      else menuHighlightRow.title = disabledTip;
+    }
+    if (menuHighlightGroup) {
+      if (hasWords) menuHighlightGroup.removeAttribute('title');
+      else menuHighlightGroup.title = disabledTip;
+      var hlBtns = menuHighlightGroup.querySelectorAll('[data-media-pref="highlightMode"]');
+      for (var i = 0; i < hlBtns.length; i++) {
+        var btn = hlBtns[i];
+        var val = btn.value;
+        btn.disabled = (!hasWords && val !== 'line');
+        btn.classList.toggle('is-active', val === effMode);
+        if (!hasWords && val !== 'line') {
+          btn.title = disabledTip;
+        } else {
+          btn.removeAttribute('title');
+        }
+      }
+    }
+
+    if (popHighlightRow) {
+      if (hasWords) popHighlightRow.removeAttribute('title');
+      else popHighlightRow.title = disabledTip;
+    }
+    if (popHighlightSelect) {
+      for (var j = 0; j < popHighlightSelect.options.length; j++) {
+        var opt = popHighlightSelect.options[j];
+        if (opt.value === 'word') {
+          opt.disabled = !hasWords;
+          opt.textContent = hasWords ? 'Word' : 'Word (AI transcript)';
+        } else if (opt.value === 'both') {
+          opt.disabled = !hasWords;
+          opt.textContent = hasWords ? 'Both' : 'Both (AI transcript)';
+        }
+      }
+      popHighlightSelect.value = effMode;
+    }
+
+    var activeWordStyle = ALLOWED_WORD_STYLES.indexOf(prefs.wordHighlightStyle) !== -1 ? prefs.wordHighlightStyle : 'soft';
+    var wordStyleDisabled = !hasWords || effMode === 'line';
+    var wordStyleTip = !hasWords
+      ? disabledTip
+      : 'Switch Highlight to Word or Both to choose word style';
+
+    if (menuWordStyleRow) {
+      menuWordStyleRow.classList.toggle('is-disabled', wordStyleDisabled);
+      if (wordStyleDisabled) menuWordStyleRow.title = wordStyleTip;
+      else menuWordStyleRow.removeAttribute('title');
+    }
+    if (menuWordStyleGroup) {
+      var wsBtns = menuWordStyleGroup.querySelectorAll('[data-media-pref="wordHighlightStyle"]');
+      for (var k = 0; k < wsBtns.length; k++) {
+        var wsBtn = wsBtns[k];
+        wsBtn.disabled = wordStyleDisabled;
+        wsBtn.classList.toggle('is-active', wsBtn.value === activeWordStyle);
+        if (wordStyleDisabled) wsBtn.title = wordStyleTip;
+        else wsBtn.removeAttribute('title');
+      }
+    }
+
+    if (popWordStyleRow) {
+      popWordStyleRow.classList.toggle('is-disabled', wordStyleDisabled);
+      if (wordStyleDisabled) popWordStyleRow.title = wordStyleTip;
+      else popWordStyleRow.removeAttribute('title');
+    }
+    if (popWordStyleSelect) {
+      popWordStyleSelect.disabled = wordStyleDisabled;
+      popWordStyleSelect.value = activeWordStyle;
+    }
+
+    var activeWordColor = ALLOWED_WORD_COLORS.indexOf(prefs.wordHighlightColor) !== -1 ? prefs.wordHighlightColor : 'blue';
+    var syncColorSwatches = function (rowEl, groupEl) {
+      if (rowEl) {
+        rowEl.classList.toggle('is-disabled', wordStyleDisabled);
+        if (wordStyleDisabled) rowEl.title = wordStyleTip;
+        else rowEl.removeAttribute('title');
+      }
+      if (!groupEl) return;
+      var swBtns = groupEl.querySelectorAll('[data-media-pref="wordHighlightColor"]');
+      for (var c = 0; c < swBtns.length; c++) {
+        var sw = swBtns[c];
+        var isSel = sw.value === activeWordColor;
+        sw.disabled = wordStyleDisabled;
+        sw.classList.toggle('is-active', isSel);
+        sw.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        var baseLabel = sw.getAttribute('aria-label') || sw.value;
+        sw.title = wordStyleDisabled ? wordStyleTip : baseLabel;
+      }
+    };
+    syncColorSwatches(menuWordColorRow, menuWordColorGroup);
+    syncColorSwatches(popWordColorRow, popWordColorGroup);
+  }
+
+  function normalizeKaraokeText(str) {
+    if (!str) return '';
+    return String(str)
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\u200B/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, '');
+  }
+
+  function sliceAsrTimeRange(asrEntries, matchStart, matchEnd, cueStart, cueEnd) {
+    var first = null;
+    var last = null;
+    for (var i = 0; i < asrEntries.length; i++) {
+      var a = asrEntries[i];
+      if (a.endChar <= matchStart) continue;
+      if (a.startChar >= matchEnd) break;
+      if (!first) first = a;
+      last = a;
+    }
+    if (!first || !last) {
+      return { s: cueStart, e: Math.max(cueStart + 0.02, cueEnd) };
+    }
+    var fLen = Math.max(1, first.endChar - first.startChar);
+    var fFrac = Math.max(0, Math.min(1, (Math.max(matchStart, first.startChar) - first.startChar) / fLen));
+    var s = first.s + (first.e - first.s) * fFrac;
+
+    var lLen = Math.max(1, last.endChar - last.startChar);
+    var lFrac = Math.max(0, Math.min(1, (Math.min(matchEnd, last.endChar) - last.startChar) / lLen));
+    var e = last.s + (last.e - last.s) * lFrac;
+
+    s = Math.max(cueStart, Math.min(cueEnd, s));
+    e = Math.max(s + 0.02, Math.min(cueEnd, e));
+    return { s: s, e: e };
+  }
+
+  function alignCueWordsToParagraph(pEl, cue) {
+    if (!pEl || !cue || !Array.isArray(cue.words) || !cue.words.length) return null;
+
+    var cueStart = Number(cue.start_sec) || 0;
+    var cueEnd = Math.max(cueStart + 0.05, Number(cue.end_sec) || cueStart + 0.05);
+
+    var rawSpans = Array.from(pEl.querySelectorAll('span.word'));
+    var domEntries = [];
+    var domStream = '';
+    for (var i = 0; i < rawSpans.length; i++) {
+      var sp = rawSpans[i];
+      if (sp.closest && sp.closest('.media-ts-pill')) continue;
+      // Use visible textContent (NOT data-text, which includes covered prefix in .overlapped terms)
+      var norm = normalizeKaraokeText(sp.textContent);
+      if (!norm) continue;
+      var dStart = domStream.length;
+      domStream += norm;
+      domEntries.push({
+        el: sp,
+        norm: norm,
+        startChar: dStart,
+        endChar: domStream.length,
+        s: null,
+        e: null
+      });
+    }
+    if (!domEntries.length) return null;
+
+    var asrEntries = [];
+    var asrStream = '';
+    for (var j = 0; j < cue.words.length; j++) {
+      var wObj = cue.words[j];
+      if (!wObj) continue;
+      var wNorm = normalizeKaraokeText(wObj.w);
+      if (!wNorm) continue;
+      var ws = Number(wObj.s);
+      var we = Number(wObj.e);
+      if (!isFinite(ws)) ws = cueStart;
+      if (!isFinite(we) || we < ws) we = ws + 0.05;
+      var aStart = asrStream.length;
+      asrStream += wNorm;
+      asrEntries.push({
+        norm: wNorm,
+        s: ws,
+        e: we,
+        startChar: aStart,
+        endChar: asrStream.length
+      });
+    }
+    if (!asrEntries.length) return null;
+
+    if (domStream === asrStream) {
+      var aCursor = 0;
+      for (var d = 0; d < domEntries.length; d++) {
+        var de = domEntries[d];
+        while (aCursor < asrEntries.length && asrEntries[aCursor].endChar <= de.startChar) {
+          aCursor++;
+        }
+        var firstA = asrEntries[aCursor];
+        var lastA = firstA;
+        var scan = aCursor;
+        while (scan < asrEntries.length && asrEntries[scan].startChar < de.endChar) {
+          lastA = asrEntries[scan];
+          scan++;
+        }
+        if (firstA && lastA) {
+          var fLen = Math.max(1, firstA.endChar - firstA.startChar);
+          var fFrac = Math.max(0, Math.min(1, (Math.max(de.startChar, firstA.startChar) - firstA.startChar) / fLen));
+          var lLen = Math.max(1, lastA.endChar - lastA.startChar);
+          var lFrac = Math.max(0, Math.min(1, (Math.min(de.endChar, lastA.endChar) - lastA.startChar) / lLen));
+          de.s = Math.max(cueStart, Math.min(cueEnd, firstA.s + (firstA.e - firstA.s) * fFrac));
+          de.e = Math.max(de.s + 0.02, Math.min(cueEnd, lastA.s + (lastA.e - lastA.s) * lFrac));
+        }
+      }
+    } else {
+      var asrPos = 0;
+      for (var k = 0; k < domEntries.length; k++) {
+        var entry = domEntries[k];
+        var nLen = entry.norm.length;
+        var maxJump = nLen === 1 ? 4 : (nLen === 2 ? 12 : 30);
+        var matchIdx = -1;
+        if (asrStream.startsWith(entry.norm, asrPos)) {
+          matchIdx = asrPos;
+        } else {
+          var found = asrStream.indexOf(entry.norm, asrPos);
+          if (found !== -1 && (found - asrPos) <= maxJump) {
+            matchIdx = found;
+          }
+        }
+        if (matchIdx !== -1) {
+          var matchEnd = matchIdx + nLen;
+          var rng = sliceAsrTimeRange(asrEntries, matchIdx, matchEnd, cueStart, cueEnd);
+          entry.s = rng.s;
+          entry.e = rng.e;
+          asrPos = matchEnd;
+        }
+      }
+    }
+
+    // Linearly interpolate any unmatched DOM spans between matched neighbors
+    var idx = 0;
+    while (idx < domEntries.length) {
+      if (domEntries[idx].s !== null) {
+        idx++;
+        continue;
+      }
+      var gapStart = idx;
+      while (idx < domEntries.length && domEntries[idx].s === null) {
+        idx++;
+      }
+      var gapEnd = idx;
+      var count = gapEnd - gapStart;
+      var prevEnd = gapStart > 0 ? domEntries[gapStart - 1].e : cueStart;
+      var nextStart = gapEnd < domEntries.length ? domEntries[gapEnd].s : cueEnd;
+      if (nextStart < prevEnd) nextStart = prevEnd;
+      var step = count > 0 ? (nextStart - prevEnd) / count : 0;
+      for (var g = 0; g < count; g++) {
+        var gs = prevEnd + step * g;
+        var ge = (g === count - 1) ? nextStart : (prevEnd + step * (g + 1));
+        domEntries[gapStart + g].s = Math.max(cueStart, Math.min(cueEnd, gs));
+        domEntries[gapStart + g].e = Math.max(domEntries[gapStart + g].s + 0.02, Math.min(cueEnd, ge));
+      }
+    }
+
+    // Enforce monotonic start times for reliable binary search and tag DOM spans
+    var aligned = [];
+    var prevS = cueStart;
+    for (var m = 0; m < domEntries.length; m++) {
+      var item = domEntries[m];
+      var sVal = Math.max(prevS, item.s);
+      var eVal = Math.max(sVal, item.e);
+      prevS = sVal;
+      item.el.dataset.mediaWidx = String(m);
+      aligned.push({ el: item.el, s: sVal, e: eVal, widx: m });
+    }
+    return aligned;
+  }
+
+  function resetSmoothClock() {
+    state.lastYtRawTime = -1;
+    state.lastYtPerfNow = 0;
+  }
+
+  function getSmoothWordTime() {
+    if (state.htmlMedia) {
+      return getEffectiveTime();
+    }
+    if (state.pendingSeek) {
+      resetSmoothClock();
+      return getEffectiveTime();
+    }
+    if (state.ytPlayer && typeof state.ytPlayer.getCurrentTime === 'function') {
+      try {
+        var raw = state.ytPlayer.getCurrentTime() || 0;
+        var ytState = typeof state.ytPlayer.getPlayerState === 'function' ? state.ytPlayer.getPlayerState() : -1;
+        if (ytState === 1) {
+          var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+          if (raw === state.lastYtRawTime && state.lastYtPerfNow > 0) {
+            var elapsed = Math.max(0, (now - state.lastYtPerfNow) / 1000);
+            var rate = Number(prefs.speed) || 1;
+            return raw + Math.min(elapsed * rate, 0.28);
+          }
+          state.lastYtRawTime = raw;
+          state.lastYtPerfNow = now;
+          return raw;
+        }
+        resetSmoothClock();
+        return raw;
+      } catch (e) {}
+    }
+    return getEffectiveTime();
+  }
+
+  function clearActiveWord() {
+    if (state.activeWordEl) {
+      state.activeWordEl.classList.remove('media-word-active');
+      state.activeWordEl = null;
+    }
+    if (state.activeFsWordEl) {
+      state.activeFsWordEl.classList.remove('media-word-active');
+      state.activeFsWordEl = null;
+    }
+    state.activeWordIdx = -1;
+    state.activeWordCueIdx = -1;
+  }
+
+  function updateActiveWord(t) {
+    if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line' || state.activeIdx < 0) {
+      clearActiveWord();
+      return;
+    }
+    var aligned = state.alignedWordsByCueIdx.get(state.activeIdx);
+    if (!aligned || !aligned.length) {
+      clearActiveWord();
+      return;
+    }
+    var cueObj = findCurrentCueObj();
+    if (cueObj && (t < cueObj.start_sec - 0.15 || t > cueObj.end_sec + 0.15)) {
+      clearActiveWord();
+      return;
+    }
+
+    var probe = t + 0.04;
+    var lo = 0;
+    var hi = aligned.length - 1;
+    var cand = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (aligned[mid].s <= probe) {
+        cand = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+
+    var nextWidx = -1;
+    if (cand >= 0) {
+      var curItem = aligned[cand];
+      if (probe <= curItem.e) {
+        nextWidx = curItem.widx;
+      } else {
+        var nextItem = (cand + 1 < aligned.length) ? aligned[cand + 1] : null;
+        var sinceEnd = probe - curItem.e;
+        var gap = nextItem ? (nextItem.s - curItem.e) : Infinity;
+        if (gap < 0.20) {
+          nextWidx = curItem.widx;
+        } else if (sinceEnd > 0.35) {
+          nextWidx = -1;
+        } else if (state.activeWordCueIdx === state.activeIdx && state.activeWordIdx === curItem.widx) {
+          nextWidx = curItem.widx;
+        } else {
+          nextWidx = -1;
+        }
+      }
+    }
+
+    var staleDom = Boolean(state.activeWordEl && !state.activeWordEl.isConnected);
+    if (nextWidx === state.activeWordIdx && state.activeWordCueIdx === state.activeIdx && !staleDom) {
+      return;
+    }
+
+    if (state.activeWordEl) {
+      state.activeWordEl.classList.remove('media-word-active');
+      state.activeWordEl = null;
+    }
+    if (state.activeFsWordEl) {
+      state.activeFsWordEl.classList.remove('media-word-active');
+      state.activeFsWordEl = null;
+    }
+
+    if (nextWidx >= 0 && aligned[nextWidx]) {
+      var el = aligned[nextWidx].el;
+      if (el) {
+        el.classList.add('media-word-active');
+        state.activeWordEl = el;
+      }
+      if (state.isFullscreen && state.fsWordElsByWidx && state.fsWordElsByWidx[nextWidx]) {
+        var fsEl = state.fsWordElsByWidx[nextWidx];
+        fsEl.classList.add('media-word-active');
+        state.activeFsWordEl = fsEl;
+      }
+      state.activeWordIdx = nextWidx;
+      state.activeWordCueIdx = state.activeIdx;
+    } else {
+      state.activeWordIdx = -1;
+      state.activeWordCueIdx = -1;
+    }
+  }
+
+  function wordSyncTick() {
+    state.wordRafId = null;
+    if (
+      !state.hasWordTimings ||
+      getEffectiveHighlightMode() === 'line' ||
+      !isPlaying() ||
+      document.hidden
+    ) {
+      return;
+    }
+    updateActiveWord(getSmoothWordTime());
+    state.wordRafId = window.requestAnimationFrame(wordSyncTick);
+  }
+
+  function startWordSyncLoop() {
+    if (state.wordRafId !== null) return;
+    if (typeof window.requestAnimationFrame !== 'function') return;
+    if (
+      !state.hasWordTimings ||
+      getEffectiveHighlightMode() === 'line' ||
+      !isPlaying() ||
+      document.hidden
+    ) {
+      return;
+    }
+    state.wordRafId = window.requestAnimationFrame(wordSyncTick);
+  }
+
+  function stopWordSyncLoop() {
+    if (state.wordRafId !== null) {
+      if (typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(state.wordRafId);
+      }
+      state.wordRafId = null;
+    }
+  }
+
   function applyCustomization() {
     if (!state.mediaInfo || !state.mediaInfo.has_media || !document.body.classList.contains('has-media-book')) {
       return;
@@ -2408,6 +2936,15 @@
       theText.classList.remove('media-flow-lines', 'media-flow-paragraphs');
       theText.classList.add('media-flow-' + prefs.flowMode);
 
+      theText.classList.remove('media-hl-line', 'media-hl-word', 'media-hl-both');
+      theText.classList.add('media-hl-' + getEffectiveHighlightMode());
+
+      var activeWStyle = ALLOWED_WORD_STYLES.indexOf(prefs.wordHighlightStyle) !== -1 ? prefs.wordHighlightStyle : 'soft';
+      var activeWColor = ALLOWED_WORD_COLORS.indexOf(prefs.wordHighlightColor) !== -1 ? prefs.wordHighlightColor : 'blue';
+      theText.classList.remove('media-wstyle-underline', 'media-wstyle-soft', 'media-wstyle-bold');
+      theText.classList.add('media-wstyle-' + activeWStyle);
+      theText.setAttribute('data-word-color', activeWColor);
+
       theText.classList.toggle('media-text-compact', prefs.textWidth === 'compact');
       theText.classList.remove('media-text-align-left', 'media-text-align-center', 'media-text-align-right');
       theText.classList.add('media-text-align-' + prefs.textAlign);
@@ -2432,6 +2969,25 @@
       syncGroup('data-media-align', prefs.textAlign);
       if (menuScrollPauseSelect) {
         menuScrollPauseSelect.value = String(prefs.autoScrollPauseMs);
+      }
+    }
+
+    if (fsSubBox) {
+      var fsWStyle = ALLOWED_WORD_STYLES.indexOf(prefs.wordHighlightStyle) !== -1 ? prefs.wordHighlightStyle : 'soft';
+      var fsWColor = ALLOWED_WORD_COLORS.indexOf(prefs.wordHighlightColor) !== -1 ? prefs.wordHighlightColor : 'blue';
+      fsSubBox.classList.remove('media-wstyle-underline', 'media-wstyle-soft', 'media-wstyle-bold');
+      fsSubBox.classList.add('media-wstyle-' + fsWStyle);
+      fsSubBox.setAttribute('data-word-color', fsWColor);
+    }
+
+    syncHighlightControlsUI();
+    if (getEffectiveHighlightMode() === 'line') {
+      clearActiveWord();
+      stopWordSyncLoop();
+    } else {
+      updateActiveWord(getSmoothWordTime());
+      if (isPlaying() && !document.hidden) {
+        startWordSyncLoop();
       }
     }
 
@@ -2610,6 +3166,7 @@
 
     if (idx >= 0 && paragraphs[idx]) {
       paragraphs[idx].classList.add('media-cue-active');
+      updateActiveWord(getSmoothWordTime());
 
       var canAutoScroll = !state.isFullscreen && prefs.autoScroll && (
         forceScroll ||
@@ -2619,6 +3176,8 @@
         state.programmaticScrollUntil = Date.now() + 750;
         paragraphs[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
+    } else {
+      clearActiveWord();
     }
 
     if (state.isFullscreen) {
@@ -2647,6 +3206,9 @@
 
     if (playing) {
       persistProgress(false, t);
+      if (state.hasWordTimings && getEffectiveHighlightMode() !== 'line' && state.wordRafId === null && !document.hidden) {
+        startWordSyncLoop();
+      }
     }
 
     // 3-state Loop handling (Off / 3x / Infinite)
@@ -2737,36 +3299,59 @@
     var paragraphs = theText.querySelectorAll('p');
     if (!paragraphs.length) return;
 
+    var hasUndecorated = Boolean(theText.querySelector('p:not([data-media-decorated="1"])'));
+    if (hasUndecorated) {
+      clearActiveWord();
+      state.alignedWordsByCueIdx.clear();
+    }
+
     state.cues.forEach(function (cue) {
       var p = paragraphs[cue.para_index];
-      if (!p || p.getAttribute('data-media-decorated') === '1') return;
-      p.setAttribute('data-media-decorated', '1');
-      p.setAttribute('data-cue-start', cue.start_sec);
-      p.setAttribute('data-cue-end', cue.end_sec);
+      if (!p) return;
+      var wasDecorated = p.getAttribute('data-media-decorated') === '1';
+      if (!wasDecorated) {
+        p.setAttribute('data-media-decorated', '1');
+        p.setAttribute('data-cue-start', cue.start_sec);
+        p.setAttribute('data-cue-end', cue.end_sec);
 
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'media-ts-pill';
-      btn.textContent = formatSec(cue.start_sec);
-      btn.title = 'Jump to ' + formatSec(cue.start_sec);
-      btn.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        state.lastAutoPausedCueKey = null;
-        if (state.loopMode !== 'off') {
-          state.loopCue = cue;
-          state.loopPlaysDone = 0;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'media-ts-pill';
+        btn.textContent = formatSec(cue.start_sec);
+        btn.title = 'Jump to ' + formatSec(cue.start_sec);
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          state.lastAutoPausedCueKey = null;
+          if (state.loopMode !== 'off') {
+            state.loopCue = cue;
+            state.loopPlaysDone = 0;
+          }
+          highlightCue(cue.para_index, false);
+          seekTo(cue.start_sec, true, { isManualSeek: false, keepLoop: true });
+        });
+        btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+        btn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+        p.insertBefore(btn, p.firstChild);
+      }
+
+      if (state.hasWordTimings && Array.isArray(cue.words) && cue.words.length) {
+        var existingAligned = state.alignedWordsByCueIdx.get(cue.para_index);
+        var needsAlign = !existingAligned || !existingAligned.length || !existingAligned[0].el || !existingAligned[0].el.isConnected;
+        if (needsAlign) {
+          var aligned = alignCueWordsToParagraph(p, cue);
+          if (aligned && aligned.length) {
+            state.alignedWordsByCueIdx.set(cue.para_index, aligned);
+          }
         }
-        highlightCue(cue.para_index, false);
-        seekTo(cue.start_sec, true, { isManualSeek: false, keepLoop: true });
-      });
-      btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-      btn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
-      p.insertBefore(btn, p.firstChild);
+      }
     });
 
     if (state.activeIdx >= 0 && paragraphs[state.activeIdx]) {
       paragraphs[state.activeIdx].classList.add('media-cue-active');
+      if (getEffectiveHighlightMode() !== 'line') {
+        updateActiveWord(getSmoothWordTime());
+      }
     }
     if (state.isFullscreen) {
       renderFsSubtitle();
@@ -2816,6 +3401,8 @@
     var pageChanged = key !== state.loadedPageNum;
     state.loadedPageNum = key;
     state.activeIdx = -1;
+    clearActiveWord();
+    state.alignedWordsByCueIdx.clear();
 
     if (pageChanged) {
       hideFsPagePrompt();
@@ -2829,7 +3416,7 @@
       return;
     }
 
-    fetch('/media/api/book/' + encodeURIComponent(bookId) + '/page/' + encodeURIComponent(key) + '/cues')
+    fetch('/media/api/book/' + encodeURIComponent(bookId) + '/page/' + encodeURIComponent(key) + '/cues' + (state.hasWordTimings ? '?include_words=1' : ''))
       .then(function (r2) { return r2.json(); })
       .then(function (cueData) {
         state.cues = (cueData && cueData.cues) || [];
@@ -3017,15 +3604,20 @@
         state.uiPlaying = true;
         updatePlayPauseUI();
         showOverlayBar(true);
+        startWordSyncLoop();
       });
       vid.addEventListener('pause', function () {
         state.uiPlaying = false;
+        resetSmoothClock();
+        stopWordSyncLoop();
         updatePlayPauseUI();
         persistProgress(true);
         showOverlayBar(false);
       });
       vid.addEventListener('ended', function () {
         state.uiPlaying = false;
+        resetSmoothClock();
+        stopWordSyncLoop();
         updatePlayPauseUI();
         showOverlayBar(false);
         if (state.isFullscreen) {
@@ -3064,14 +3656,19 @@
       aud.addEventListener('play', function () {
         state.uiPlaying = true;
         updatePlayPauseUI();
+        startWordSyncLoop();
       });
       aud.addEventListener('pause', function () {
         state.uiPlaying = false;
+        resetSmoothClock();
+        stopWordSyncLoop();
         updatePlayPauseUI();
         persistProgress(true);
       });
       aud.addEventListener('ended', function () {
         state.uiPlaying = false;
+        resetSmoothClock();
+        stopWordSyncLoop();
         updatePlayPauseUI();
       });
       stage.appendChild(aud);
@@ -3129,8 +3726,10 @@
             state.uiPlaying = true;
             updatePlayPauseUI();
             showOverlayBar(true);
+            startWordSyncLoop();
           } else if (ev.data === 3) {
             // BUFFERING: keep optimistic playing UI intact (do not revert button or re-show overlay)
+            resetSmoothClock();
             if (state.uiPlaying) {
               state.pendingPlayUntil = Math.max(state.pendingPlayUntil, Date.now() + 1200);
             }
@@ -3138,6 +3737,8 @@
             if (ev.data === 2 && !state.nativeYtMode && state.uiPlaying && Date.now() < state.pendingPlayUntil) {
               return;
             }
+            resetSmoothClock();
+            stopWordSyncLoop();
             state.pendingPlayUntil = 0;
             state.uiPlaying = false;
             updatePlayPauseUI();
@@ -3809,6 +4410,55 @@
       });
     }
 
+    if (popHighlightSelect) {
+      popHighlightSelect.addEventListener('change', function () {
+        var val = popHighlightSelect.value;
+        if (ALLOWED_HIGHLIGHT_MODES.indexOf(val) === -1) return;
+        if (!state.hasWordTimings && val !== 'line') {
+          syncHighlightControlsUI();
+          return;
+        }
+        prefs.highlightMode = val;
+        writePref('lute_media_highlight_mode', val);
+        applyCustomization();
+      });
+    }
+
+    if (popWordStyleSelect) {
+      popWordStyleSelect.addEventListener('change', function () {
+        var val = popWordStyleSelect.value;
+        if (ALLOWED_WORD_STYLES.indexOf(val) === -1) return;
+        if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line') {
+          syncHighlightControlsUI();
+          return;
+        }
+        prefs.wordHighlightStyle = val;
+        writePref('lute_media_word_hl_style', val);
+        applyCustomization();
+      });
+    }
+
+    if (popWordColorGroup) {
+      popWordColorGroup.addEventListener('click', function (e) {
+        var swBtn = e.target.closest('[data-media-pref="wordHighlightColor"]');
+        if (!swBtn || swBtn.disabled) return;
+        var val = swBtn.value;
+        if (ALLOWED_WORD_COLORS.indexOf(val) === -1) return;
+        if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line') return;
+        prefs.wordHighlightColor = val;
+        writePref('lute_media_word_hl_color', val);
+        applyCustomization();
+      });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        stopWordSyncLoop();
+      } else if (isPlaying()) {
+        startWordSyncLoop();
+      }
+    });
+
     if (popHoverAutopause) {
       popHoverAutopause.addEventListener('change', function () {
         prefs.hoverAutoPause = Boolean(popHoverAutopause.checked);
@@ -3883,6 +4533,39 @@
         if (flowBtn) {
           prefs.flowMode = flowBtn.getAttribute('data-media-flow');
           writePref('lute_media_flow_mode', prefs.flowMode);
+          applyCustomization();
+          return;
+        }
+        var hlBtn = e.target.closest('[data-media-pref="highlightMode"]');
+        if (hlBtn) {
+          if (hlBtn.disabled) return;
+          var hlVal = hlBtn.value;
+          if (ALLOWED_HIGHLIGHT_MODES.indexOf(hlVal) === -1) return;
+          if (!state.hasWordTimings && hlVal !== 'line') return;
+          prefs.highlightMode = hlVal;
+          writePref('lute_media_highlight_mode', hlVal);
+          applyCustomization();
+          return;
+        }
+        var wsBtn = e.target.closest('[data-media-pref="wordHighlightStyle"]');
+        if (wsBtn) {
+          if (wsBtn.disabled) return;
+          var wsVal = wsBtn.value;
+          if (ALLOWED_WORD_STYLES.indexOf(wsVal) === -1) return;
+          if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line') return;
+          prefs.wordHighlightStyle = wsVal;
+          writePref('lute_media_word_hl_style', wsVal);
+          applyCustomization();
+          return;
+        }
+        var wcBtn = e.target.closest('[data-media-pref="wordHighlightColor"]');
+        if (wcBtn) {
+          if (wcBtn.disabled) return;
+          var wcVal = wcBtn.value;
+          if (ALLOWED_WORD_COLORS.indexOf(wcVal) === -1) return;
+          if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line') return;
+          prefs.wordHighlightColor = wcVal;
+          writePref('lute_media_word_hl_color', wcVal);
           applyCustomization();
           return;
         }
@@ -4008,10 +4691,11 @@
       .then(function (info) {
         if (!info || !info.has_media) return;
         state.mediaInfo = info;
+        state.hasWordTimings = Boolean(info.has_word_timings);
         wireControls();
         mountPlayer(info);
 
-        return fetch('/media/api/book/' + encodeURIComponent(bookId) + '/cues')
+        return fetch('/media/api/book/' + encodeURIComponent(bookId) + '/cues' + (state.hasWordTimings ? '?include_words=1' : ''))
           .then(function (r2) { return r2.json(); })
           .then(function (allData) {
             state.allCuesByPage = (allData && allData.pages) || {};
