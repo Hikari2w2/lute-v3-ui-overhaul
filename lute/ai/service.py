@@ -35,12 +35,15 @@ DEFAULT_SYSTEM_PROMPT = (
     "  * For ADJECTIVES, NOUNS, and ADVERBS:\n"
     "    - NEVER prefix synonyms with 'to '! Synonyms MUST be of the same grammatical category.\n"
     "    - Nouns MUST be in the singular form (unless inherently plural like 'scissors' / 'tijeras').\n"
-    "    - Adjectives MUST be in base positive form (masculine singular in Spanish).\n\n"
+    "    - Adjectives MUST be in base positive form (masculine singular in Spanish).\n"
+    "- IPA PRONUNCIATION:\n"
+    '  * Provide standard IPA transcription in "ipa" (e.g. "/ˈpɔːrkjʊpaɪn/") ONLY if the term has 1 or 2 words AND is <= 24 characters; for longer phrases return "".\n\n'
     "Return ONLY a JSON object with this exact schema:\n"
     "{\n"
     '  "term": "the requested term as provided",\n'
     '  "lemma": "base dictionary form / infinitive / singular in {target_lang}",\n'
     '  "part_of_speech": "part of speech (e.g. adjective, verb, noun)",\n'
+    '  "ipa": "standard IPA transcription if term has 1-2 words and <= 24 chars, otherwise empty string",\n'
     '  "contextual_meaning": "Precise, concise explanation in English (1-2 sentences) of what the term means in this specific context.",\n'
     '  "translations": ["1-3 concise base-form translation equivalents in {native_lang} (infinitive for verbs, singular for nouns)"],\n'
     '  "synonyms": ["2-3 concise base-form synonyms in {target_lang} matching the exact part of speech."],\n'
@@ -150,8 +153,13 @@ def get_all_settings():
     if not settings.get("native_language"):
         settings["native_language"] = DEFAULT_NATIVE_LANGUAGE
     cur_prompt = settings.get("system_prompt", "")
-    if not cur_prompt or "short_translation" in cur_prompt or "LANGUAGE RULES" not in cur_prompt:
-        # Migrate prompt to include multilingual language rules
+    if (
+        not cur_prompt
+        or "short_translation" in cur_prompt
+        or "LANGUAGE RULES" not in cur_prompt
+        or ('"ipa"' not in cur_prompt and "Return ONLY a JSON object with this exact schema:" in cur_prompt)
+    ):
+        # Migrate prompt to include multilingual language rules and IPA schema field
         settings["system_prompt"] = DEFAULT_SYSTEM_PROMPT
         set_setting("system_prompt", DEFAULT_SYSTEM_PROMPT)
 
@@ -336,7 +344,11 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
 
     model_name = get_setting("model_name", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     system_instruction = get_setting("system_prompt", DEFAULT_SYSTEM_PROMPT).strip() or DEFAULT_SYSTEM_PROMPT
-    if "short_translation" in system_instruction or "LANGUAGE RULES" not in system_instruction:
+    if (
+        "short_translation" in system_instruction
+        or "LANGUAGE RULES" not in system_instruction
+        or ('"ipa"' not in system_instruction and "Return ONLY a JSON object with this exact schema:" in system_instruction)
+    ):
         system_instruction = DEFAULT_SYSTEM_PROMPT
         set_setting("system_prompt", DEFAULT_SYSTEM_PROMPT)
 
@@ -432,6 +444,14 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
                 if clean_e:
                     clean_examples.append(clean_e)
             result["examples"] = clean_examples
+
+            # Normalize IPA: ONLY keep for 1-2 word terms <= 24 characters
+            word_count = len([w for w in clean_term.split() if w])
+            raw_ipa = str(result.get("ipa") or "").strip()
+            if 1 <= word_count <= 2 and len(clean_term) <= 24:
+                result["ipa"] = raw_ipa
+            else:
+                result["ipa"] = ""
 
             return result
     except urllib.error.HTTPError as he:
@@ -618,24 +638,22 @@ def get_term_audio_service(term, lang_name):
     rate = get_setting("audio_rate", "-10%")
     eleven_key = get_setting("elevenlabs_api_key", "").strip()
 
-    # Select voice per language
+    # Select voice per language (dynamic setting takes priority over defaults)
+    default_edge_voices = {
+        "french": "fr-FR-HenriNeural",
+        "english": "en-US-GuyNeural",
+        "spanish": "es-ES-AlvaroNeural",
+        "german": "de-DE-ConradNeural",
+        "japanese": "ja-JP-KeitaNeural",
+        "italian": "it-IT-DiegoNeural",
+        "portuguese": "pt-BR-AntonioNeural",
+    }
     lang_lower = clean_lang.lower()
-    if lang_lower == "french":
-        voice = get_setting("audio_voice_French", "fr-FR-HenriNeural")
-    elif lang_lower == "english":
-        voice = get_setting("audio_voice_English", "en-US-GuyNeural")
-    elif lang_lower == "spanish":
-        voice = "es-ES-AlvaroNeural"
-    elif lang_lower == "german":
-        voice = "de-DE-ConradNeural"
-    elif lang_lower == "japanese":
-        voice = "ja-JP-KeitaNeural"
-    elif lang_lower == "italian":
-        voice = "it-IT-DiegoNeural"
-    elif lang_lower == "portuguese":
-        voice = "pt-BR-AntonioNeural"
-    else:
-        voice = "fr-FR-HenriNeural" if "french" in lang_lower else "en-US-GuyNeural"
+    default_voice = default_edge_voices.get(
+        lang_lower,
+        "fr-FR-HenriNeural" if "french" in lang_lower else "en-US-GuyNeural",
+    )
+    voice = (get_setting(f"audio_voice_{clean_lang}", default_voice) or "").strip() or default_voice
 
     audio_bytes = None
     mime_type = "audio/mpeg"

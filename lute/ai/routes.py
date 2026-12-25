@@ -165,7 +165,9 @@ def get_settings():
     else:
         masked_eleven = ""
 
-    return jsonify({
+    lang_param = request.args.get("lang", "").strip()
+    default_autoplay = "true" if lang_param.lower() == "french" else "false"
+    payload = {
         "has_api_key": bool(api_key),
         "api_key_masked": masked_key,
         "api_key": api_key,
@@ -185,7 +187,34 @@ def get_settings():
         "elevenlabs_api_key_masked": masked_eleven,
         "audio_cache_count": get_audio_cache_stats(),
         "audio_cache_size": get_audio_cache_db_size(),
-    })
+    }
+    for k, v in settings.items():
+        if k.startswith("audio_autoplay_") and k not in payload:
+            payload[k] = str(v).lower() == "true"
+        elif k.startswith("audio_voice_") and k not in payload:
+            payload[k] = v
+    if lang_param:
+        payload["audio_autoplay_current"] = (
+            get_setting(f"audio_autoplay_{lang_param}", default_autoplay).lower() == "true"
+        )
+        default_edge_voices = {
+            "french": "fr-FR-HenriNeural",
+            "english": "en-US-GuyNeural",
+            "spanish": "es-ES-AlvaroNeural",
+            "german": "de-DE-ConradNeural",
+            "japanese": "ja-JP-KeitaNeural",
+            "italian": "it-IT-DiegoNeural",
+            "portuguese": "pt-BR-AntonioNeural",
+        }
+        lang_lower = lang_param.lower()
+        default_voice = default_edge_voices.get(
+            lang_lower,
+            "fr-FR-HenriNeural" if "french" in lang_lower else "en-US-GuyNeural",
+        )
+        payload["audio_voice_current"] = (
+            get_setting(f"audio_voice_{lang_param}", default_voice) or ""
+        ).strip() or default_voice
+    return jsonify(payload)
 
 
 @bp.route("/api/settings", methods=["POST"])
@@ -219,7 +248,7 @@ def save_settings():
         clean_prompt = new_prompt.strip() or DEFAULT_SYSTEM_PROMPT
         set_setting("system_prompt", clean_prompt)
 
-    # Save audio settings
+    # Save audio settings (including dynamic per-language keys)
     for field in [
         "audio_autoplay_French",
         "audio_autoplay_English",
@@ -230,6 +259,14 @@ def save_settings():
     ]:
         if field in data:
             set_setting(field, str(data[field]))
+    for key, val in data.items():
+        if (key.startswith("audio_autoplay_") or key.startswith("audio_voice_")) and key not in (
+            "audio_autoplay_French",
+            "audio_autoplay_English",
+            "audio_voice_French",
+            "audio_voice_English",
+        ):
+            set_setting(key, str(val).lower() if key.startswith("audio_autoplay_") and isinstance(val, bool) else str(val))
 
     if "elevenlabs_api_key" in data:
         el_key = str(data["elevenlabs_api_key"]).strip()

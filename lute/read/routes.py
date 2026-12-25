@@ -5,10 +5,11 @@
 from flask import Blueprint, flash, request, render_template, redirect, jsonify
 from lute.read.service import Service
 from lute.read.forms import TextForm
-from lute.term.model import Repository
+from lute.term.model import Repository, ReferencesRepository
 from lute.term.routes import handle_term_form
 from lute.settings.current import current_settings
 from lute.models.book import Text
+from lute.models.term import Term as DBTerm, Status
 from lute.models.repositories import BookRepository, LanguageRepository
 from lute.media.service import has_book_media
 from lute.db import db
@@ -269,6 +270,356 @@ def term_popup(termid):
     return render_template(
         "read/termpopup.html",
         data=d,
+    )
+
+
+def _clean_zws(val):
+    return (val or "").replace("\u200b", "").strip()
+
+
+def _serialize_term_lookup(term_bo, lang, all_tags):
+    img = (term_bo.current_image or "").strip()
+    image_url = f"/userimages/{lang.id}/{img}" if img else None
+    return {
+        "id": term_bo.id,
+        "text": _clean_zws(term_bo.text),
+        "lang_id": lang.id,
+        "language_name": lang.name,
+        "status": int(term_bo.status or 0),
+        "translation": _clean_zws(term_bo.translation),
+        "romanization": _clean_zws(term_bo.romanization),
+        "show_romanization": bool(lang.show_romanization),
+        "tags": list(term_bo.term_tags or []),
+        "all_tags": all_tags,
+        "parents": [_clean_zws(p) for p in (term_bo.parents or [])],
+        "sync_status": bool(term_bo.sync_status),
+        "image": img,
+        "image_url": image_url,
+    }
+
+
+@bp.route("/term_lookup_json", methods=["GET"])
+def term_lookup_json():
+    """
+    Return structured JSON for an existing term (term_id) OR a new/existing term (lang_id, text).
+    """
+    repo = Repository(db.session)
+    lang_repo = LanguageRepository(db.session)
+
+    raw_tid = request.args.get("term_id", "").strip()
+    if raw_tid:
+        try:
+            term_id = int(raw_tid)
+        except ValueError:
+            return jsonify({"error": "Invalid term_id"}), 400
+        if term_id <= 0:
+            return jsonify({"error": "Invalid term_id"}), 400
+        try:
+            term_bo = repo.load(term_id)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 404
+        lang = lang_repo.find(term_bo.language_id)
+        if lang is None:
+            return jsonify({"error": "Language not found"}), 404
+        return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags()))
+
+    raw_lid = request.args.get("lang_id", "").strip()
+    text = _clean_zws(request.args.get("text", "").replace("LUTESLASH", "/"))
+    try:
+        lang_id = int(raw_lid)
+    except ValueError:
+        return jsonify({"error": "Missing term_id or valid lang_id/text"}), 400
+    if lang_id <= 0 or not text:
+        return jsonify({"error": "Missing term_id or valid lang_id/text"}), 400
+    lang = lang_repo.find(lang_id)
+    if lang is None:
+        return jsonify({"error": "Language not found"}), 404
+    term_bo = repo.find_or_new(lang_id, text)
+    if term_bo.id is None:
+        term_bo._status = 0
+    return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags()))
+
+
+@bp.route("/mobile_term_save", methods=["POST"])
+def mobile_term_save():
+    """
+    Create or update a term from the native mobile expanded card using Lute's Repository.
+    """
+    data = request.get_json(silent=True) or {}
+    repo = Repository(db.session)
+    lang_repo = LanguageRepository(db.session)
+
+    raw_tid = data.get("term_id")
+    term = None
+    if raw_tid is not None and str(raw_tid).strip() != "":
+        try:
+            tid = int(raw_tid)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid term_id"}), 400
+        if tid > 0:
+            try:
+                term = repo.load(tid)
+            except ValueError as exc:
+                return jsonify({"ok": False, "error": str(exc)}), 404
+            lang = lang_repo.find(term.language_id)
+            if "text" in data and data["text"] is not None:
+                new_text = _clean_zws(str(data["text"]))
+                if new_text and new_text != _clean_zws(term.text):
+                    if lang is not None:
+                        new_spec = DBTerm(lang, new_text)
+                        orig_spec = DBTerm(lang, term.text)
+                        if new_spec.text_lc != orig_spec.text_lc:
+                            return jsonify({"ok": False, "error": "Can only change term case"}), 400
+                        term.text = new_spec.text
+                    else:
+                        term.text = new_text
+
+    if term is None:
+        try:
+            lang_id = int(data.get("lang_id", 0))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid lang_id"}), 400
+        text = _clean_zws(str(data.get("text") or "").replace("LUTESLASH", "/"))
+        if lang_id <= 0 or not text:
+            return jsonify({"ok": False, "error": "lang_id and text are required"}), 400
+        term = repo.find_or_new(lang_id, text)
+
+    raw_status = data.get("status", 1)
+    try:
+        sval = int(raw_status)
+    except (TypeError, ValueError):
+        sval = 1
+    if sval == Status.UNKNOWN:
+        sval = 1
+    if sval not in Status.ALLOWED:
+        return jsonify({"ok": False, "error": "Invalid status"}), 400
+    term.status = sval
+
+    if "translation" in data:
+        trans = str(data.get("translation") or "").strip()
+        term.translation = trans if trans != "" else None
+
+    if "romanization" in data:
+        rom = str(data.get("romanization") or "").strip()
+        term.romanization = rom if rom != "" else None
+
+    if "tags" in data and isinstance(data["tags"], list):
+        existing_tag_map = {t.lower(): t for t in repo.get_term_tags()}
+        clean_tags = []
+        seen = set()
+        for raw_tag in data["tags"]:
+            t = str(raw_tag or "").strip()[:20]
+            tl = t.lower()
+            if t and tl not in seen:
+                clean_tags.append(existing_tag_map.get(tl, t))
+                seen.add(tl)
+        term.term_tags = clean_tags
+
+    if "parents" in data and isinstance(data["parents"], list):
+        clean_parents = []
+        seen_p = set()
+        for raw_p in data["parents"]:
+            p = _clean_zws(str(raw_p or ""))
+            if p and p.lower() not in seen_p:
+                clean_parents.append(p)
+                seen_p.add(p.lower())
+        term.parents = clean_parents
+
+    if "sync_status" in data:
+        term.sync_status = bool(data.get("sync_status")) and len(term.parents) == 1
+
+    if "image" in data:
+        img_val = str(data.get("image") or "").strip()
+        term.current_image = img_val if img_val else None
+
+    try:
+        dbterm = repo.add(term)
+        repo.commit()
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        db.session.rollback()
+        return jsonify({"ok": False, "error": f"{type(exc).__name__}: {exc}"}), 500
+
+    img = (dbterm.get_current_image() or "").strip()
+    img_url = f"/userimages/{dbterm.language.id}/{img}" if img else None
+    return jsonify(
+        {
+            "ok": True,
+            "term_id": dbterm.id,
+            "text": _clean_zws(dbterm.text),
+            "status": dbterm.status,
+            "translation": _clean_zws(dbterm.translation),
+            "tags": [tt.text for tt in dbterm.term_tags],
+            "image": img,
+            "image_url": img_url,
+        }
+    )
+
+
+@bp.route("/term_sentences_json", methods=["GET"])
+def term_sentences_json():
+    """
+    Return example sentences for a term (including children/parents) as JSON.
+    """
+    raw_lid = request.args.get("lang_id", "").strip()
+    text = _clean_zws(request.args.get("text", "").replace("LUTESLASH", "/"))
+    try:
+        lang_id = int(raw_lid)
+    except ValueError:
+        return jsonify({"sentences": [], "count": 0})
+    if lang_id <= 0 or not text:
+        return jsonify({"sentences": [], "count": 0})
+
+    repo = Repository(db.session)
+    t = repo.find_or_new(lang_id, text)
+    refsrepo = ReferencesRepository(db.session)
+    refs = refsrepo.find_references(t)
+
+    sentences = []
+    for r in refs.get("term", []):
+        sentences.append(
+            {
+                "group": text,
+                "book_id": r.book_id,
+                "page_number": r.page_number,
+                "title": r.title,
+                "sentence_html": r.sentence,
+            }
+        )
+    for r in refs.get("children", []):
+        sentences.append(
+            {
+                "group": f"{text} child terms",
+                "book_id": r.book_id,
+                "page_number": r.page_number,
+                "title": r.title,
+                "sentence_html": r.sentence,
+            }
+        )
+    for p in refs.get("parents", []):
+        for r in p.get("refs", []):
+            sentences.append(
+                {
+                    "group": p.get("term", ""),
+                    "book_id": r.book_id,
+                    "page_number": r.page_number,
+                    "title": r.title,
+                    "sentence_html": r.sentence,
+                }
+            )
+
+    return jsonify({"sentences": sentences, "count": len(sentences)})
+
+
+@bp.route("/termpopup_json/<int:termid>", methods=["GET"])
+def term_popup_json(termid):
+    """
+    Return structured JSON for a term without rendering HTML.
+    """
+    term = db.session.get(DBTerm, termid)
+    if term is None:
+        return jsonify({"error": "Term not found"}), 404
+
+    img = term.get_current_image()
+    img_url = f"/userimages/{term.language.id}/{img}" if img else None
+
+    return jsonify(
+        {
+            "id": term.id,
+            "text": _clean_zws(term.text),
+            "lang_id": term.language.id,
+            "language_name": term.language.name,
+            "status": term.status,
+            "translation": _clean_zws(term.translation),
+            "romanization": _clean_zws(term.romanization),
+            "tags": [tt.text for tt in term.term_tags],
+            "parents": [_clean_zws(p.text) for p in term.parents],
+            "image": img_url,
+            "image_url": img_url,
+            "show_romanization": bool(term.language.show_romanization),
+        }
+    )
+
+
+@bp.route("/quick_term_update", methods=["POST"])
+def quick_term_update():
+    """
+    Atomically update quick term fields (status, translation, add_tags, remove_tags)
+    by term_id OR (lang_id, text) for multi-word support from the mobile Mini Tooltip.
+    """
+    data = request.get_json(silent=True) or {}
+    repo = Repository(db.session)
+    term = None
+    was_new = False
+
+    raw_tid = data.get("term_id")
+    if raw_tid is not None and str(raw_tid).strip() != "":
+        try:
+            term_id = int(raw_tid)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid term_id"}), 400
+        if term_id > 0:
+            try:
+                term = repo.load(term_id)
+            except ValueError as exc:
+                return jsonify({"ok": False, "error": str(exc)}), 404
+
+    if term is None:
+        try:
+            lang_id = int(data.get("lang_id", 0))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid term_id or lang_id"}), 400
+        text = _clean_zws(str(data.get("text") or "").replace("LUTESLASH", "/"))
+        if lang_id <= 0 or not text:
+            return jsonify({"ok": False, "error": "Missing term_id or lang_id/text"}), 400
+        term = repo.find_or_new(lang_id, text)
+        was_new = term.id is None
+
+    if "status" in data and data["status"] is not None:
+        try:
+            sval = int(data["status"])
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Invalid status"}), 400
+        if sval not in Status.ALLOWED or sval == Status.UNKNOWN:
+            return jsonify({"ok": False, "error": "Status must be 1..5, 98, or 99"}), 400
+        term.status = sval
+    elif was_new:
+        term.status = 1
+
+    if "translation" in data and data["translation"] is not None:
+        trans = str(data["translation"]).strip()
+        term.translation = trans if trans != "" else None
+
+    if "add_tags" in data and isinstance(data["add_tags"], list):
+        existing_tag_map = {t.lower(): t for t in repo.get_term_tags()}
+        existing_lower = {t.lower() for t in term.term_tags}
+        for raw_tag in data["add_tags"]:
+            tag = str(raw_tag or "").strip()[:20]
+            tl = tag.lower()
+            if tag and tl not in existing_lower:
+                term.term_tags.append(existing_tag_map.get(tl, tag))
+                existing_lower.add(tl)
+
+    if "remove_tags" in data and isinstance(data["remove_tags"], list):
+        remove_lower = {str(t or "").strip().lower() for t in data["remove_tags"] if str(t or "").strip()}
+        if remove_lower:
+            term.term_tags = [t for t in term.term_tags if t.lower() not in remove_lower]
+
+    try:
+        dbterm = repo.add(term)
+        repo.commit()
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        db.session.rollback()
+        return jsonify({"ok": False, "error": f"{type(exc).__name__}: {exc}"}), 500
+
+    return jsonify(
+        {
+            "ok": True,
+            "term_id": dbterm.id,
+            "status": dbterm.status,
+            "translation": _clean_zws(dbterm.translation),
+            "tags": [tt.text for tt in dbterm.term_tags],
+            "created": was_new,
+        }
     )
 
 

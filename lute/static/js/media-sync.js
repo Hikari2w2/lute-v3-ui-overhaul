@@ -1502,6 +1502,12 @@
     exitMobDockEditMode();
     if (window.LuteQuickTooltip) {
       window.LuteQuickTooltip.hide({ resume: false, clearResume: true });
+      if (typeof window.LuteQuickTooltip.syncMount === 'function') {
+        window.LuteQuickTooltip.syncMount();
+      }
+    }
+    if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.isOpen === 'function' && window.LuteMobileTermCard.isOpen()) {
+      window.LuteMobileTermCard.close({ resume: false });
     }
     if (document.body.classList.contains('lute-mobile-lookup-open') && typeof window.closeRightPane === 'function') {
       window.closeRightPane();
@@ -1557,6 +1563,12 @@
     if (state.settingsOpen) setSettingsOpen(false);
     if (window.LuteQuickTooltip) {
       window.LuteQuickTooltip.hide({ resume: false, clearResume: true });
+      if (typeof window.LuteQuickTooltip.syncMount === 'function') {
+        window.LuteQuickTooltip.syncMount();
+      }
+    }
+    if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.isOpen === 'function' && window.LuteMobileTermCard.isOpen()) {
+      window.LuteMobileTermCard.close({ resume: false });
     }
     closeFsLookup({ skipResume: true });
     if (fsSubLayer) fsSubLayer.classList.add('is-hidden');
@@ -2196,18 +2208,25 @@
 
       var minOrd = Math.min(sel.startOrd, sel.endOrd);
       var maxOrd = Math.max(sel.startOrd, sel.endOrd);
+      var isMobileTouch = (e.pointerType === 'touch' || isMobileFsLookupLayout());
       if (minOrd === maxOrd) {
-        if (e.pointerType === 'touch' && window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileWordTap === 'function') {
-          window.LuteQuickTooltip.handleMobileWordTap(sel.startWord, function (inheritedWasPlaying) {
-            triggerFsWordLookup(sel.startWord, inheritedWasPlaying);
-          });
+        if (isMobileTouch && window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileWordTap === 'function') {
+          window.LuteQuickTooltip.handleMobileWordTap(sel.startWord);
         } else {
           if (window.LuteQuickTooltip) window.LuteQuickTooltip.hide({ resume: false });
           triggerFsWordLookup(sel.startWord, sel.inheritedWasPlaying);
         }
       } else {
-        if (window.LuteQuickTooltip) window.LuteQuickTooltip.hide({ resume: false });
-        triggerFsMultiwordLookup(minOrd, maxOrd, sel.inheritedWasPlaying);
+        if (isMobileTouch && window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileMultiwordSelection === 'function') {
+          var $mwSel = window.$('#thetext span.textitem').filter(function () {
+            var o = parseInt(this.getAttribute('data-order'), 10);
+            return !isNaN(o) && o >= minOrd && o <= maxOrd;
+          });
+          window.LuteQuickTooltip.handleMobileMultiwordSelection($mwSel, sel.startWord);
+        } else {
+          if (window.LuteQuickTooltip) window.LuteQuickTooltip.hide({ resume: false });
+          triggerFsMultiwordLookup(minOrd, maxOrd, sel.inheritedWasPlaying);
+        }
       }
     };
 
@@ -6035,6 +6054,34 @@
     isPlaying: isPlaying,
     pauseMedia: pauseMedia,
     playMedia: playMedia,
+    playFromWordEl: function (wordEl) {
+      var cue = null;
+      if (wordEl && wordEl.closest) {
+        var p = wordEl.closest('p[data-media-decorated="1"][data-cue-start]');
+        if (p) {
+          var startSec = parseFloat(p.getAttribute('data-cue-start'));
+          if (!isNaN(startSec)) {
+            for (var i = 0; i < state.cues.length; i++) {
+              if (Math.abs(state.cues[i].start_sec - startSec) < 0.05) {
+                cue = state.cues[i];
+                break;
+              }
+            }
+            if (!cue) {
+              seekTo(startSec, true, { isManualSeek: true });
+              return true;
+            }
+          }
+        }
+      }
+      if (!cue) cue = findCurrentCueObj();
+      if (cue) {
+        jumpToCueOnCurrentPage(cue);
+        return true;
+      }
+      playMedia();
+      return false;
+    },
     markTouchTs: function () { state.lastTouchTs = Date.now(); },
     setFsLookupState: function (isOpen, closeFn) {
       state.fsLookupOpen = Boolean(isOpen);
