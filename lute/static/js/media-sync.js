@@ -321,6 +321,7 @@
     resumeAfterPageLoad: false,
     scrubberDragging: false,
     pendingSeek: null,
+    lockedCueSeek: null,
     overlayHideTimer: null,
     overlayManuallyHidden: false,
     overlayBarHovered: false,
@@ -396,7 +397,7 @@
     var actual = getCurrentTime();
     if (state.pendingSeek) {
       if (
-        Math.abs(actual - state.pendingSeek.targetSec) <= 1.5 ||
+        (actual >= state.pendingSeek.targetSec - 0.12 && actual <= state.pendingSeek.targetSec + 1.5) ||
         Date.now() >= state.pendingSeek.expiresAt
       ) {
         state.pendingSeek = null;
@@ -544,8 +545,21 @@
 
     state.pendingSeek = {
       targetSec: target,
-      expiresAt: Date.now() + 1400
+      expiresAt: Date.now() + 2800
     };
+    if (options.targetCue) {
+      state.lockedCueSeek = {
+        paraIndex: options.targetCue.para_index,
+        targetSec: target,
+        endSec: options.targetCue.end_sec,
+        expiresAt: Date.now() + 3200
+      };
+    } else {
+      state.lockedCueSeek = null;
+    }
+    if (playOpt === true) {
+      state.pendingPlayUntil = Math.max(state.pendingPlayUntil || 0, Date.now() + 1800);
+    }
     resetSmoothClock();
 
     if (state.htmlMedia) {
@@ -553,6 +567,7 @@
       if (playOpt === true) {
         state.htmlMedia.play().catch(function () {});
         state.uiPlaying = true;
+        startWordSyncLoop();
       }
     } else if (state.ytPlayer && typeof state.ytPlayer.seekTo === 'function') {
       try {
@@ -560,6 +575,7 @@
         if (playOpt === true && typeof state.ytPlayer.playVideo === 'function') {
           state.ytPlayer.playVideo();
           state.uiPlaying = true;
+          startWordSyncLoop();
         }
       } catch (e) {}
     }
@@ -3772,12 +3788,12 @@
       paragraphs[idx].classList.add('media-cue-active');
       updateActiveWord(getSmoothWordTime());
 
-      var canAutoScroll = !state.isFullscreen && prefs.autoScroll && (
+      var canAutoScroll = !state.isFullscreen && (
         forceScroll ||
-        (isPlaying() && Date.now() >= state.manualScrollPauseUntil)
+        (prefs.autoScroll && isPlaying() && Date.now() >= state.manualScrollPauseUntil)
       );
       if (canAutoScroll) {
-        state.programmaticScrollUntil = Date.now() + 750;
+        state.programmaticScrollUntil = Date.now() + (forceScroll ? 850 : 750);
         paragraphs[idx].scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     } else {
@@ -3787,6 +3803,26 @@
     if (state.isFullscreen) {
       renderFsSubtitle();
     }
+  }
+
+  function jumpToCueOnCurrentPage(cue) {
+    if (!cue) return;
+    state.lastAutoPausedCueKey = null;
+    state.manualScrollPauseUntil = 0;
+    if (state.loopMode !== 'off') {
+      state.loopCue = cue;
+      state.loopPlaysDone = 0;
+    }
+    var safeTarget = cue.start_sec;
+    if (typeof cue.end_sec === 'number' && cue.end_sec > cue.start_sec + 0.06) {
+      safeTarget = cue.start_sec + 0.02;
+    }
+    seekTo(safeTarget, true, {
+      isManualSeek: false,
+      keepLoop: true,
+      targetCue: cue
+    });
+    highlightCue(cue.para_index, true);
   }
 
   function syncTick() {
@@ -3879,6 +3915,20 @@
     }
 
     if (!state.cues.length) return;
+    if (state.lockedCueSeek) {
+      var rawT = getCurrentTime();
+      var lockReached =
+        Date.now() >= state.lockedCueSeek.expiresAt ||
+        (rawT >= state.lockedCueSeek.targetSec - 0.08 && rawT < state.lockedCueSeek.endSec);
+      if (lockReached) {
+        state.lockedCueSeek = null;
+      } else {
+        if (state.activeIdx !== state.lockedCueSeek.paraIndex) {
+          highlightCue(state.lockedCueSeek.paraIndex, false);
+        }
+        return;
+      }
+    }
     var foundIdx = findCueIndexOnCurrentPage(t);
     if (foundIdx !== -1) {
       highlightCue(foundIdx, false);
@@ -3926,13 +3976,7 @@
         btn.addEventListener('click', function (e) {
           e.preventDefault();
           e.stopPropagation();
-          state.lastAutoPausedCueKey = null;
-          if (state.loopMode !== 'off') {
-            state.loopCue = cue;
-            state.loopPlaysDone = 0;
-          }
-          highlightCue(cue.para_index, false);
-          seekTo(cue.start_sec, true, { isManualSeek: false, keepLoop: true });
+          jumpToCueOnCurrentPage(cue);
         });
         btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
         btn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
@@ -4100,7 +4144,7 @@
     if (settingsBtn) settingsBtn.innerHTML = ICONS.gear;
     if (podSettingsBtn) podSettingsBtn.innerHTML = ICONS.gear;
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.innerHTML = ICONS.gear;
-    if (mobPrevCueBtn) mobPrevCueBtn.innerHTML = ICONS.prevCue;
+    if (mobPrevCueBtn) mobPrevCueBtn.innerHTML = ICONS.skipBack;
     if (mobPodcastBtn) mobPodcastBtn.innerHTML = ICONS.headphones;
     if (mobMenuBtn) mobMenuBtn.innerHTML = ICONS.moreVert;
     updateFullscreenBtnUI();
@@ -4790,7 +4834,7 @@
       if (direct && theText.contains(direct)) return direct;
 
       var tRect = theText.getBoundingClientRect();
-      if (clientY < tRect.top - 16 || clientY > tRect.bottom + 16) return null;
+      if (clientY < tRect.top - 28 || clientY > tRect.bottom + 28) return null;
 
       var decorated = theText.querySelectorAll('p[data-media-decorated="1"][data-cue-start]');
       var closest = null;
@@ -4802,7 +4846,7 @@
           return p;
         }
         var dist = clientY < r.top ? (r.top - clientY) : (clientY - r.bottom);
-        if (dist <= 28 && dist < closestDist) {
+        if (dist <= 42 && dist < closestDist) {
           closestDist = dist;
           closest = p;
         }
@@ -4840,7 +4884,7 @@
       var snap = down;
       down = null;
 
-      if (Math.hypot(e.clientX - snap.x, e.clientY - snap.y) > 10) return;
+      if (Math.hypot(e.clientX - snap.x, e.clientY - snap.y) > 16) return;
       if (window.getSelection && window.getSelection().toString().trim()) return;
       if (e.target && e.target.closest && e.target.closest(EXCLUDE_SEL)) return;
 
@@ -4873,13 +4917,7 @@
       }
       if (!cue) return;
 
-      state.lastAutoPausedCueKey = null;
-      if (state.loopMode !== 'off') {
-        state.loopCue = cue;
-        state.loopPlaysDone = 0;
-      }
-      highlightCue(cue.para_index, false);
-      seekTo(cue.start_sec, true, { isManualSeek: false, keepLoop: true });
+      jumpToCueOnCurrentPage(cue);
 
       if (snap.p._tapFlashTimer) {
         clearTimeout(snap.p._tapFlashTimer);
