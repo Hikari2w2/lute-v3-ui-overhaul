@@ -3,6 +3,7 @@
 let mouse_pos;
 let widthDefault;
 let trHeightDefault;
+let isColOrRowResizing = false;
 const borderWidth = 30; // drag click area is actually dependent on the pseudo element width. this is arbitrary high value
 const wordFrame = document.getElementById("wordframeid");
 const dictFramesCont = document.getElementById("dictframes");
@@ -310,6 +311,7 @@ readPaneRight.addEventListener("mousedown", function(e){
   if (e.target && e.target.closest && e.target.closest("#media-sync-dock")) return;
   const rect = readPaneRight.getBoundingClientRect();
   if (e.clientX - rect.left < borderWidth) {
+    isColOrRowResizing = true;
     setIFrameStatus("none");
     mouse_pos = e.x;
     document.addEventListener("mousemove", resizeCol);
@@ -345,6 +347,7 @@ if (dictContainer) {
 
     if (e.offsetY < borderWidth) {
       e.stopPropagation();
+      isColOrRowResizing = true;
       setIFrameStatus("none");
       readPaneRightBody.style.transition = "unset";
       mouse_pos = e.clientY || e.y;
@@ -369,6 +372,8 @@ if (dictContainer) {
 }
 
 function onPointerUpGlobal(){
+  if (!isColOrRowResizing) return;
+  isColOrRowResizing = false;
   document.removeEventListener("mousemove", resizeCol);
   document.removeEventListener("pointermove", resizeRow);
   setIFrameStatus("auto");

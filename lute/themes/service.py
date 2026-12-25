@@ -4,6 +4,7 @@ Theming service.
 Themes are stored in the css folder, current theme in UserSetting.
 """
 
+import hashlib
 import os
 from glob import glob
 from flask import current_app
@@ -73,6 +74,28 @@ class Service:
         if add != "":
             ret += f"\n\n/* Additional user css */\n\n{add}"
         return ret
+
+    def get_current_css_etag(self):
+        """
+        Return a lightweight ETag for the active theme based on name, mtime_ns and size.
+        """
+        repo = UserSettingRepository(self.session)
+        current_theme = repo.get_value("current_theme")
+        if current_theme == default_entry[0]:
+            return "theme-default"
+
+        def _stat_pair(d):
+            fname = os.path.join(d, current_theme)
+            try:
+                st = os.stat(fname)
+                return (st.st_mtime_ns, st.st_size)
+            except OSError:
+                return (0, 0)
+
+        b_mtime, b_size = _stat_pair(self._css_path())
+        u_mtime, u_size = _stat_pair(current_app.env_config.userthemespath)
+        raw = f"{current_theme}|{b_mtime}|{b_size}|{u_mtime}|{u_size}".encode("utf-8")
+        return "theme-" + hashlib.sha1(raw).hexdigest()[:16]
 
     def next_theme(self):
         """
