@@ -290,6 +290,9 @@
     scrubberDragging: false,
     pendingSeek: null,
     overlayHideTimer: null,
+    overlayManuallyHidden: false,
+    overlayBarHovered: false,
+    fsResizeBalanceTimer: null,
     centerFlashTimer: null,
     lastTouchTs: 0,
     touchTap: {
@@ -589,6 +592,7 @@
 
   function showOverlayBar(shouldAutoHide) {
     if (!viewport) return;
+    state.overlayManuallyHidden = false;
     if (state.overlayHideTimer) {
       clearTimeout(state.overlayHideTimer);
       state.overlayHideTimer = null;
@@ -601,6 +605,7 @@
       state.uiPlaying &&
       !state.settingsOpen &&
       !state.scrubberDragging &&
+      !state.overlayBarHovered &&
       !state.nativeYtMode &&
       !prefs.podcastMode &&
       !isAudioOnly()
@@ -611,6 +616,7 @@
           state.uiPlaying &&
           !state.settingsOpen &&
           !state.scrubberDragging &&
+          !state.overlayBarHovered &&
           !state.nativeYtMode
         ) {
           viewport.classList.add('overlay-hidden');
@@ -619,8 +625,9 @@
     }
   }
 
-  function hideOverlayBarNow() {
+  function hideOverlayBarNow(isManual) {
     if (!viewport) return;
+    if (isManual) state.overlayManuallyHidden = true;
     if (state.overlayHideTimer) {
       clearTimeout(state.overlayHideTimer);
       state.overlayHideTimer = null;
@@ -628,12 +635,47 @@
     viewport.classList.add('overlay-hidden');
   }
 
+  function scheduleQuickMouseHide(delayMs) {
+    if (
+      !viewport ||
+      state.settingsOpen ||
+      state.scrubberDragging ||
+      state.overlayBarHovered ||
+      state.nativeYtMode ||
+      state.fsLookupOpen ||
+      prefs.podcastMode ||
+      isAudioOnly()
+    ) {
+      return;
+    }
+    if (state.overlayHideTimer) {
+      clearTimeout(state.overlayHideTimer);
+      state.overlayHideTimer = null;
+    }
+    var ms = typeof delayMs === 'number' ? delayMs : 120;
+    state.overlayHideTimer = setTimeout(function () {
+      state.overlayHideTimer = null;
+      if (
+        viewport &&
+        !state.settingsOpen &&
+        !state.scrubberDragging &&
+        !state.overlayBarHovered &&
+        !state.nativeYtMode &&
+        !state.fsLookupOpen &&
+        !prefs.podcastMode &&
+        !isAudioOnly()
+      ) {
+        hideOverlayBarNow(true);
+      }
+    }, ms);
+  }
+
   function toggleTouchOverlayVisibility() {
     if (!viewport || state.nativeYtMode) return;
     if (viewport.classList.contains('overlay-hidden')) {
       showOverlayBar(true);
     } else {
-      hideOverlayBarNow();
+      hideOverlayBarNow(true);
     }
   }
 
@@ -738,6 +780,10 @@
 
   function updatePlayPauseUI() {
     var playing = state.mounted ? isPlaying() : state.uiPlaying;
+    if (viewport) {
+      var isYt = Boolean(state.mediaInfo && state.mediaInfo.media_type === 'youtube');
+      viewport.classList.toggle('is-yt-paused', isYt && !playing);
+    }
     var icon = playing ? ICONS.pause : ICONS.play;
     var label = playing ? 'Pause' : 'Play';
     if (playBtn) {
@@ -932,6 +978,196 @@
     }
   }
 
+  var FS_CJK_CHAR_RE = /[\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF]/;
+  var FS_STRONG_PAUSE_RE = /[.?!;:—…。？！；：]["'”’»)\]]*\s*$/;
+  var FS_CLAUSE_PAUSE_RE = /[,\u3001\uFF0C]["'”’»)\]]*\s*$/;
+  var FS_CJK_PUNCT_RE = /[。？！、，；：]\s*$/;
+  var FS_CONNECTOR_WORDS = {
+    and: 1, but: 1, or: 1, so: 1, yet: 1, because: 1, although: 1, though: 1,
+    while: 1, when: 1, where: 1, if: 1, unless: 1, until: 1, since: 1, how: 1,
+    that: 1, which: 1, who: 1, mais: 1, ou: 1, et: 1, donc: 1, car: 1,
+    parce: 1, quand: 1, si: 1, que: 1, pero: 1, porque: 1, cuando: 1,
+    aunque: 1, donde: 1
+  };
+  var FS_ORPHAN_WORDS = {
+    a: 1, an: 1, the: 1, to: 1, of: 1, in: 1, on: 1, at: 1, by: 1, for: 1,
+    with: 1, from: 1, into: 1, my: 1, your: 1, his: 1, her: 1, its: 1, our: 1,
+    their: 1, le: 1, la: 1, les: 1, un: 1, une: 1, des: 1, du: 1, de: 1,
+    'à': 1, au: 1, en: 1, el: 1, los: 1, las: 1, del: 1, al: 1
+  };
+
+  function calcFsVisualUnits(str) {
+    var total = 0;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      if (ch === '\u200B') continue;
+      total += FS_CJK_CHAR_RE.test(ch) ? 1.85 : 1.0;
+    }
+    return total;
+  }
+
+  function balanceFsSubtitleBox(boxEl) {
+    if (!boxEl || !boxEl.querySelectorAll) return;
+
+    var allItems = boxEl.querySelectorAll('span.textitem');
+    var leaves = [];
+    var raws = [];
+    var unitArr = [];
+    var isSpaceOnly = [];
+    var isWord = [];
+    var prefix = [0];
+    var hasAnyCjk = false;
+
+    for (var i = 0; i < allItems.length; i++) {
+      var el = allItems[i];
+      if (el.querySelector && el.querySelector('span.textitem')) continue;
+      var raw = (el.textContent || '').replace(/\u200B/g, '');
+      var u = calcFsVisualUnits(raw);
+      if (!hasAnyCjk && FS_CJK_CHAR_RE.test(raw)) hasAnyCjk = true;
+      leaves.push(el);
+      raws.push(raw);
+      unitArr.push(u);
+      isSpaceOnly.push(raw.length > 0 && /^\s+$/.test(raw));
+      isWord.push(el.classList.contains('word'));
+      prefix.push(prefix[prefix.length - 1] + u);
+    }
+
+    var n = leaves.length;
+    if (n < 2) return;
+
+    var totalUnits = prefix[n];
+    var vw = (viewport && viewport.clientWidth) ? viewport.clientWidth : (window.innerWidth || 0);
+    var fontSize = prefs.fsSubSize || defaultFsSubSize || 24;
+    var availPx = isMobileViewport()
+      ? Math.min(vw * 0.90, fontSize * 28)
+      : Math.min(vw * 0.86, fontSize * 31);
+    var maxUnits = isMobileViewport()
+      ? Math.max(24, Math.min(48, Math.floor(availPx / (fontSize * 0.54))))
+      : Math.max(28, Math.min(54, Math.floor(availPx / (fontSize * 0.54))));
+
+    if (totalUnits <= maxUnits) return;
+
+    var firstNonSpace = -1;
+    var lastNonSpace = -1;
+    for (var f = 0; f < n; f++) {
+      if (!isSpaceOnly[f] && raws[f].trim().length > 0) {
+        if (firstNonSpace === -1) firstNonSpace = f;
+        lastNonSpace = f;
+      }
+    }
+    if (firstNonSpace === -1 || firstNonSpace === lastNonSpace) return;
+
+    var hasSpaceCandidate = false;
+    for (var sc = 0; sc < n - 1; sc++) {
+      if (isSpaceOnly[sc] || (!isWord[sc] && /\s$/.test(raws[sc]))) {
+        hasSpaceCandidate = true;
+        break;
+      }
+    }
+
+    var candidates = [];
+    for (var c = firstNonSpace; c < lastNonSpace; c++) {
+      var isSpacedBreak = isSpaceOnly[c] || (!isWord[c] && /\s$/.test(raws[c]));
+      var isCjkBreak = FS_CJK_PUNCT_RE.test(raws[c]) || (
+        isWord[c] && isWord[c + 1] && (
+          hasAnyCjk || !hasSpaceCandidate
+        )
+      );
+      if (isSpacedBreak || isCjkBreak) {
+        candidates.push(c);
+      }
+    }
+    if (candidates.length === 0) return;
+
+    var idealUnits = totalUnits / 2;
+
+    var lineUnitsFor = function (startIdx, endIdx) {
+      var u = prefix[endIdx + 1] - prefix[startIdx];
+      if (endIdx < n - 1 && isSpaceOnly[endIdx]) u -= unitArr[endIdx];
+      if (startIdx > 0 && isSpaceOnly[startIdx]) u -= unitArr[startIdx];
+      return u < 0 ? 0 : u;
+    };
+
+    var breakLinguisticCost = function (k) {
+      var bonus = 0;
+      var leftIdx = k;
+      while (leftIdx >= 0 && (isSpaceOnly[leftIdx] || raws[leftIdx].trim().length === 0)) {
+        leftIdx--;
+      }
+      if (leftIdx >= 0) {
+        var leftText = raws[leftIdx];
+        if (FS_STRONG_PAUSE_RE.test(leftText)) {
+          bonus -= 22;
+        } else if (FS_CLAUSE_PAUSE_RE.test(leftText)) {
+          bonus -= 15;
+        } else {
+          var leftWord = leftText.trim().replace(/^["'“‘«(\[]+|["'”’»)\],.!?;:—…]+$/g, '').toLowerCase();
+          if (leftWord && FS_ORPHAN_WORDS[leftWord]) {
+            bonus += 10;
+          }
+        }
+      }
+
+      var rightIdx = k + 1;
+      while (rightIdx < n && (isSpaceOnly[rightIdx] || raws[rightIdx].trim().length === 0)) {
+        rightIdx++;
+      }
+      if (rightIdx < n) {
+        var rightMatch = raws[rightIdx].trim().replace(/^["'“‘«(\[]+/, '').match(/^[\p{L}]+/u);
+        if (rightMatch) {
+          var rightWord = rightMatch[0].toLowerCase();
+          if (FS_CONNECTOR_WORDS[rightWord]) {
+            bonus -= 7;
+          }
+        }
+      }
+      return bonus;
+    };
+
+    var bestCost = Infinity;
+    var bestK = candidates[0];
+    var denom = Math.max(1, idealUnits);
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var k = candidates[ci];
+      var leftUnits = lineUnitsFor(0, k);
+      var rightUnits = lineUnitsFor(k + 1, n - 1);
+      var diffRatio = (leftUnits - idealUnits) / denom;
+      var cost = diffRatio * diffRatio * 140 + breakLinguisticCost(k);
+      if (leftUnits > rightUnits) cost += 3;
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestK = k;
+      }
+    }
+
+    var breakNode = leaves[bestK];
+    if (!breakNode || !breakNode.parentNode) return;
+    if (isSpaceOnly[bestK]) {
+      breakNode.classList.add('media-fs-break-space');
+    }
+    var br = document.createElement('br');
+    br.className = 'media-fs-br';
+    breakNode.parentNode.insertBefore(br, breakNode.nextSibling);
+  }
+
+  function fitFsSubtitleToTwoLines(boxEl) {
+    if (!boxEl || !window.getComputedStyle) return;
+    var curSize = prefs.fsSubSize || defaultFsSubSize || 24;
+    var minSize = Math.max(14, Math.round(curSize * 0.78));
+    var cs = window.getComputedStyle(boxEl);
+    var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    var maxTwoLineH = curSize * 1.62 * 2.38;
+    var innerH = boxEl.getBoundingClientRect().height - padY;
+    if (innerH <= maxTwoLineH) return;
+
+    for (var step = 0; step < 6 && curSize > minSize; step++) {
+      curSize = Math.max(minSize, curSize - 2);
+      boxEl.style.setProperty('--media-fs-sub-size', curSize + 'px');
+      innerH = boxEl.getBoundingClientRect().height - padY;
+      if (innerH <= curSize * 1.62 * 2.38) break;
+    }
+  }
+
   function renderFsSubtitle() {
     if (!fsSubLayer || !fsSubBox) return;
     applyFsSubtitleStyle();
@@ -994,6 +1230,7 @@
 
     fsSubBox.innerHTML = '';
     fsSubBox.appendChild(frag);
+    balanceFsSubtitleBox(fsSubBox);
     var fsWordMap = {};
     var fsWordEls = fsSubBox.querySelectorAll('span.word[data-media-widx]');
     for (var fw = 0; fw < fsWordEls.length; fw++) {
@@ -1015,6 +1252,9 @@
     }
     var hasText = (fsSubBox.textContent || '').replace(/\u200B/g, '').trim().length > 0;
     fsSubLayer.classList.toggle('is-hidden', !hasText);
+    if (hasText) {
+      fitFsSubtitleToTwoLines(fsSubBox);
+    }
     if (window.LuteQuickTooltip && window.LuteQuickTooltip.getMode && window.LuteQuickTooltip.getMode() === 'hover') {
       var pointerInTip = Boolean(window.LuteQuickTooltip.isPointerInside && window.LuteQuickTooltip.isPointerInside());
       if (!pointerInTip) {
@@ -1115,6 +1355,7 @@
 
   function exitFullscreen(fromNativeChange) {
     var wasNativeYt = state.nativeYtMode || dock.classList.contains('is-native-yt');
+    state.overlayBarHovered = false;
     state.isFullscreen = false;
     state.fsNativeActive = false;
     document.body.classList.remove('media-fullscreen-active');
@@ -2147,6 +2388,42 @@
     updatePodcastPosUI();
     updateMobileLayoutMetrics();
     setTimeout(updateMobileLayoutMetrics, 40);
+    if (state.settingsOpen) updateSettingsPopoverBounds();
+  }
+
+  function updateSettingsPopoverBounds() {
+    if (!settingsPopover || !state.settingsOpen) return;
+    if (state.isFullscreen) {
+      settingsPopover.classList.remove('is-over-video');
+      settingsPopover.style.removeProperty('--media-pop-max-h');
+      return;
+    }
+
+    var vh = (window.visualViewport && window.visualViewport.height) ||
+      window.innerHeight ||
+      document.documentElement.clientHeight ||
+      600;
+    var dockRect = dock.getBoundingClientRect();
+    var isPodcastBottom = dock.classList.contains('is-podcast-bottom');
+
+    if (isPodcastBottom) {
+      settingsPopover.classList.remove('is-over-video');
+      var hdr = document.getElementById('reading-header');
+      var topSafe = (isMobileViewport() && hdr) ? Math.ceil(hdr.getBoundingClientRect().bottom) + 8 : 12;
+      var availH = Math.floor(dockRect.top - topSafe - 8);
+      settingsPopover.style.setProperty('--media-pop-max-h', Math.max(150, availH) + 'px');
+      return;
+    }
+
+    var availBelow = Math.floor(vh - dockRect.bottom - 14);
+    if (availBelow < 180 && (dockRect.bottom - 62) > availBelow) {
+      settingsPopover.classList.add('is-over-video');
+      var availOver = Math.floor(dockRect.bottom - 66);
+      settingsPopover.style.setProperty('--media-pop-max-h', Math.max(150, availOver) + 'px');
+    } else {
+      settingsPopover.classList.remove('is-over-video');
+      settingsPopover.style.setProperty('--media-pop-max-h', Math.max(150, availBelow) + 'px');
+    }
   }
 
   function updateSubtitlesSummaryUI() {
@@ -2168,12 +2445,19 @@
       updateRangeFill(popFsPos);
     }
     updateSubtitlesSummaryUI();
+    if (state.settingsOpen) updateSettingsPopoverBounds();
   }
 
   function setSettingsOpen(open) {
     state.settingsOpen = Boolean(open);
     if (settingsPopover) {
       settingsPopover.style.display = state.settingsOpen ? 'block' : 'none';
+      if (state.settingsOpen) {
+        updateSettingsPopoverBounds();
+      } else {
+        settingsPopover.classList.remove('is-over-video');
+        settingsPopover.style.removeProperty('--media-pop-max-h');
+      }
     }
     if (settingsBtn) settingsBtn.classList.toggle('is-active', state.settingsOpen);
     if (podSettingsBtn) podSettingsBtn.classList.toggle('is-active', state.settingsOpen);
@@ -2992,6 +3276,7 @@
     }
 
     updateMobileLayoutMetrics();
+    if (state.settingsOpen) updateSettingsPopoverBounds();
   }
 
   /* ================================================================
@@ -3200,7 +3485,7 @@
       updatePlayPauseUI();
     }
 
-    if (!playing && !withinOptimisticPlay && viewport && viewport.classList.contains('overlay-hidden')) {
+    if (!playing && !withinOptimisticPlay && !state.overlayManuallyHidden && viewport && viewport.classList.contains('overlay-hidden')) {
       showOverlayBar(false);
     }
 
@@ -3763,6 +4048,38 @@
     var isHiddenOverlay = function () {
       return inputEl === overlayScrubber && viewport && viewport.classList.contains('overlay-hidden');
     };
+    if (wrapEl) {
+      var tooltip = wrapEl.querySelector('.media-scrubber-tooltip');
+      if (!tooltip) {
+        tooltip = document.createElement('div');
+        tooltip.className = 'media-scrubber-tooltip';
+        tooltip.setAttribute('aria-hidden', 'true');
+        tooltip.textContent = '00:00';
+        wrapEl.appendChild(tooltip);
+      }
+      var hideScrubberTooltip = function () {
+        tooltip.classList.remove('is-visible');
+      };
+      wrapEl.addEventListener('pointermove', function (e) {
+        if (e.pointerType !== 'mouse') return;
+        var dur = getDuration();
+        if (isHiddenOverlay() || dur <= 0) {
+          hideScrubberTooltip();
+          return;
+        }
+        var rect = wrapEl.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        tooltip.textContent = formatSec(ratio * dur);
+        tooltip.classList.add('is-visible');
+        var halfW = (tooltip.offsetWidth || 42) / 2;
+        var minLeft = Math.min(rect.width / 2, halfW + 2);
+        var maxLeft = Math.max(minLeft, rect.width - halfW - 2);
+        tooltip.style.left = Math.max(minLeft, Math.min(maxLeft, ratio * rect.width)) + 'px';
+      });
+      wrapEl.addEventListener('pointerleave', hideScrubberTooltip);
+      wrapEl.addEventListener('pointercancel', hideScrubberTooltip);
+    }
     var startDrag = function (e) {
       if (isHiddenOverlay()) {
         if (e && e.stopPropagation) e.stopPropagation();
@@ -3844,6 +4161,7 @@
 
       clickShield.addEventListener('pointerdown', function (e) {
         if (e.pointerType !== 'touch') return;
+        state.overlayBarHovered = false;
         if (viewport) viewport.classList.add('is-touch-ui');
         activeTouch = {
           id: e.pointerId,
@@ -3893,7 +4211,7 @@
         clickTimer = setTimeout(function () {
           clickTimer = null;
           togglePlayPause(true);
-        }, 210);
+        }, 160);
       });
 
       clickShield.addEventListener('dblclick', function (e) {
@@ -3933,24 +4251,50 @@
     }
 
     if (viewport) {
-      viewport.addEventListener('mousemove', function () {
+      viewport.addEventListener('mousemove', function (e) {
         if (Date.now() - state.lastTouchTs < 600) return;
-        if (!state.nativeYtMode) showOverlayBar(true);
+        if (state.nativeYtMode) return;
+        var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        var atFsEdge = Boolean(
+          state.isFullscreen &&
+          !state.fsLookupOpen &&
+          !state.overlayBarHovered &&
+          vw > 0 &&
+          (e.clientX <= 4 || e.clientX >= vw - 4)
+        );
+        if (atFsEdge) {
+          scheduleQuickMouseHide(120);
+          return;
+        }
+        showOverlayBar(true);
       });
       viewport.addEventListener('mouseleave', function () {
         if (Date.now() - state.lastTouchTs < 600) return;
-        if (isPlaying() && !state.settingsOpen && !state.scrubberDragging && !state.nativeYtMode) {
-          if (state.overlayHideTimer) clearTimeout(state.overlayHideTimer);
-          state.overlayHideTimer = setTimeout(function () {
-            if (isPlaying() && !state.settingsOpen && !state.scrubberDragging) {
-              viewport.classList.add('overlay-hidden');
-            }
-          }, 700);
-        }
+        state.overlayBarHovered = false;
+        scheduleQuickMouseHide(120);
       });
     }
 
     if (overlayBar) {
+      overlayBar.addEventListener('pointerenter', function (e) {
+        if (e.pointerType === 'mouse') {
+          state.overlayBarHovered = true;
+          showOverlayBar(false);
+        } else if (e.pointerType === 'touch') {
+          state.overlayBarHovered = false;
+        }
+      });
+      overlayBar.addEventListener('pointerleave', function (e) {
+        if (e.pointerType === 'mouse') {
+          state.overlayBarHovered = false;
+          showOverlayBar(true);
+        }
+      });
+      overlayBar.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') {
+          state.overlayBarHovered = false;
+        }
+      });
       overlayBar.addEventListener('click', function (e) {
         e.stopPropagation();
         showOverlayBar(true);
@@ -4296,6 +4640,15 @@
       settingsPopover.addEventListener('mousedown', function (e) {
         e.stopPropagation();
       });
+      settingsPopover.addEventListener('wheel', function (e) {
+        e.stopPropagation();
+      }, { passive: true });
+      settingsPopover.addEventListener('touchstart', function (e) {
+        e.stopPropagation();
+      }, { passive: true });
+      settingsPopover.addEventListener('touchmove', function (e) {
+        e.stopPropagation();
+      }, { passive: true });
     }
 
     if (popSpeedSelect) {
@@ -4375,6 +4728,7 @@
         updateRangeFill(popFsSize);
         if (popFsSizeVal) popFsSizeVal.textContent = sz + 'px';
         updateSubtitlesSummaryUI();
+        if (state.isFullscreen) renderFsSubtitle();
       };
       popFsSize.addEventListener('input', onFsSizeChange);
       popFsSize.addEventListener('change', onFsSizeChange);
@@ -4638,6 +4992,16 @@
         applyFsLookupRect(state.fsLookupRect || loadFsLookupRect());
       }
       updateMobileLayoutMetrics();
+      if (state.settingsOpen) {
+        updateSettingsPopoverBounds();
+      }
+      if (state.isFullscreen) {
+        if (state.fsResizeBalanceTimer) clearTimeout(state.fsResizeBalanceTimer);
+        state.fsResizeBalanceTimer = setTimeout(function () {
+          state.fsResizeBalanceTimer = null;
+          if (state.isFullscreen) renderFsSubtitle();
+        }, 80);
+      }
     });
 
     if (leftSlot && window.ResizeObserver) {
