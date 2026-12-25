@@ -19,6 +19,9 @@
     <div id="media-seek-feedback-left" class="media-seek-feedback media-seek-feedback-left" aria-hidden="true"></div>
     <div id="media-seek-feedback-right" class="media-seek-feedback media-seek-feedback-right" aria-hidden="true"></div>
 
+    <!-- Mobile vertical top-right player settings button (hidden on PC, Fullscreen & Native YT) -->
+    <button type="button" id="media-mob-video-settings-btn" class="media-mob-video-settings-btn" title="Player settings" aria-label="Player settings"></button>
+
     <!-- Discrete corner controls to exit Native YouTube Mode (and Fullscreen when active) -->
     <div id="media-native-yt-actions" class="media-native-yt-actions">
       <button type="button" id="media-exit-native-yt-btn" class="media-exit-native-yt-btn" title="Return to custom player">
@@ -119,6 +122,41 @@
     </div>
   </div>
 
+  <!-- Permanent Floating Bottom Dock for Mobile Vertical (<= 980px, non-fullscreen) -->
+  <div id="media-mob-dock-underlay" class="media-mob-dock-underlay" aria-hidden="true"></div>
+  <div id="media-mob-dock-anchor" class="media-mob-dock-anchor">
+    <button type="button" id="media-mob-edit-close" class="media-mob-edit-close" title="Exit edit mode" aria-label="Exit edit mode">✕</button>
+    <div id="media-mobile-dock" class="media-mobile-dock" aria-label="Media playback controls">
+      <!-- Compact scrubber + time strip shown ONLY when video is hidden (Podcast / Audio-only) -->
+      <div id="media-mob-audio-strip" class="media-mob-audio-strip">
+        <div class="media-scrubber-wrap media-scrubber-mob-audio" data-scrubber-role="mob-audio">
+          <div class="media-scrubber-track">
+            <div class="media-scrubber-fill" id="media-mob-fill"></div>
+            <div class="media-scrubber-thumb" id="media-mob-thumb"></div>
+          </div>
+          <input type="range" id="media-mob-scrubber" class="media-scrubber-input" min="0" max="100" step="0.1" value="0" aria-label="Seek audio" />
+        </div>
+        <div class="media-mob-audio-meta">
+          <span class="media-time-display" id="media-mob-time-display">00:00 / 00:00</span>
+        </div>
+      </div>
+
+      <!-- Main 6-button thumb-reach row (symmetrical default; long-press to reorder) -->
+      <div class="media-mob-dock-row" id="media-mob-dock-row">
+        <button type="button" class="media-mob-btn" id="media-mob-prev-cue-btn" data-dock-item="prev" title="Restart or previous line" aria-label="Restart or previous subtitle line"></button>
+        <button type="button" class="media-mob-btn media-mob-speed-btn" id="media-mob-speed-btn" data-dock-item="speed" title="Cycle playback speed" aria-label="Playback speed">1x</button>
+        <button type="button" class="media-mob-btn media-mob-play-btn" id="media-mob-play-btn" data-dock-item="play" title="Play / Pause" aria-label="Play or Pause"></button>
+        <button type="button" class="media-mob-btn media-loop-btn" id="media-mob-loop-btn" data-dock-item="loop" title="Loop cue: Off" aria-label="Loop cue"></button>
+        <button type="button" class="media-mob-btn media-mob-podcast-btn" id="media-mob-podcast-btn" data-dock-item="podcast" title="Hide or show video" aria-label="Toggle video visibility"></button>
+        <button type="button" class="media-mob-btn" id="media-mob-menu-btn" data-dock-item="menu" title="Book menu" aria-label="Book menu"></button>
+      </div>
+
+      <div id="media-mob-dock-progress" class="media-mob-dock-progress" aria-hidden="true">
+        <div id="media-mob-dock-progress-fill" class="media-mob-dock-progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Quick Settings Popover (⚙) - YouTube-style 2-View Video Player Menu -->
   <div id="media-settings-popover" class="media-settings-popover" style="display: none;" role="dialog" aria-label="Player settings">
     <!-- Main View -->
@@ -136,7 +174,15 @@
         </select>
       </div>
 
-      <div class="media-pop-row">
+      <div class="media-pop-row media-mobile-only" id="media-pop-skip-mode-row">
+        <label class="media-pop-row-label" for="media-pop-skip-mode">Skip mode</label>
+        <select id="media-pop-skip-mode" class="media-pop-select" autocomplete="off" aria-label="Touch double-tap skip mode">
+          <option value="sentence">Sentence</option>
+          <option value="seconds">Seconds</option>
+        </select>
+      </div>
+
+      <div class="media-pop-row" id="media-pop-skip-row">
         <label class="media-pop-row-label" for="media-pop-skip">Skip</label>
         <select id="media-pop-skip" class="media-pop-select" autocomplete="off" aria-label="Skip interval">
           <option value="3">3s</option>
