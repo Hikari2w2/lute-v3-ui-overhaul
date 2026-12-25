@@ -14,6 +14,7 @@ import os
 import posixpath
 import re
 import shutil
+import contextlib
 import sqlite3
 import subprocess
 import sys
@@ -32,6 +33,17 @@ from sqlalchemy import text as sa_text
 from lute.book.model import Book as DTOBook
 from lute.book.service import Service as BookService
 from lute.models.language import Language
+
+@contextlib.contextmanager
+def _connect_db(db_path, timeout=10.0):
+    """Open SQLite connection with transaction handling and guaranteed FD closure."""
+    conn = sqlite3.connect(db_path, timeout=timeout)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
 
 ALLOWED_VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov", ".m4v"}
 ALLOWED_AUDIO_EXTS = {".mp3", ".m4a", ".ogg", ".opus", ".wav", ".flac"}
@@ -133,7 +145,7 @@ def get_media_db_path():
 
 def _init_media_db(db_path):
     """Ensure book_media and book_cues tables and indexes exist."""
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS book_media (
@@ -1609,7 +1621,7 @@ def create_synced_book(
     db_path = get_media_db_path()
     _init_media_db(db_path)
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute("DELETE FROM book_media WHERE book_id = ?", (dbbook.id,))
         conn.execute("DELETE FROM book_cues WHERE book_id = ?", (dbbook.id,))
         conn.execute(
@@ -1662,7 +1674,7 @@ def get_book_media(book_id):
     if not os.path.exists(db_path):
         return None
     _init_media_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT book_id, media_type, source_ref, source_url, duration_sec, COALESCE(last_position_sec, 0) AS last_position_sec FROM book_media WHERE book_id = ?",
@@ -1700,7 +1712,7 @@ def save_book_media_progress(book_id, position_sec):
         return False
     _init_media_db(db_path)
     pos = max(0.0, float(position_sec or 0.0))
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             "UPDATE book_media SET last_position_sec = ? WHERE book_id = ?",
             (pos, int(book_id)),
@@ -1716,7 +1728,7 @@ def get_page_cues(book_id, page_num, include_words=False):
         return []
     _init_media_db(db_path)
     cols = "para_index, start_sec, end_sec, cue_text" + (", word_timings_json" if include_words else "")
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             f"""
@@ -1750,7 +1762,7 @@ def get_all_book_cues(book_id, include_words=False):
         return {}
     _init_media_db(db_path)
     cols = "page_num, para_index, start_sec, end_sec" + (", word_timings_json" if include_words else "")
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             f"""
@@ -1875,7 +1887,7 @@ def save_book_cover_bytes(book_id, raw_bytes, source_type="manual", original_ext
     _init_media_db(db_path)
 
     prev_filename = None
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         row = conn.execute(
             "SELECT filename FROM book_covers WHERE book_id = ?",
             (bid,),
@@ -1895,7 +1907,7 @@ def save_book_cover_bytes(book_id, raw_bytes, source_type="manual", original_ext
                 pass
 
     updated_at = int(time.time())
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             """
             INSERT OR REPLACE INTO book_covers (book_id, filename, aspect_mode, source_type, updated_at)
@@ -2109,7 +2121,7 @@ def get_book_cover_info(book_id):
 
     covers_dir = get_covers_dir()
     yt_source_ref = None
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT book_id, filename, aspect_mode, source_type, updated_at FROM book_covers WHERE book_id = ?",
@@ -2169,7 +2181,7 @@ def get_books_cover_meta(book_ids):
     cover_rows = {}
     media_rows = {}
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.row_factory = sqlite3.Row
         for r in conn.execute(
             f"SELECT book_id, filename, aspect_mode, updated_at FROM book_covers WHERE book_id IN ({placeholders})",
@@ -2218,7 +2230,7 @@ def delete_book_cover(book_id):
 
     if os.path.exists(db_path):
         _init_media_db(db_path)
-        with sqlite3.connect(db_path, timeout=10.0) as conn:
+        with _connect_db(db_path, timeout=10.0) as conn:
             row = conn.execute(
                 "SELECT filename FROM book_covers WHERE book_id = ?",
                 (bid,),
@@ -2249,7 +2261,7 @@ def delete_book_media_sidecar(book_id):
     ref_count = 0
     if os.path.exists(db_path):
         _init_media_db(db_path)
-        with sqlite3.connect(db_path, timeout=10.0) as conn:
+        with _connect_db(db_path, timeout=10.0) as conn:
             row = conn.execute(
                 "SELECT source_ref FROM book_media WHERE book_id = ?",
                 (bid,),

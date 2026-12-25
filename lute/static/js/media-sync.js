@@ -89,6 +89,7 @@
   var menuPlayerSettingsBtn = document.getElementById('media-menu-player-settings-btn');
   var popHideDelaySelect = document.getElementById('media-pop-hide-delay');
   var menuScrollPauseSelect = document.getElementById('media-scroll-pause-select');
+  var menuAutoScrollSwitch = document.getElementById('media-autoscroll-switch');
   var popAutopause = document.getElementById('media-pop-autopause');
   var popHighlightRow = document.getElementById('media-pop-highlight-row');
   var popHighlightSelect = document.getElementById('media-pop-highlight-select');
@@ -1491,6 +1492,9 @@
     refreshFsPrefsFromStorage();
     state.isFullscreen = true;
     document.body.classList.add('media-fullscreen-active');
+    if (window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.push('media-fs', function () { exitFullscreen(false); });
+    }
     updateFullscreenBtnUI();
     applyFsSubtitleStyle();
     syncSettingsPopoverUI();
@@ -1524,6 +1528,9 @@
   }
 
   function exitFullscreen(fromNativeChange) {
+    if (window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.popManual('media-fs');
+    }
     var wasNativeYt = state.nativeYtMode || dock.classList.contains('is-native-yt');
     state.overlayBarHovered = false;
     state.isFullscreen = false;
@@ -1788,6 +1795,9 @@
       fsLookupTitle.textContent = cleanTitle || 'Term Lookup';
     }
     document.body.classList.add('media-fs-lookup-open');
+    if (window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.push('media-fs-lookup', function () { closeFsLookup(); });
+    }
     if (isMobileFsLookupLayout() && fsLookupShell && window.LuteGlassPopup && typeof window.LuteGlassPopup.mountOpenTapShield === 'function') {
       window.LuteGlassPopup.mountOpenTapShield(fsLookupShell, 350);
     }
@@ -1822,6 +1832,9 @@
       window.LuteGlassPopup.clearOpenTapShield();
     }
     document.body.classList.remove('media-fs-lookup-open');
+    if (window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.popManual('media-fs-lookup');
+    }
     document.body.classList.remove('media-fs-dragging', 'media-fs-mobile-resizing');
     if (typeof window.setIFrameStatus === 'function') window.setIFrameStatus('auto');
     clearFsSubtitleSelectionHighlight();
@@ -2675,6 +2688,9 @@
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.classList.toggle('is-active', state.settingsOpen);
 
     if (state.settingsOpen) {
+      if (window.LuteMobileBackNav) {
+        window.LuteMobileBackNav.push('media-settings', function () { setSettingsOpen(false); });
+      }
       showOverlayBar(false);
       if (settingsPopover) {
         settingsPopover.style.display = 'block';
@@ -2689,6 +2705,9 @@
         syncSettingsPopoverUI();
       }
     } else {
+      if (window.LuteMobileBackNav) {
+        window.LuteMobileBackNav.popManual('media-settings');
+      }
       if (settingsPopover) {
         settingsPopover.classList.remove('is-open');
         settingsPopover.style.display = 'none';
@@ -3492,6 +3511,9 @@
       syncGroup('data-media-ts', prefs.tsMode);
       syncGroup('data-media-flow', prefs.flowMode);
       syncGroup('data-media-autoscroll', prefs.autoScroll ? '1' : '0');
+      if (menuAutoScrollSwitch) {
+        menuAutoScrollSwitch.checked = Boolean(prefs.autoScroll);
+      }
       syncGroup('data-media-width', prefs.textWidth);
       syncGroup('data-media-align', prefs.textAlign);
       if (menuScrollPauseSelect) {
@@ -5584,6 +5606,15 @@
           prefs.autoScrollPauseMs = ms;
           writePref('lute_media_autoscroll_pause_ms', String(ms));
         }
+      });
+    }
+
+    if (menuAutoScrollSwitch) {
+      menuAutoScrollSwitch.addEventListener('change', function () {
+        prefs.autoScroll = Boolean(menuAutoScrollSwitch.checked);
+        writePref('lute_media_autoscroll', prefs.autoScroll ? '1' : '0');
+        state.manualScrollPauseUntil = 0;
+        applyCustomization();
       });
     }
 
