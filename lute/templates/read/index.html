@@ -48,7 +48,7 @@
             <span class="hamburger"></span>
             <span class="hamburger"></span>
           </div>
-	  <a href="/">
+	  <a href="/" class="reading-home-link" aria-label="Home" title="Home">
 		<img
 		  src="{{ url_for('static', filename='img/lute.png') }}"
 		  class="lutelogo_small"
@@ -1303,7 +1303,7 @@
     const tgt = event.target;
     if (tgt.closest("#ai-global-settings-modal"))
       return;
-    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn"))
+    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn") && !tgt.closest("#media-mob-menu-btn"))
       closeMenu();
     if (mediaTablet.matches && !document.body.classList.contains("media-fullscreen-active")) {
       if (window.LuteGlassPopup && !window.LuteGlassPopup.canCloseFromClickAway()) {
