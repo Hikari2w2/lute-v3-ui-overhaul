@@ -6,6 +6,7 @@ and manual UI settings storage. Zero dependency on system environment variables.
 import os
 import json
 import hashlib
+import contextlib
 import sqlite3
 import urllib.request
 import urllib.error
@@ -49,6 +50,17 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 
+@contextlib.contextmanager
+def _connect_db(db_path, timeout=10.0):
+    """Open SQLite connection with transaction handling and guaranteed FD closure."""
+    conn = sqlite3.connect(db_path, timeout=timeout)
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 def get_cache_db_path():
     """Return path to isolated ai_cache.db inside datapath."""
     datapath = current_app.config.get("DATAPATH") if current_app else "."
@@ -57,7 +69,7 @@ def get_cache_db_path():
 
 def _init_cache_db(db_path):
     """Ensure ai_cache and ai_settings tables and indexes exist."""
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS ai_cache (
@@ -95,7 +107,7 @@ def get_setting(key, default=None):
     """Read a setting from ai_settings table."""
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT value FROM ai_settings WHERE key = ?", (key,))
         row = cursor.fetchone()
@@ -108,7 +120,7 @@ def set_setting(key, value):
     """Write or update a setting in ai_settings table."""
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             "INSERT OR REPLACE INTO ai_settings (key, value) VALUES (?, ?)",
             (key, str(value) if value is not None else "")
@@ -126,7 +138,7 @@ def get_all_settings():
         "native_language": DEFAULT_NATIVE_LANGUAGE,
         "system_prompt": DEFAULT_SYSTEM_PROMPT,
     }
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT key, value FROM ai_settings")
         for k, v in cursor.fetchall():
@@ -159,7 +171,7 @@ def get_cache_stats():
     """Return count of cached definitions."""
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM ai_cache")
         row = cursor.fetchone()
@@ -184,7 +196,7 @@ def clear_cache():
     """Clear all cached entries from ai_cache and vacuum the database."""
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute("DELETE FROM ai_cache")
         conn.commit()
     # VACUUM must run outside of a transaction block
@@ -213,7 +225,7 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         # 1. Exact match by (term, context_hash)
         if lang_id and int(lang_id) > 0:
@@ -282,7 +294,7 @@ def save_cached_lookup(term, context_sentence, lang_id, response_dict):
     # Don't persist temporary metadata flags
     clean_dict = {k: v for k, v in response_dict.items() if not k.startswith("_")}
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         # If saving with empty context, don't create duplicate if any cached entry already exists
         if not clean_context:
@@ -446,7 +458,7 @@ def get_audio_cache_db_path():
 
 def _init_audio_cache_db(db_path):
     """Ensure audio_cache table and index exist."""
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS audio_cache (
@@ -476,7 +488,7 @@ def get_cached_audio(term, lang_name):
     db_path = get_audio_cache_db_path()
     _init_audio_cache_db(db_path)
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -499,7 +511,7 @@ def save_cached_audio(term, lang_name, audio_blob, mime_type="audio/mpeg", provi
     db_path = get_audio_cache_db_path()
     _init_audio_cache_db(db_path)
 
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute(
             """
             INSERT INTO audio_cache (term, lang_name, audio_blob, mime_type, provider)
@@ -514,7 +526,7 @@ def get_audio_cache_stats():
     """Return count of cached audios."""
     db_path = get_audio_cache_db_path()
     _init_audio_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM audio_cache")
         row = cursor.fetchone()
@@ -539,7 +551,7 @@ def clear_audio_cache():
     """Delete all records from audio_cache and vacuum ai_audio_cache.db."""
     db_path = get_audio_cache_db_path()
     _init_audio_cache_db(db_path)
-    with sqlite3.connect(db_path, timeout=10.0) as conn:
+    with _connect_db(db_path, timeout=10.0) as conn:
         conn.execute("DELETE FROM audio_cache")
         conn.commit()
     conn = sqlite3.connect(db_path, timeout=10.0, isolation_level=None)
