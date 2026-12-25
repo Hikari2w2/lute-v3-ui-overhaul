@@ -362,6 +362,13 @@
       maxStr: '',
       valStr: ''
     },
+    lastTickCache: {
+      t: NaN,
+      dur: NaN,
+      playing: null,
+      activeIdx: -999,
+      pageNum: null
+    },
     mounted: false
   };
 
@@ -1007,6 +1014,16 @@
 
     var activeMode = (prefs.podcastMode || isAudioOnly()) && !state.isFullscreen ? 'podcast' : 'video';
     var cache = state.scrubberCache;
+    if (
+      !forceWrite &&
+      cache.mode === activeMode &&
+      cache.label === label &&
+      cache.pctStr === pctStr &&
+      cache.maxStr === maxStr &&
+      cache.valStr === valStr
+    ) {
+      return;
+    }
     var modeChanged = forceWrite || cache.mode !== activeMode;
 
     if (activeMode === 'podcast') {
@@ -3333,6 +3350,9 @@
   }
 
   function updateActiveWord(t) {
+    if (document.body && document.body.classList.contains('reading-menu-open')) {
+      return;
+    }
     if (!state.hasWordTimings || getEffectiveHighlightMode() === 'line' || state.activeIdx < 0) {
       clearActiveWord();
       return;
@@ -3422,7 +3442,8 @@
       !state.hasWordTimings ||
       getEffectiveHighlightMode() === 'line' ||
       !isPlaying() ||
-      document.hidden
+      document.hidden ||
+      (document.body && document.body.classList.contains('reading-menu-open'))
     ) {
       return;
     }
@@ -3437,7 +3458,8 @@
       !state.hasWordTimings ||
       getEffectiveHighlightMode() === 'line' ||
       !isPlaying() ||
-      document.hidden
+      document.hidden ||
+      (document.body && document.body.classList.contains('reading-menu-open'))
     ) {
       return;
     }
@@ -3850,11 +3872,6 @@
   function syncTick() {
     var t = getEffectiveTime();
     var dur = getDuration();
-
-    if (!state.scrubberDragging && (t > 0 || dur > 0 || !state.mounted)) {
-      updateScrubberUI(t, dur);
-    }
-
     var playing = isPlaying();
     var withinOptimisticPlay = state.uiPlaying && Date.now() < state.pendingPlayUntil;
     if (playing !== state.uiPlaying && !withinOptimisticPlay) {
@@ -3866,11 +3883,38 @@
       showOverlayBar(false);
     }
 
+    var curPg = String(pageNumEl ? pageNumEl.value : state.loadedPageNum);
+    var tQ = Math.round(t * 20) / 20;
+    var durQ = Math.round(dur * 20) / 20;
+    if (!playing && !state.lockedCueSeek && !state.pendingSeek && !state.scrubberDragging && state.mounted) {
+      var ltc = state.lastTickCache;
+      if (
+        ltc.playing === false &&
+        ltc.t === tQ &&
+        ltc.dur === durQ &&
+        ltc.activeIdx === state.activeIdx &&
+        ltc.pageNum === curPg
+      ) {
+        return;
+      }
+    }
+
+    if (!state.scrubberDragging && (t > 0 || dur > 0 || !state.mounted)) {
+      updateScrubberUI(t, dur);
+    }
+
     if (playing) {
+      state.lastTickCache.playing = true;
       persistProgress(false, t);
       if (state.hasWordTimings && getEffectiveHighlightMode() !== 'line' && state.wordRafId === null && !document.hidden) {
         startWordSyncLoop();
       }
+    } else {
+      state.lastTickCache.playing = false;
+      state.lastTickCache.t = tQ;
+      state.lastTickCache.dur = durQ;
+      state.lastTickCache.activeIdx = state.activeIdx;
+      state.lastTickCache.pageNum = curPg;
     }
 
     // 3-state Loop handling (Off / 3x / Infinite)
@@ -5941,12 +5985,23 @@
     }
 
     if (document.body && window.MutationObserver) {
+      var prevMenuOpen = document.body.classList.contains('reading-menu-open');
       var lookupObs = new MutationObserver(function () {
         var lookupOpen = document.body.classList.contains('lute-mobile-lookup-open') ||
           document.body.classList.contains('media-mobile-lookup-open');
         if (lookupOpen) {
           if (state.mobDockEditMode) exitMobDockEditMode();
           if (state.settingsOpen) setSettingsOpen(false);
+        }
+        var menuOpen = document.body.classList.contains('reading-menu-open');
+        if (menuOpen !== prevMenuOpen) {
+          prevMenuOpen = menuOpen;
+          if (menuOpen) {
+            stopWordSyncLoop();
+          } else if (isPlaying() && state.hasWordTimings && getEffectiveHighlightMode() !== 'line' && !document.hidden) {
+            updateActiveWord(getSmoothWordTime());
+            startWordSyncLoop();
+          }
         }
       });
       lookupObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });

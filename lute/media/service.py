@@ -1668,6 +1668,22 @@ def create_synced_book(
     return dbbook
 
 
+def has_book_media(book_id):
+    """Lightweight check whether book_id has a row in media_sync.db without touching lute.db."""
+    db_path = get_media_db_path()
+    if not os.path.exists(db_path):
+        return False
+    try:
+        with _connect_db(db_path, timeout=5.0) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM book_media WHERE book_id = ? LIMIT 1",
+                (int(book_id),),
+            ).fetchone()
+            return bool(row)
+    except sqlite3.OperationalError:
+        return False
+
+
 def get_book_media(book_id):
     """Return book_media dict for book_id or None."""
     db_path = get_media_db_path()

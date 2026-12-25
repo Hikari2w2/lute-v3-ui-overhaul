@@ -257,7 +257,7 @@ button.buttons-colvis {
     font-size: 13px !important;
     font-weight: 500 !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease !important;
 }
 
 #datatables_config_items button.dt-button:hover,
@@ -1155,7 +1155,7 @@ input:focus, select:focus, textarea:focus {
     border-radius: 6px !important; 
     filter: var(--icon-filter) !important;
     opacity: 1 !important;
-    transition: all 0.2s;
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.2s;
 }
 .text-options-button:hover {
     filter: var(--icon-filter) !important;
@@ -1835,7 +1835,7 @@ div.ui-tooltip .tooltip-image {
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
 }
 
 /* Delete Button (Red Trash Can) */
@@ -1948,7 +1948,7 @@ div.ui-tooltip .tooltip-image {
     height: 40px !important;
     border-radius: 6px !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
     border: 1px solid var(--border) !important;
     background-color: transparent !important;
     box-shadow: none !important;
@@ -4720,7 +4720,7 @@ html[data-color-scheme="light"] .theme-toggle-btn .theme-icon-moon {
     font-size: 13px !important;
     font-weight: 500 !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease !important;
 }
 
 .media-tab-btn.is-active {
@@ -6933,7 +6933,7 @@ html[data-color-scheme="light"] #thetext[data-word-color="neutral"] {
     color: var(--text-main) !important;
     cursor: pointer !important;
     flex-shrink: 0 !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease !important;
 }
 
 #media-layout-toggle-btn:hover,
@@ -7267,7 +7267,7 @@ html[data-color-scheme="light"] .media-menu-select {
     cursor: pointer !important;
     vertical-align: middle !important;
     user-select: none !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease !important;
 }
 
 .media-ts-pill:hover,
@@ -11048,7 +11048,7 @@ html[data-color-scheme="light"] .lute-quick-tooltip > div {
 
 /* Subtle backdrop behind #reading_menu (closes on tap/click outside, even over PC iframes) */
 .reading-menu-backdrop {
-    display: none !important;
+    display: block !important;
     position: fixed !important;
     inset: 0 !important;
     z-index: 10045 !important;
@@ -11056,15 +11056,23 @@ html[data-color-scheme="light"] .lute-quick-tooltip > div {
     backdrop-filter: blur(2px) !important;
     -webkit-backdrop-filter: blur(2px) !important;
     touch-action: none !important;
-    pointer-events: auto !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    will-change: opacity;
+    transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1) !important;
 }
 
 html[data-color-scheme="light"] .reading-menu-backdrop {
     background-color: rgba(15, 23, 42, 0.22) !important;
 }
 
-body.reading-menu-open .reading-menu-backdrop {
-    display: block !important;
+.reading-menu-backdrop.rm-backdrop-hidden {
+    display: none !important;
+}
+
+.reading-menu-backdrop.rm-backdrop-visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
 }
 
 /* Lock background scroll on mobile while reading menu drawer is open */
@@ -12628,6 +12636,11 @@ iframe#wordframeid.lute-frame-loading,
         box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
     }
 
+    body.has-media-book.reading-menu-open:not(.media-fullscreen-active) .media-mobile-dock {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
     body.has-media-book:not(.media-fullscreen-active) .media-mob-dock-progress {
         position: absolute !important;
         left: 0 !important;
@@ -13117,13 +13130,18 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         background-color: rgba(0, 0, 0, 0.42) !important;
+        transition: opacity 190ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+    }
+
+    .reading-menu-backdrop.rm-backdrop-visible {
+        transition: opacity 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
     }
 
     html[data-color-scheme="light"] .reading-menu-backdrop {
         background-color: rgba(15, 23, 42, 0.28) !important;
     }
 
-    /* Reset lateral drawer rules -> full-width Bottom Sheet */
+    /* Reset lateral drawer rules -> fixed-height full Bottom Sheet */
     #reading_menu {
         --rm-card-bg: rgba(255, 255, 255, 0.055);
         --rm-card-border: rgba(255, 255, 255, 0.08);
@@ -13131,6 +13149,7 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         --rm-row-active: rgba(255, 255, 255, 0.09);
         --rm-danger: #ff6b6b;
         --rm-ctrl-w: 158px;
+        --rm-sheet-full-h: min(88dvh, calc(100dvh - 44px));
 
         position: fixed !important;
         top: auto !important;
@@ -13139,8 +13158,8 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         right: 0 !important;
         width: 100% !important;
         max-width: none !important;
-        height: var(--rm-sheet-h, 54dvh) !important;
-        max-height: min(88dvh, calc(100dvh - 44px)) !important;
+        height: var(--rm-sheet-full-h) !important;
+        max-height: var(--rm-sheet-full-h) !important;
         margin: 0 !important;
         padding: 0 !important;
         border: none !important;
@@ -13150,10 +13169,15 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         display: flex !important;
         flex-direction: column !important;
         overflow: hidden !important;
+        contain: layout style !important;
         z-index: 10050 !important;
         transform-origin: bottom center !important;
         background-color: rgba(18, 20, 26, 0.80) !important;
-        box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+        box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+    }
+
+    #reading_menu:not(.rm-sheet-hidden) {
+        will-change: transform;
     }
 
     html[data-color-scheme="light"] #reading_menu {
@@ -13165,38 +13189,30 @@ body.has-media-book #thetext p.media-cue-tap-flash {
 
         background-color: rgba(248, 250, 252, 0.86) !important;
         border-top-color: rgba(15, 23, 42, 0.14) !important;
-        box-shadow: 0 -14px 40px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+        box-shadow: 0 -10px 28px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
     }
 
-    /* Release GPU blur completely when closed */
+    /* Native fixed-height sheet curve (GPU-only transform, frosted glass when open) */
     #reading_menu:not(.open-menu) {
-        transform: translate3d(0, 105%, 0) !important;
+        transform: translate3d(0, 100%, 0) !important;
         visibility: hidden !important;
         pointer-events: none !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        transition: transform var(--lute-motion-exit) var(--lute-ease-exit), visibility 0s linear var(--lute-motion-exit) !important;
+        transition: transform 190ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 190ms !important;
     }
 
-    #reading_menu[data-rm-snap="half"] {
-        --rm-sheet-h: 54dvh;
-    }
-
-    #reading_menu[data-rm-snap="expanded"] {
-        --rm-sheet-h: min(88dvh, calc(100dvh - 44px));
+    #reading_menu.rm-sheet-hidden:not(.open-menu) {
+        display: none !important;
     }
 
     #reading_menu.open-menu {
-        transform: translate3d(0, var(--rm-drag-y, 0px), 0) !important;
+        transform: translate3d(0, 0, 0) !important;
         visibility: visible !important;
         pointer-events: auto !important;
         backdrop-filter: blur(22px) saturate(145%) !important;
         -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
-        transition: transform var(--lute-motion-enter) var(--lute-ease-spring), height var(--lute-motion-enter) var(--lute-ease-spring), visibility 0s linear 0s !important;
-    }
-
-    #reading_menu.open-menu.is-dragging {
-        transition: none !important;
+        transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s !important;
     }
 
     /* Hide PC logo/close header in mobile Bottom Sheet */
@@ -13212,53 +13228,17 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         display: inline-flex !important;
     }
 
-    /* Top bar: grabber + optional subview header + persistent close button (X) */
+    /* Top bar: compact centered header + persistent close button (X) */
     #reading_menu #rm-sheet-top-bar {
         display: flex !important;
         flex-direction: column !important;
+        justify-content: center !important;
         position: relative !important;
         flex-shrink: 0 !important;
-        touch-action: none !important;
+        min-height: 46px !important;
+        padding: 6px 10px 4px 10px !important;
         width: 100% !important;
         box-sizing: border-box !important;
-    }
-
-    #reading_menu[data-rm-view="main"] #rm-sheet-top-bar {
-        min-height: 44px !important;
-        padding: 6px 12px 4px 12px !important;
-        justify-content: center !important;
-    }
-
-    #reading_menu #rm-sheet-drag-zone {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 10px 0 6px 0 !important;
-        flex-shrink: 0 !important;
-        touch-action: none !important;
-        cursor: grab !important;
-    }
-
-    #reading_menu[data-rm-view="main"] #rm-sheet-drag-zone {
-        position: absolute !important;
-        left: 50% !important;
-        top: 50% !important;
-        transform: translate(-50%, -50%) !important;
-        width: 120px !important;
-        height: 36px !important;
-        padding: 0 !important;
-        z-index: 1 !important;
-    }
-
-    #reading_menu .rm-sheet-grabber {
-        width: 38px !important;
-        height: 4px !important;
-        border-radius: 999px !important;
-        background-color: rgba(255, 255, 255, 0.28) !important;
-    }
-
-    html[data-color-scheme="light"] #reading_menu .rm-sheet-grabber {
-        background-color: rgba(15, 23, 42, 0.22) !important;
     }
 
     #reading_menu #rm-sheet-header-row {
@@ -13275,7 +13255,7 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         grid-template-columns: 38px minmax(0, 1fr) 38px !important;
         align-items: center !important;
         gap: 0 !important;
-        padding: 0 10px 8px 10px !important;
+        padding: 2px 0 !important;
     }
 
     /* Subview header bar (hidden on main view) */
@@ -13286,7 +13266,6 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         min-width: 0 !important;
         flex: 1 1 auto !important;
         padding: 0 !important;
-        touch-action: none !important;
     }
 
     #reading_menu:not([data-rm-view="main"]) #rm-subview-header {
@@ -13384,6 +13363,7 @@ body.has-media-book #thetext p.media-cue-tap-flash {
         overflow-y: auto !important;
         overflow-x: hidden !important;
         overscroll-behavior: contain !important;
+        overscroll-behavior-y: contain !important;
         -webkit-overflow-scrolling: touch !important;
         touch-action: pan-y !important;
         scrollbar-width: none !important;
@@ -13393,17 +13373,6 @@ body.has-media-book #thetext p.media-cue-tap-flash {
 
     #reading_menu #rm-sheet-body::-webkit-scrollbar {
         display: none !important;
-    }
-
-    /* Native sheet behavior: lock internal scroll in half so swipe up expands first */
-    #reading_menu[data-rm-snap="half"] #rm-sheet-body {
-        overflow-y: hidden !important;
-        touch-action: none !important;
-    }
-
-    #reading_menu[data-rm-snap="expanded"] #rm-sheet-body {
-        overflow-y: auto !important;
-        touch-action: pan-y !important;
     }
 
     #reading_menu #rm-sheet-body.rm-anim-forward {
@@ -13530,10 +13499,12 @@ body.has-media-book #thetext p.media-cue-tap-flash {
     #reading_menu .rm-card-appearance .text-options-container { order: 2 !important; }
     #reading_menu .rm-card-appearance #tap_sets_status-container { order: 3 !important; }
     #reading_menu .rm-card-appearance #focus-container { order: 4 !important; }
+    #reading_menu .rm-card-appearance #rm-blur-container { order: 5 !important; }
 
     #reading_menu #theme-mode-container,
     #reading_menu #tap_sets_status-container,
-    #reading_menu #focus-container {
+    #reading_menu #focus-container,
+    #reading_menu #rm-blur-container {
         min-height: 48px !important;
         padding: 0 14px !important;
         margin: 0 !important;
@@ -13545,13 +13516,15 @@ body.has-media-book #thetext p.media-cue-tap-flash {
     }
 
     #reading_menu #tap_sets_status-container,
-    #reading_menu #focus-container {
+    #reading_menu #focus-container,
+    #reading_menu #rm-blur-container {
         border-top: 1px solid var(--rm-card-div) !important;
     }
 
     #reading_menu #theme-mode-container .theme-mode-label,
     #reading_menu #tap_sets_status-container label,
-    #reading_menu #focus-container label {
+    #reading_menu #focus-container label,
+    #reading_menu #rm-blur-container label {
         display: inline-flex !important;
         align-items: center !important;
         gap: 10px !important;
@@ -13563,40 +13536,59 @@ body.has-media-book #thetext p.media-cue-tap-flash {
 
     /* Modern pill switches (44×25px) */
     #reading_menu #focus,
-    #reading_menu #tap_sets_status {
+    #reading_menu #tap_sets_status,
+    #reading_menu #rm-blur-switch {
         width: 44px !important;
         min-width: 44px !important;
         height: 25px !important;
         padding: 2px !important;
+        margin: 0 !important;
         border-radius: 999px !important;
         border: none !important;
         background-color: rgba(255, 255, 255, 0.16) !important;
+        position: relative !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        flex-shrink: 0 !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
         transition: background-color var(--lute-motion-tap) var(--lute-ease-tap) !important;
     }
 
     html[data-color-scheme="light"] #reading_menu #focus,
-    html[data-color-scheme="light"] #reading_menu #tap_sets_status {
+    html[data-color-scheme="light"] #reading_menu #tap_sets_status,
+    html[data-color-scheme="light"] #reading_menu #rm-blur-switch {
         background-color: rgba(15, 23, 42, 0.16) !important;
     }
 
     #reading_menu #focus::after,
-    #reading_menu #tap_sets_status::after {
+    #reading_menu #tap_sets_status::after,
+    #reading_menu #rm-blur-switch::after {
+        content: "" !important;
+        display: block !important;
         width: 21px !important;
         height: 21px !important;
+        border-radius: 50% !important;
         background-color: #FFFFFF !important;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28) !important;
         transform: translateX(0) !important;
         transition: transform var(--lute-motion-tap) var(--lute-ease-tap) !important;
     }
 
+    #reading_menu #rm-blur-switch:checked::after {
+        transform: translateX(19px) !important;
+    }
+
     .focus-mode-active #reading_menu #focus,
     .tap_sets_status-active #reading_menu #tap_sets_status,
     #reading_menu #focus:checked,
     #reading_menu #tap_sets_status:checked,
+    #reading_menu #rm-blur-switch:checked,
     html[data-color-scheme="light"] .focus-mode-active #reading_menu input#focus,
     html[data-color-scheme="light"] .tap_sets_status-active #reading_menu input#tap_sets_status,
     html[data-color-scheme="light"] #reading_menu input#focus:checked,
-    html[data-color-scheme="light"] #reading_menu input#tap_sets_status:checked {
+    html[data-color-scheme="light"] #reading_menu input#tap_sets_status:checked,
+    html[data-color-scheme="light"] #reading_menu input#rm-blur-switch:checked {
         background-color: var(--primary) !important;
         border-color: var(--primary) !important;
     }
@@ -14119,6 +14111,147 @@ body.has-media-book #thetext p.media-cue-tap-flash {
     .rm-subview-back {
         animation: none !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+/* ================================================================
+   GLOBAL MOBILE NO-BLUR MODE (html.lute-no-blur, persisted in localStorage)
+   Disables backdrop-filter and replaces translucent glass surfaces with
+   100% solid opaque native matte colors + crisp 1px borders in Dark & Light.
+   (Backdrop scrims remain intentionally untouched.)
+   ================================================================ */
+@media screen and (max-width: 980px) {
+    html.lute-no-blur #reading_menu.open-menu,
+    html.lute-no-blur body.lute-mobile-lookup-open:not(.media-fullscreen-active) div#read_pane_right.open-dict,
+    html.lute-no-blur body.media-fullscreen-active.media-fs-lookup-open #media-fs-lookup-shell,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    html.lute-no-blur .media-settings-popover,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
+    html.lute-no-blur .lute-quick-tooltip,
+    html.lute-no-blur .sticky-player .audio-player-container,
+    html.lute-no-blur .audio-player-container,
+    html.lute-no-blur .audio-player-container.audio-settings-open #audio-extra-panel,
+    html.lute-no-blur .media-fs-page-prompt {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    html.lute-no-blur #reading_menu {
+        --rm-card-bg: #1e222b;
+        --rm-card-border: #2c3240;
+        --rm-card-div: #292f3d;
+        --rm-row-active: #272c38;
+        background-color: #161920 !important;
+        border-top: 1px solid #2c3240 !important;
+        box-shadow: 0 -8px 24px #000000 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] #reading_menu {
+        --rm-card-bg: #ffffff;
+        --rm-card-border: #d6dde6;
+        --rm-card-div: #e2e8f0;
+        --rm-row-active: #edf2f7;
+        background-color: #f4f6f9 !important;
+        border-top: 1px solid #cbd5e1 !important;
+        box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.14) !important;
+    }
+
+    html.lute-no-blur body.lute-mobile-lookup-open:not(.media-fullscreen-active) div#read_pane_right.open-dict {
+        --fs-glass-bg: #1c2028;
+        --fs-glass-border: #323949;
+        --fs-glass-tab-bg: #242936;
+        --fs-glass-tab-hover: #2d3444;
+        --fs-glass-tab-border: #3a4254;
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] body.lute-mobile-lookup-open:not(.media-fullscreen-active) div#read_pane_right.open-dict {
+        --fs-glass-bg: #ffffff;
+        --fs-glass-border: #cbd5e1;
+        --fs-glass-tab-bg: #f1f5f9;
+        --fs-glass-tab-hover: #e2e8f0;
+        --fs-glass-tab-border: #cbd5e1;
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur body.media-fullscreen-active.media-fs-lookup-open #media-fs-lookup-shell {
+        --fs-glass-bg: #1c2028;
+        --fs-glass-border: #323949;
+        --fs-glass-tab-bg: #242936;
+        --fs-glass-tab-hover: #2d3444;
+        --fs-glass-tab-border: #3a4254;
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] body.media-fullscreen-active.media-fs-lookup-open #media-fs-lookup-shell {
+        --fs-glass-bg: #ffffff;
+        --fs-glass-border: #cbd5e1;
+        --fs-glass-tab-bg: #f1f5f9;
+        --fs-glass-tab-hover: #e2e8f0;
+        --fs-glass-tab-border: #cbd5e1;
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock {
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close {
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur .media-settings-popover,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open {
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] .media-settings-popover,
+    html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur .lute-quick-tooltip {
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] .lute-quick-tooltip {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+
+    html.lute-no-blur .sticky-player .audio-player-container,
+    html.lute-no-blur .audio-player-container,
+    html.lute-no-blur .audio-player-container.audio-settings-open #audio-extra-panel {
+        background-color: #1c2028 !important;
+        border-color: #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] .sticky-player .audio-player-container,
+    html.lute-no-blur[data-color-scheme="light"] .audio-player-container,
+    html.lute-no-blur[data-color-scheme="light"] .audio-player-container.audio-settings-open #audio-extra-panel {
+        background-color: #ffffff !important;
+        border-color: #cbd5e1 !important;
+    }
+
+    html.lute-no-blur .media-fs-page-prompt {
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+    }
+    html.lute-no-blur[data-color-scheme="light"] .media-fs-page-prompt {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
     }
 }
 

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}Reading &quot;{{ html_title }}&quot;{% endblock %}
+{% block body_class %}{% if has_media %}has-media-book{% endif %}{% endblock %}
 
 {% block body %}
 
@@ -162,7 +163,7 @@
   </div>
 </div>
 
-<div id="reading-menu-backdrop" class="reading-menu-backdrop" aria-hidden="true"></div>
+<div id="reading-menu-backdrop" class="reading-menu-backdrop rm-backdrop-hidden" aria-hidden="true"></div>
 <div id="lute-mobile-lookup-backdrop" class="lute-mobile-lookup-backdrop" aria-hidden="true"></div>
 
 <div id="read_pane_right">
@@ -1752,15 +1753,19 @@
   }
 
   function toggleMenu() {
-    const wasOpen = $("#reading_menu").hasClass("open-menu");
+    const wasOpen = $("#reading_menu").hasClass("open-menu") || document.body.classList.contains("reading-menu-open");
     if (wasOpen) {
       closeMenu();
       return;
     }
-    if (window.LuteReadingSheet) window.LuteReadingSheet.onOpen();
-    $("#reading_menu").addClass("open-menu");
     document.body.classList.add("reading-menu-open");
     if (window.LuteMobileBackNav) window.LuteMobileBackNav.push("rm-main", () => closeMenu());
+    if (window.LuteReadingSheet && typeof window.LuteReadingSheet.openWithTransition === "function") {
+      window.LuteReadingSheet.openWithTransition();
+    } else {
+      if (window.LuteReadingSheet) window.LuteReadingSheet.onOpen();
+      $("#reading_menu").addClass("open-menu");
+    }
   }
 
   (function wireReadingMenuBackdropAndHeaderMetrics() {

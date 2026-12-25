@@ -23,6 +23,9 @@
         document.documentElement.setAttribute('data-color-scheme', scheme);
         document.documentElement.setAttribute('data-color-scheme-pref', pref);
         document.documentElement.style.colorScheme = scheme;
+        if (localStorage.getItem('lute_mobile_blur') === '0') {
+          document.documentElement.classList.add('lute-no-blur');
+        }
       } catch (e) {}
     })();
   </script>

@@ -1,8 +1,5 @@
 <!-- Mobile Bottom Sheet Chrome (hidden on PC > 980px) -->
 <div id="rm-sheet-top-bar" class="rm-sheet-top-bar rm-mob-only">
-  <div id="rm-sheet-drag-zone" class="rm-sheet-drag-zone" aria-hidden="true">
-    <div class="rm-sheet-grabber"></div>
-  </div>
   <div id="rm-sheet-header-row" class="rm-sheet-header-row">
     <div id="rm-subview-header" class="rm-subview-header">
       <button type="button" id="rm-subview-back" class="rm-subview-back" aria-label="Back">
@@ -50,6 +47,16 @@
         <span>Quick Set Status Mode</span>
       </label>
       <input type="checkbox" name="tap_sets_status" id="tap_sets_status">
+    </div>
+
+    <div id="rm-blur-container" class="rm-mob-only">
+      <label for="rm-blur-switch">
+        <span class="rm-mob-ico rm-mob-only" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+        </span>
+        <span>Glass blur</span>
+      </label>
+      <input type="checkbox" id="rm-blur-switch" class="rm-mob-switch" aria-label="Glass blur" checked />
     </div>
 
     <div id="theme-mode-container">
@@ -521,38 +528,30 @@
 
     let animTimer = null;
     let closeResetTimer = null;
-    let suppressClickUntil = 0;
+    let closeTransitionHandler = null;
+    let openRafId = null;
 
     function getEls() {
       return {
         menu: document.getElementById("reading_menu"),
         body: document.getElementById("rm-sheet-body"),
+        backdrop: document.getElementById("reading-menu-backdrop"),
         topBar: document.getElementById("rm-sheet-top-bar"),
-        dragZone: document.getElementById("rm-sheet-drag-zone"),
         subHeader: document.getElementById("rm-subview-header"),
         subTitle: document.getElementById("rm-subview-title"),
         backBtn: document.getElementById("rm-subview-back")
       };
     }
 
-    function clearDragStyles(menu) {
-      if (!menu) return;
-      menu.classList.remove("is-dragging");
-      menu.style.removeProperty("--rm-drag-y");
-      menu.style.removeProperty("--rm-sheet-h");
-      menu.style.removeProperty("transform");
-      menu.style.removeProperty("transition");
-    }
-
-    function setSnap(snap) {
-      const { menu, body } = getEls();
-      if (!menu) return;
-      const next = snap === "expanded" ? "expanded" : "half";
-      menu.setAttribute("data-rm-snap", next);
-      menu.style.removeProperty("--rm-sheet-h");
-      if (next === "half" && body) {
-        body.scrollTop = 0;
+    function clearCloseHandlers(menu) {
+      if (closeResetTimer) {
+        clearTimeout(closeResetTimer);
+        closeResetTimer = null;
       }
+      if (closeTransitionHandler && menu) {
+        menu.removeEventListener("transitionend", closeTransitionHandler);
+      }
+      closeTransitionHandler = null;
     }
 
     function setView(viewName, direction) {
@@ -585,45 +584,121 @@
 
     function onOpen() {
       const { menu, body } = getEls();
-      if (closeResetTimer) {
-        clearTimeout(closeResetTimer);
-        closeResetTimer = null;
-      }
-      clearDragStyles(menu);
-      setSnap("half");
+      clearCloseHandlers(menu);
       setView("main");
       if (body) body.scrollTop = 0;
     }
 
-    function onClose() {
-      const { menu } = getEls();
-      clearDragStyles(menu);
-      if (closeResetTimer) clearTimeout(closeResetTimer);
-      closeResetTimer = setTimeout(function () {
-        closeResetTimer = null;
-        const cur = document.getElementById("reading_menu");
-        if (cur && !cur.classList.contains("open-menu")) {
-          setView("main");
-          setSnap("half");
+    function openWithTransition() {
+      const { menu, backdrop } = getEls();
+      if (openRafId !== null) {
+        window.cancelAnimationFrame(openRafId);
+        openRafId = null;
+      }
+      onOpen();
+      if (!menu) return;
+      menu.classList.remove("rm-sheet-hidden");
+      if (backdrop) {
+        backdrop.classList.remove("rm-backdrop-hidden");
+      }
+      void menu.offsetHeight;
+      openRafId = window.requestAnimationFrame(function () {
+        openRafId = null;
+        if (document.body.classList.contains("reading-menu-open")) {
+          menu.classList.add("open-menu");
+          if (backdrop) backdrop.classList.add("rm-backdrop-visible");
         }
-      }, 160);
+      });
     }
 
-    window.LuteReadingSheet = { onOpen, onClose, setView, setSnap };
+    function onClose() {
+      const { menu, backdrop } = getEls();
+      if (openRafId !== null) {
+        window.cancelAnimationFrame(openRafId);
+        openRafId = null;
+      }
+      clearCloseHandlers(menu);
+      if (backdrop) {
+        backdrop.classList.remove("rm-backdrop-visible");
+      }
+      if (!menu) {
+        if (backdrop) backdrop.classList.add("rm-backdrop-hidden");
+        return;
+      }
+
+      const finalizeClose = function () {
+        clearCloseHandlers(menu);
+        if (!menu.classList.contains("open-menu") && !document.body.classList.contains("reading-menu-open")) {
+          if (mobMQ.matches) {
+            menu.classList.add("rm-sheet-hidden");
+          }
+          if (backdrop) backdrop.classList.add("rm-backdrop-hidden");
+          setView("main");
+        }
+      };
+
+      if (!mobMQ.matches) {
+        closeResetTimer = setTimeout(finalizeClose, 220);
+        return;
+      }
+
+      closeTransitionHandler = function (e) {
+        if (e.target === menu && e.propertyName === "transform") {
+          finalizeClose();
+        }
+      };
+      menu.addEventListener("transitionend", closeTransitionHandler);
+      closeResetTimer = setTimeout(finalizeClose, 240);
+    }
+
+    window.LuteReadingSheet = { onOpen, openWithTransition, onClose, setView };
 
     const initEls = getEls();
     if (initEls.menu) {
       initEls.menu.setAttribute("data-rm-view", "main");
-      initEls.menu.setAttribute("data-rm-snap", "half");
+      if (mobMQ.matches && !initEls.menu.classList.contains("open-menu")) {
+        initEls.menu.classList.add("rm-sheet-hidden");
+      }
+    }
+    if (initEls.backdrop && (!initEls.menu || !initEls.menu.classList.contains("open-menu"))) {
+      initEls.backdrop.classList.remove("rm-backdrop-visible");
+      initEls.backdrop.classList.add("rm-backdrop-hidden");
+    }
+
+    const blurSwitch = document.getElementById("rm-blur-switch");
+    if (blurSwitch) {
+      try {
+        const blurOn = localStorage.getItem("lute_mobile_blur") !== "0";
+        blurSwitch.checked = blurOn;
+        document.documentElement.classList.toggle("lute-no-blur", !blurOn);
+      } catch (e) {}
+      blurSwitch.addEventListener("change", function () {
+        const enabled = Boolean(blurSwitch.checked);
+        document.documentElement.classList.toggle("lute-no-blur", !enabled);
+        try {
+          localStorage.setItem("lute_mobile_blur", enabled ? "1" : "0");
+        } catch (e) {}
+      });
+    }
+
+    const handleMobMqChange = function (ev) {
+      const menu = document.getElementById("reading_menu");
+      if (!menu) return;
+      if (!ev.matches) {
+        clearCloseHandlers(menu);
+        menu.classList.remove("rm-sheet-hidden");
+      } else if (!menu.classList.contains("open-menu")) {
+        menu.classList.add("rm-sheet-hidden");
+      }
+    };
+    if (mobMQ.addEventListener) {
+      mobMQ.addEventListener("change", handleMobMqChange);
+    } else if (mobMQ.addListener) {
+      mobMQ.addListener(handleMobMqChange);
     }
 
     // Subview navigation triggers
     document.addEventListener("click", function (e) {
-      if (Date.now() < suppressClickUntil) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
       if (!mobMQ.matches) return;
       const openBtn = e.target.closest && e.target.closest("#reading_menu [data-rm-open-view]");
       if (openBtn) {
@@ -640,210 +715,6 @@
         setView("main", "back");
       }
     }, true);
-
-    // 2-snap swipe gesture (half <-> expanded <-> close; pointer events on window, zero capture/preventDefault on pointerdown)
-    let dragState = null;
-
-    function isHardControl(target) {
-      return !!(target && target.closest && target.closest('input[type="range"], select, option, textarea'));
-    }
-
-    function isTapControl(target) {
-      return !!(target && target.closest && target.closest("a, button, label"));
-    }
-
-    if (initEls.menu) {
-      initEls.menu.addEventListener("pointerdown", function (e) {
-        if (!mobMQ.matches || !initEls.menu.classList.contains("open-menu")) return;
-        if (e.button && e.button !== 0) return;
-        if (isHardControl(e.target)) return;
-
-        const inDragZone = !!(e.target.closest && e.target.closest("#rm-sheet-drag-zone"));
-        const inCloseBtn = !!(e.target.closest && e.target.closest("#rm-sheet-close-btn"));
-        if (inCloseBtn) return;
-
-        const inTopBar = !!(e.target.closest && e.target.closest("#rm-sheet-top-bar"));
-        const inBody = !!(e.target.closest && e.target.closest("#rm-sheet-body"));
-        if (!inTopBar && !inBody) return;
-
-        const bodyEl = initEls.body;
-        const startSnap = initEls.menu.getAttribute("data-rm-snap") === "expanded" ? "expanded" : "half";
-        const startHeight = initEls.menu.getBoundingClientRect().height || Math.round(window.innerHeight * 0.54);
-        const maxHeight = Math.min(Math.round(window.innerHeight * 0.88), Math.max(240, window.innerHeight - 44));
-        const tapCtrl = isTapControl(e.target);
-
-        dragState = {
-          pointerId: e.pointerId,
-          startX: e.clientX,
-          startY: e.clientY,
-          lastY: e.clientY,
-          lastTime: e.timeStamp || Date.now(),
-          prevY: e.clientY,
-          prevTime: e.timeStamp || Date.now(),
-          inDragZone: inDragZone,
-          inTopBar: inTopBar,
-          inBody: inBody,
-          bodyStartScroll: bodyEl ? bodyEl.scrollTop : 0,
-          isTapControl: tapCtrl,
-          startSnap: startSnap,
-          startHeight: startHeight,
-          maxHeight: maxHeight,
-          active: false,
-          mode: null,
-          cancelled: false
-        };
-      }, { passive: true });
-    }
-
-    window.addEventListener("pointermove", function (e) {
-      if (!dragState || e.pointerId !== dragState.pointerId || dragState.cancelled) return;
-      const { menu, body } = getEls();
-      if (!menu || !menu.classList.contains("open-menu")) {
-        dragState = null;
-        return;
-      }
-
-      const dx = e.clientX - dragState.startX;
-      const dy = e.clientY - dragState.startY;
-      const absDx = Math.abs(dx);
-      const absDy = Math.abs(dy);
-      const now = e.timeStamp || Date.now();
-
-      if (!dragState.active) {
-        if (dragState.inTopBar) {
-          const minMove = dragState.isTapControl ? 10 : 6;
-          if (absDy > minMove && absDy >= absDx * 0.9) {
-            if (dy < 0 && dragState.startSnap === "expanded") {
-              dragState.cancelled = true;
-              return;
-            }
-            dragState.active = true;
-            dragState.mode = dy < 0 ? "expand" : "down";
-            menu.classList.add("is-dragging");
-          } else if (absDx > 16 && absDx > absDy) {
-            dragState.cancelled = true;
-            return;
-          } else {
-            return;
-          }
-        } else if (dragState.inBody) {
-          if (dragState.startSnap === "half") {
-            if (absDx > 14 && absDx > absDy) {
-              dragState.cancelled = true;
-              return;
-            }
-            if (absDy > 8 && absDy > absDx * 1.2) {
-              dragState.active = true;
-              dragState.mode = dy < 0 ? "expand" : "down";
-              menu.classList.add("is-dragging");
-            } else {
-              return;
-            }
-          } else {
-            const minMove = dragState.isTapControl ? 14 : 12;
-            const ratio = dragState.isTapControl ? 1.5 : 1.4;
-            if (absDx > 14 && absDx > absDy) {
-              dragState.cancelled = true;
-              return;
-            }
-            if (absDy > minMove && absDy > absDx * ratio) {
-              const scrollTop = body ? body.scrollTop : 0;
-              if (dy > 0 && scrollTop <= 1) {
-                dragState.active = true;
-                dragState.mode = "down";
-                menu.classList.add("is-dragging");
-              } else {
-                dragState.cancelled = true;
-                return;
-              }
-            } else {
-              return;
-            }
-          }
-        } else {
-          return;
-        }
-      }
-
-      dragState.prevY = dragState.lastY;
-      dragState.prevTime = dragState.lastTime;
-      dragState.lastY = e.clientY;
-      dragState.lastTime = now;
-
-      if (dragState.mode === "expand") {
-        const nextH = Math.min(dragState.maxHeight, Math.max(dragState.startHeight, dragState.startHeight - dy));
-        menu.style.setProperty("--rm-sheet-h", nextH + "px");
-        menu.style.removeProperty("--rm-drag-y");
-      } else {
-        const offset = Math.max(0, dy);
-        menu.style.setProperty("--rm-drag-y", offset + "px");
-      }
-    }, { passive: true });
-
-    window.addEventListener("touchmove", function (e) {
-      if (dragState && dragState.active && e.cancelable) {
-        e.preventDefault();
-      }
-    }, { passive: false });
-
-    function finishDrag(e, isCancel) {
-      if (!dragState || (e && e.pointerId !== undefined && e.pointerId !== dragState.pointerId)) return;
-      const ds = dragState;
-      dragState = null;
-
-      const { menu } = getEls();
-      const endY = (e && typeof e.clientY === "number") ? e.clientY : ds.lastY;
-      const endTime = (e && e.timeStamp) ? e.timeStamp : Date.now();
-      const rawDy = endY - ds.startY;
-      const absDx = e && typeof e.clientX === "number" ? Math.abs(e.clientX - ds.startX) : 0;
-
-      // Short tap on grabber toggles half <-> expanded
-      if (!ds.active) {
-        if (!isCancel && ds.inDragZone && Math.abs(rawDy) < 6 && absDx < 6) {
-          setSnap(ds.startSnap === "expanded" ? "half" : "expanded");
-        }
-        return;
-      }
-
-      const dt = Math.max(16, endTime - ds.prevTime);
-      const vy = (endY - ds.prevY) / dt;
-
-      if (Math.abs(rawDy) > 10) {
-        suppressClickUntil = Date.now() + 250;
-      }
-
-      clearDragStyles(menu);
-
-      if (isCancel) return;
-
-      if (ds.mode === "expand") {
-        if (rawDy < -36 || vy < -0.35) {
-          setSnap("expanded");
-        } else {
-          setSnap("half");
-        }
-        return;
-      }
-
-      if (ds.startSnap === "expanded") {
-        if (vy > 0.75 || rawDy > 190) {
-          if (typeof window.closeMenu === "function") window.closeMenu();
-        } else if (rawDy >= 60) {
-          setSnap("half");
-        } else {
-          setSnap("expanded");
-        }
-      } else {
-        if (rawDy > 75 || vy > 0.50) {
-          if (typeof window.closeMenu === "function") window.closeMenu();
-        } else {
-          setSnap("half");
-        }
-      }
-    }
-
-    window.addEventListener("pointerup", function (e) { finishDrag(e, false); }, { passive: true });
-    window.addEventListener("pointercancel", function (e) { finishDrag(e, true); }, { passive: true });
   })();
 
   $(document).ready(function () {

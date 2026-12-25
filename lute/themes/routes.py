@@ -1,6 +1,6 @@
 "Theming routes."
 
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, jsonify, request
 
 from lute.themes.service import Service
 from lute.models.repositories import UserSettingRepository
@@ -12,11 +12,19 @@ bp = Blueprint("themes", __name__, url_prefix="/theme")
 
 @bp.route("/current", methods=["GET"])
 def current_theme():
-    "Return current css."
+    "Return current css with conditional ETag caching."
     service = Service(db.session)
+    etag = service.get_current_css_etag()
+    if request.if_none_match.contains(etag):
+        response = Response(status=304)
+        response.headers["Cache-Control"] = "private, no-cache"
+        response.set_etag(etag)
+        return response
     response = Response(service.get_current_css(), 200)
     response.content_type = "text/css; charset=utf-8"
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.set_etag(etag)
+    response.make_conditional(request)
     return response
 
 
