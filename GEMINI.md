@@ -8,6 +8,7 @@
   - `lute/templates/ai/lookup.html` (su arreglo de scroll y estructura base son intocables; cualquier estilo o layout de la cabecera IA se aplica externamente desde `Mantine_Dark.css` e `index.html`).
 - **Aislamiento de libros normales:** Ningún estilo ni script de Media Sync debe fugarse hacia libros normales de texto en escritorio (`> 980px`).
 - **Verificación:** No abrir el navegador ni ejecutar pruebas automáticas tras editar; el usuario prueba manualmente en PC y Android (Redmi 10C) recargando con caché limpia. Indicar siempre si un cambio en Python requiere reiniciar Flask en el puerto 5003.
+- **Bitácora histórica:** Prohibido leer `docs/ARCHIVE_CHANGELOG.md` por defecto; consúltalo únicamente si el usuario pide investigar una regresión histórica.
 
 ## 2. Invariantes técnicas obligatorias (no romper)
 1. **Cero reparenting de iframes:** Nunca mover `#wordframeid`, `#dictframes` ni `#media-sync-dock` de contenedor padre al alternar Pantalla Completa o popups (evita recargar `YT.Player` y los iframes).
@@ -58,6 +59,6 @@
 ## 4. Flujo automático de Git (gestionado por el agente)
 - **Rama base estable:** `feat/media-sync-prototype`.
 - **Antes de editar código en cualquier tarea nueva:** Verifica `git status`. Si el árbol está limpio y estamos en la rama base, crea y cambia automáticamente a una rama temporal descriptiva (ej. `feat/nombre-corto` o `fix/nombre-corto`) antes de modificar archivos.
-- **Cierre cuando el usuario aprueba la prueba:** Haz commit claro, actualiza `PROJECT_STATE.md` de forma breve, fusiona la rama temporal en `feat/media-sync-prototype` y elimina la rama temporal local.
+- **Cierre cuando el usuario aprueba la prueba:** Haz commit claro, registra el detalle técnico de lo implementado en `docs/ARCHIVE_CHANGELOG.md`, y en `PROJECT_STATE.md` actualiza únicamente el mapa de archivos, claves `localStorage` o el foco activo (reemplazando estado viejo por nuevo, manteniendo `PROJECT_STATE.md` siempre por debajo de 120 líneas). Luego fusiona la rama temporal en `feat/media-sync-prototype` y elimina la rama temporal local.
 - **Si el usuario pide descartar o revertir:** Descarta los cambios locales, regresa a `feat/media-sync-prototype` y borra la rama temporal.
 - **Límites estrictos:** Nunca ejecutes `git push`, `git push --force`, ni borres tags o commits previos sin orden explícita del usuario. Nunca incluyas archivos `.db`, `.sqlite` ni credenciales en un commit.
