@@ -5,6 +5,7 @@ Getting and saving bing image search results.
 import os
 import datetime
 import hashlib
+import html
 import re
 import urllib.request
 import json
@@ -91,8 +92,15 @@ def bing_search(langid, text, searchstring):
         try:
             data = json.loads(m_data.replace("&quot;", '"'))
             murl = data.get("murl", "")
+            turl = html.unescape(data.get("turl", "") or "")
             if murl and murl.startswith("http"):
-                images.append({"html": '<img src="' + murl + '">', "src": murl})
+                images.append(
+                    {
+                        "html": '<img src="' + murl + '">',
+                        "src": murl,
+                        "thumb": turl if turl.startswith("http") else "",
+                    }
+                )
         except Exception:  # pylint: disable=broad-exception-caught
             pass
 
@@ -148,9 +156,20 @@ def bing_save():
     Save the posted image data to DATAPATH/userimages,
     returning the filename.
     """
-    src = request.form["src"]
-    text = request.form["text"]
-    langid = request.form["langid"]
+    src = (request.form.get("src") or "").strip()
+    fallback_src = (request.form.get("fallback_src") or "").strip()
+    text = request.form.get("text") or "term"
+    langid = (request.form.get("langid") or "").strip()
+
+    if not src or not langid:
+        return jsonify({"reason": "Missing src or langid"}), 400
+
+    candidates = []
+    for u in (src, fallback_src):
+        if u and u.startswith("http") and u not in candidates:
+            candidates.append(u)
+    if not candidates:
+        return jsonify({"reason": "Invalid image URL"}), 400
 
     imgdir, filename = _get_dir_and_filename(langid, text)
     destfile = os.path.join(imgdir, filename)
@@ -165,13 +184,26 @@ def bing_save():
         "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
     }
 
+    img_bytes = None
+    last_err = None
+    for candidate_url in candidates:
+        try:
+            req = urllib.request.Request(candidate_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=8) as response:
+                data = response.read()
+            if data:
+                img_bytes = data
+                break
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            last_err = e
+
+    if not img_bytes:
+        return jsonify({"reason": str(last_err or "Empty image response")}), 500
+
     try:
-        req = urllib.request.Request(src, headers=headers)
-        with urllib.request.urlopen(req) as response, open(destfile, "wb") as out_file:
-            out_file.write(response.read())
+        with open(destfile, "wb") as out_file:
+            out_file.write(img_bytes)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # Some sites won't allow direct calls :-( not sure what to do.
-        # Return a failure.
         return jsonify({"reason": str(e)}), 500
 
     ret = {

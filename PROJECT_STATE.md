@@ -10,7 +10,9 @@
 | `lute/templates/read/term_form_base.html` | Pre-pintado síncrono (`<head>`) de tema, `data-fs-glass`, `data-fs-mobile` y `data-fs-layout` para eliminar parpadeo blanco. |
 | `lute/themes/css/Mantine_Dark.css` | Hoja maestra del lector (Claro/Oscuro): reproductor, Fullscreen, Term Form, `#reading_menu`, `LuteQuickTooltip`, alivio GPU Android y `html.lute-no-blur`. |
 | `lute/static/js/dict-tabs.js` | Pestañas de diccionario con claves estables (`ai` por defecto), persistencia en `localStorage` y supresión de `do_lookup()` sin término abierto. |
-| `lute/static/js/lute.js` | Selección multi-palabra entre líneas de subtítulos y hooks de `.lute-frame-loading` en `_show_wordframe_url` / `_hide_term_edit_form`. |
+| `lute/static/js/lute.js` | Selección multi-palabra entre líneas de subtítulos, toque móvil (`_mobile_tap_lookup` / `LuteQuickTooltip`) y hooks de `.lute-frame-loading` en `_show_wordframe_url` / `_hide_term_edit_form`. |
+| `lute/static/js/mobile-term-card.js` | Tarjeta de término móvil y vista expandida con carrusel de *senses* IA (overscroll `+`, undo, confirmación de borrado y transiciones deslizantes). |
+| `lute/ai/routes.py` + `lute/ai/service.py` | API y persistencia de Diccionario IA y múltiples *senses* (`list`/`create`/`regen`/`update`/`delete`/`restore`) con cierre seguro de SQLite (`_connect_db`). |
 | `lute/templates/read/reading_menu.html` | Menú lateral PC (`> 980px`) y hoja fija expandida móvil (`<= 980px`, `LuteReadingSheet`, switch `Glass blur` y 3 subvistas). |
 | `lute/templates/media/import.html` + `media-import.js` + `lute/media/{routes,service,transcribe}.py` + `manifest.json` + `sw.js` | Importador multimedia (YouTube 2 pasos, `.srt`/`.vtt`, `% Known`, transcripción IA Gemini/Deepgram, Server Library, Upload y PWA `share_target`). |
 | `lute/templates/base.html` + `lute/static/css/app_ui_overhaul.css` | Doble cortafuegos CSS (`is_reader_view`) y UI móvil fuera del lector (`<= 768px`, `body.lute-app-ui`, formularios, listados y `colvis`). |
@@ -40,7 +42,7 @@
 ## 4. Foco activo y próximas fases
 
 - **En curso / Siguiente fase inmediata:**
-  1. **Overhaul del Term Form / Diccionario móvil + Traducción de oración/página:** aplicar iconografía monocromática, cápsulas *frosted glass* y animaciones **Snappy Spring**.
+  1. **Ajustes y reparación de bugs** sobre la tarjeta de término móvil, *senses* IA y lectura multimedia (iniciar en rama `fix/...` desde `feat/media-sync-prototype`).
   2. **Hotkeys PC (atajos de teclado):** integrar controles del reproductor y navegación por frase en el panel nativo de Hotkeys de Lute + fix de foco robado por el `<iframe>` de YouTube.
 - **Backlog posterior (ver Google Keep):** Traducción paralela tipo spoiler (`book_cues_secondary`), Minado multimedia a AnkiConnect (`{media_audio}`, `{media_snapshot}`), Podcasts (YouTube Playlists + RSS) y `/discover`.
 - **UI Escritorio (`> 768px`, Fases 1–6):** Completado — hito `v-pc-ui-overhaul-complete`.

@@ -205,6 +205,15 @@ function _show_wordframe_url(url) {
 }
 
 function show_term_edit_form(el) {
+  if (
+    (_isUserUsingMobile() || (window.matchMedia && window.matchMedia("(max-width: 980px)").matches)) &&
+    window.LuteQuickTooltip &&
+    typeof window.LuteQuickTooltip.handleMobileWordTap === 'function' &&
+    el && el[0]
+  ) {
+    window.LuteQuickTooltip.handleMobileWordTap(el[0]);
+    return;
+  }
   try {
     const sentEl = el.closest('.textsentence');
     if (sentEl && sentEl.length) {
@@ -275,6 +284,14 @@ function _hide_term_edit_form() {
 function show_multiword_term_edit_form(selected) {
   if (selected.length == 0)
     return;
+  if (
+    (_isUserUsingMobile() || (window.matchMedia && window.matchMedia("(max-width: 980px)").matches)) &&
+    window.LuteQuickTooltip &&
+    typeof window.LuteQuickTooltip.handleMobileMultiwordSelection === 'function'
+  ) {
+    window.LuteQuickTooltip.handleMobileMultiwordSelection(selected, selected[0]);
+    return;
+  }
   try {
     const sentEl = selected.eq(0).closest('.textsentence');
     if (sentEl && sentEl.length) {
@@ -495,6 +512,10 @@ function select_ended(el, e) {
   // Handle single word click.
   if (selection_start_el.attr('id') == el.attr('id')) {
     clear_newmultiterm_elements();
+    if (_isUserUsingMobile() || (window.matchMedia && window.matchMedia("(max-width: 980px)").matches)) {
+      _mobile_tap_lookup(el);
+      return;
+    }
     word_clicked(el, e);
     return;
   }
@@ -639,13 +660,7 @@ function _tap_hold(el, e) {
 
 function _mobile_tap_lookup(el) {
   if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileWordTap === 'function' && el && el[0]) {
-    window.LuteQuickTooltip.handleMobileWordTap(el[0], function(inheritedWasPlaying) {
-      if (window.LuteGlassPopup && typeof window.LuteGlassPopup.setMobileWasPlaying === 'function') {
-        window.LuteGlassPopup.setMobileWasPlaying(Boolean(inheritedWasPlaying));
-      }
-      el.addClass('kwordmarked');
-      show_term_edit_form(el);
-    });
+    window.LuteQuickTooltip.handleMobileWordTap(el[0]);
     return;
   }
   el.addClass('kwordmarked');

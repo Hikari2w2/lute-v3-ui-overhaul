@@ -149,3 +149,4 @@ cython_debug/
 
 .DS_Store
 ai_cache.db
+PLAN_TEMP.md
