@@ -1442,6 +1442,9 @@
     if (hasText) {
       fitFsSubtitleToTwoLines(fsSubBox);
     }
+    if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.syncSelectionBorder === 'function') {
+      window.LuteQuickTooltip.syncSelectionBorder();
+    }
     if (window.LuteQuickTooltip && window.LuteQuickTooltip.getMode && window.LuteQuickTooltip.getMode() === 'hover') {
       var pointerInTip = Boolean(window.LuteQuickTooltip.isPointerInside && window.LuteQuickTooltip.isPointerInside());
       if (!pointerInTip) {
@@ -5987,6 +5990,9 @@
         updateSettingsPopoverBounds();
       }
       if (state.isFullscreen) {
+        if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.isOpen === 'function' && window.LuteMobileTermCard.isOpen()) {
+          return;
+        }
         if (state.fsResizeBalanceTimer) clearTimeout(state.fsResizeBalanceTimer);
         state.fsResizeBalanceTimer = setTimeout(function () {
           state.fsResizeBalanceTimer = null;

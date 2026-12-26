@@ -44,11 +44,11 @@ DEFAULT_SYSTEM_PROMPT = (
     '  "lemma": "base dictionary form / infinitive / singular in {target_lang}",\n'
     '  "part_of_speech": "part of speech (e.g. adjective, verb, noun)",\n'
     '  "ipa": "standard IPA transcription if term has 1-2 words and <= 24 chars, otherwise empty string",\n'
-    '  "contextual_meaning": "Precise, concise explanation in English (1-2 sentences) of what the term means in this specific context.",\n'
-    '  "translations": ["1-3 concise base-form translation equivalents in {native_lang} (infinitive for verbs, singular for nouns)"],\n'
-    '  "synonyms": ["2-3 concise base-form synonyms in {target_lang} matching the exact part of speech."],\n'
+    '  "contextual_meaning": "Concise, natural dictionary-style definition in English (1-2 sentences) matching the sense used in this context. Avoid narrating the scene (do NOT write e.g. \'the character here says...\').",\n'
+    '  "translations": ["3-6 concise base-form translation equivalents in {native_lang} (4-6 for single words/short terms, 2-4 for longer idioms/phrasal verbs; infinitive for verbs, singular for nouns)"],\n'
+    '  "synonyms": ["3-5 concise base-form synonyms in {target_lang} matching the exact part of speech."],\n'
     '  "examples": ["2 natural example sentences in {target_lang} with English translations in parentheses demonstrating real usage"],\n'
-    '  "notes": "Brief nuance, register, or grammatical note in English (optional, max 15 words)."\n'
+    '  "notes": "1-2 concise sentences in English explaining the exact nuance in this specific sentence context plus any useful grammatical or register note (optional)."\n'
     "}"
 )
 
@@ -157,6 +157,7 @@ def get_all_settings():
         not cur_prompt
         or "short_translation" in cur_prompt
         or "LANGUAGE RULES" not in cur_prompt
+        or "1-3 concise base-form translation equivalents" in cur_prompt
         or ('"ipa"' not in cur_prompt and "Return ONLY a JSON object with this exact schema:" in cur_prompt)
     ):
         # Migrate prompt to include multilingual language rules and IPA schema field
@@ -347,6 +348,7 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
     if (
         "short_translation" in system_instruction
         or "LANGUAGE RULES" not in system_instruction
+        or "1-3 concise base-form translation equivalents" in system_instruction
         or ('"ipa"' not in system_instruction and "Return ONLY a JSON object with this exact schema:" in system_instruction)
     ):
         system_instruction = DEFAULT_SYSTEM_PROMPT

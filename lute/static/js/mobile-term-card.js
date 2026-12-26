@@ -51,7 +51,10 @@
     settings: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>',
     chevronRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
     trashSm: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
-    speakerSmClean: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>'
+    speakerSmClean: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
+    branch: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M6 21V9a9 9 0 0 0 9 9"></path></svg>',
+    branchSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M6 21V9a9 9 0 0 0 9 9"></path></svg>',
+    waveSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"></path><path d="M6 8v8"></path><path d="M10 4v16"></path><path d="M14 7v10"></path><path d="M18 9v6"></path><path d="M22 12h0"></path></svg>'
   };
 
   function escapeHtml(str) {
@@ -177,6 +180,25 @@
     }
   }
 
+  function getCardFullscreenMountTarget() {
+    if (document.body.classList.contains("media-fullscreen-active")) {
+      const nativeFs = document.fullscreenElement || document.webkitFullscreenElement || null;
+      if (nativeFs && nativeFs !== document.documentElement && nativeFs.appendChild) {
+        return nativeFs;
+      }
+      return document.body;
+    }
+    return document.body;
+  }
+
+  function syncCardFullscreenMount(el) {
+    if (!el) return;
+    const target = getCardFullscreenMountTarget();
+    if (el.parentNode !== target) {
+      target.appendChild(el);
+    }
+  }
+
   // Shared playback controller across Mini Tooltip -> Expanded Card
   const playback = {
     wasPlaying: false,
@@ -217,6 +239,49 @@
       this.source = null;
     }
   };
+
+  // Shared LingQ-style selection border across Fullscreen subtitles & #thetext
+  let activeSelectionOrders = [];
+
+  function applySelectionBorder(orders) {
+    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected");
+    for (let i = 0; i < prev.length; i++) {
+      prev[i].classList.remove("lute-lingq-selected");
+    }
+    const clean = [];
+    const seen = Object.create(null);
+    if (Array.isArray(orders)) {
+      for (let i = 0; i < orders.length; i++) {
+        const val = String(orders[i] == null ? "" : orders[i]).trim();
+        if (val && !seen[val]) {
+          seen[val] = true;
+          clean.push(val);
+        }
+      }
+    }
+    activeSelectionOrders = clean;
+    if (!clean.length) return;
+    for (let j = 0; j < clean.length; j++) {
+      const sel = '#media-fs-subtitle-box span.word[data-order="' + clean[j] + '"], #thetext span.word[data-order="' + clean[j] + '"]';
+      const nodes = document.querySelectorAll(sel);
+      for (let k = 0; k < nodes.length; k++) {
+        nodes[k].classList.add("lute-lingq-selected");
+      }
+    }
+  }
+
+  function clearSelectionBorder() {
+    activeSelectionOrders = [];
+    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected");
+    for (let i = 0; i < prev.length; i++) {
+      prev[i].classList.remove("lute-lingq-selected");
+    }
+  }
+
+  function syncSelectionBorder() {
+    if (!activeSelectionOrders.length) return;
+    applySelectionBorder(activeSelectionOrders);
+  }
 
   // Shared audio player for TTS
   let sharedAudio = null;
@@ -474,6 +539,8 @@
     let activeDrawer = null; // 'tags' | 'parent' | 'pron' | null
     let drawerBackPushed = false;
     let showingIpa = false;
+    let showingParent = false;
+    let showingParentIdx = 0;
     let editingTitle = false;
     let isDirty = false;
     let isSaving = false;
@@ -567,6 +634,167 @@
       } catch (e) {}
     }
 
+    let lastSplitCheckWidth = -1;
+    let lastSplitCheckFs = false;
+    let fsBaseHeight = 0;
+    let fsBaseWidth = 0;
+    let kbSettleTimer = null;
+    let kbFallbackTimer = null;
+    let kbSettling = false;
+    let kbActive = false;
+
+    function isSplitMode() {
+      return Boolean(cardEl && cardEl.classList.contains("is-fs-split"));
+    }
+
+    function updateFsSplitMode(force) {
+      if (!cardEl || (!isOpen && !force)) return;
+      if (!force && (kbSettling || kbActive)) return;
+      const inFs = document.body.classList.contains("media-fullscreen-active");
+      const actualW = Math.floor(cardEl.getBoundingClientRect().width || 0);
+      if (!force && inFs === lastSplitCheckFs && Math.abs(actualW - lastSplitCheckWidth) < 2) {
+        return;
+      }
+      lastSplitCheckFs = inFs;
+      lastSplitCheckWidth = actualW;
+      const circlesEl = cardEl.querySelector(".lute-mob-status-capsule .lute-mob-status-circles");
+      const natCapW = circlesEl ? Math.max(284, Math.ceil(circlesEl.scrollWidth + 16)) : 284;
+      const minSplitW = (natCapW + 22) * 2;
+      const prevSplit = cardEl.classList.contains("is-fs-split");
+      const nextSplit = Boolean(inFs && actualW >= minSplitW);
+      cardEl.classList.toggle("is-fs-split", nextSplit);
+      if (prevSplit !== nextSplit && state) {
+        renderEditorCol();
+        renderDictCol();
+      }
+    }
+
+    function clearFsKeyboardTimers() {
+      if (kbSettleTimer) {
+        clearTimeout(kbSettleTimer);
+        kbSettleTimer = null;
+      }
+      if (kbFallbackTimer) {
+        clearTimeout(kbFallbackTimer);
+        kbFallbackTimer = null;
+      }
+    }
+
+    function clearFsKeyboardViewport() {
+      clearFsKeyboardTimers();
+      kbSettling = false;
+      kbActive = false;
+      if (!cardEl) return;
+      cardEl.classList.remove("is-kb-open", "is-kb-tight", "is-kb-settling");
+      cardEl.style.removeProperty("--lmc-fs-top");
+      cardEl.style.removeProperty("--lmc-fs-height");
+      cardEl.style.removeProperty("--lmc-fs-lock-width");
+    }
+
+    function scrollFocusedInputIntoPane(targetEl) {
+      if (!cardEl || !targetEl || !cardEl.contains(targetEl)) return;
+      const pane = targetEl.closest(".lmc-left-pane, .lmc-right-pane, .lmc-settings-body, .lmc-body");
+      if (!pane) return;
+      const paneRect = pane.getBoundingClientRect();
+      const elRect = targetEl.getBoundingClientRect();
+      if (paneRect.height <= 0) return;
+      const padTop = 10;
+      const padBottom = 18;
+      if (elRect.bottom > paneRect.bottom - padBottom) {
+        pane.scrollTop += (elRect.bottom - (paneRect.bottom - padBottom));
+      } else if (elRect.top < paneRect.top + padTop) {
+        pane.scrollTop -= ((paneRect.top + padTop) - elRect.top);
+      }
+    }
+
+    function beginFsKeyboardSettle(targetEl) {
+      if (!cardEl || !isOpen || !document.body.classList.contains("media-fullscreen-active")) return;
+      if (!kbActive && !kbSettling) {
+        const rect = cardEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cardEl.style.setProperty("--lmc-fs-top", Math.round(rect.top) + "px");
+          cardEl.style.setProperty("--lmc-fs-height", Math.round(rect.height) + "px");
+          cardEl.style.setProperty("--lmc-fs-lock-width", Math.round(rect.width) + "px");
+          cardEl.classList.add("is-kb-settling");
+          kbSettling = true;
+        }
+      }
+      scheduleFsKeyboardSync(110, targetEl);
+      if (kbFallbackTimer) clearTimeout(kbFallbackTimer);
+      kbFallbackTimer = setTimeout(function () {
+        kbFallbackTimer = null;
+        if (kbSettling) {
+          syncFsKeyboardViewport(targetEl);
+        }
+      }, 320);
+    }
+
+    function scheduleFsKeyboardSync(delayMs, targetEl) {
+      if (!cardEl || !isOpen || !document.body.classList.contains("media-fullscreen-active")) {
+        clearFsKeyboardViewport();
+        return;
+      }
+      if (kbSettleTimer) clearTimeout(kbSettleTimer);
+      kbSettleTimer = setTimeout(function () {
+        kbSettleTimer = null;
+        syncFsKeyboardViewport(targetEl);
+      }, delayMs);
+    }
+
+    function syncFsKeyboardViewport(preferredTarget) {
+      if (!cardEl || !isOpen || !document.body.classList.contains("media-fullscreen-active")) {
+        clearFsKeyboardViewport();
+        return;
+      }
+      const vv = window.visualViewport;
+      const activeEl = document.activeElement;
+      const focusTarget = (preferredTarget && cardEl.contains(preferredTarget)) ? preferredTarget : activeEl;
+      const isTextInputFocused = Boolean(
+        activeEl &&
+        cardEl.contains(activeEl) &&
+        (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.isContentEditable)
+      );
+      if (!vv) {
+        if (!isTextInputFocused) clearFsKeyboardViewport();
+        return;
+      }
+      const vvH = Math.round(vv.height || 0);
+      const vvTop = Math.round(vv.offsetTop || 0);
+      const layoutH = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, fsBaseHeight || 0);
+      if (!isTextInputFocused && vvH >= layoutH - 40) {
+        fsBaseHeight = Math.max(fsBaseHeight, vvH);
+      }
+      const kbThreshold = Math.max(105, Math.min(140, Math.round(layoutH * 0.25)));
+      const kbOpen = vvH > 0 && (layoutH - vvH > kbThreshold);
+      if (kbOpen) {
+        clearFsKeyboardTimers();
+        kbSettling = false;
+        kbActive = true;
+        if (!cardEl.style.getPropertyValue("--lmc-fs-lock-width")) {
+          const w = Math.round(cardEl.getBoundingClientRect().width || 0);
+          if (w > 0) cardEl.style.setProperty("--lmc-fs-lock-width", w + "px");
+        }
+        const topPx = Math.max(4, vvTop + 6);
+        const heightPx = Math.max(132, vvH - 12);
+        cardEl.style.setProperty("--lmc-fs-top", topPx + "px");
+        cardEl.style.setProperty("--lmc-fs-height", heightPx + "px");
+        cardEl.classList.remove("is-kb-settling");
+        cardEl.classList.add("is-kb-open");
+        cardEl.classList.toggle("is-kb-tight", heightPx < 250);
+        if (isTextInputFocused && focusTarget) {
+          requestAnimationFrame(function () {
+            scrollFocusedInputIntoPane(focusTarget);
+          });
+        }
+      } else {
+        const wasLocked = kbActive || kbSettling;
+        clearFsKeyboardViewport();
+        if (wasLocked) {
+          updateFsSplitMode(false);
+        }
+      }
+    }
+
     function attachResizeHandles() {
       if (!cardEl) return;
       const handles = cardEl.querySelectorAll(".lmc-fs-resize-handle");
@@ -595,6 +823,7 @@
                 rafId = window.requestAnimationFrame(function () {
                   rafId = 0;
                   cardEl.style.setProperty("--lmc-fs-width", latestW + "px");
+                  updateFsSplitMode();
                   if (badge) {
                     const pct = Math.round((latestW / Math.max(1, window.innerWidth)) * 100);
                     badge.textContent = pct + "%";
@@ -616,6 +845,7 @@
               try {
                 window.localStorage.setItem(FS_WIDTH_KEY, Math.round(latestW) + "px");
               } catch (err) {}
+              updateFsSplitMode();
             }
 
             window.addEventListener("pointermove", onMove);
@@ -649,6 +879,7 @@
         '<div class="lmc-fs-resize-handle is-right" data-fs-resize="right" aria-hidden="true"></div>',
         '<div class="lmc-fs-resize-badge" aria-hidden="true"></div>',
 
+        '<div class="lmc-top-chrome">',
         '<div class="lmc-header">',
         '  <div class="lmc-nav-circles" role="tablist" aria-label="Term sections">',
         '    <button type="button" class="lmc-circle-btn lmc-nav-circle is-active" data-lmc-action="switch-tab" data-tab="term" role="tab" aria-selected="true" aria-label="Term">' + ICONS.book + "</button>",
@@ -683,29 +914,35 @@
         '<div class="lmc-term-bar">',
         '  <div class="lmc-term-bar-left">',
         '    <button type="button" class="lmc-title-btn" data-lmc-action="toggle-ipa"></button>',
-        '    <input type="text" class="lmc-term-edit-input" style="display:none;" aria-label="Edit term text">',
+        '    <input type="text" class="lmc-term-edit-input" style="display:none;" enterkeyhint="done" aria-label="Edit term text">',
         '    <button type="button" class="lmc-circle-btn is-sm lmc-audio-btn" data-lmc-action="audio" aria-label="Play audio">' + ICONS.speakerSmClean + "</button>",
+        '    <button type="button" class="lmc-circle-btn is-sm lmc-parent-btn is-hidden" data-lmc-action="toggle-parent" aria-label="Toggle parent term">' + ICONS.branch + "</button>",
         "  </div>",
+        "</div>",
         "</div>",
 
         '<div class="lmc-content-wrap">',
         '  <div class="lmc-body">',
-        '    <div class="lmc-tab-panel is-active" data-panel="term">',
+        '    <div class="lmc-left-pane">',
         '      <div class="lmc-editor-col"></div>',
-        '      <div class="lmc-dict-col"></div>',
         "    </div>",
-        '    <div class="lmc-tab-panel" data-panel="images">',
-        '      <div class="lmc-images-panel"></div>',
-        "    </div>",
-        '    <div class="lmc-tab-panel" data-panel="sentences">',
-        '      <div class="lmc-sentences-panel"></div>',
+        '    <div class="lmc-right-pane">',
+        '      <div class="lmc-tab-panel is-active" data-panel="term">',
+        '        <div class="lmc-dict-col"></div>',
+        "      </div>",
+        '      <div class="lmc-tab-panel" data-panel="images">',
+        '        <div class="lmc-images-panel"></div>',
+        "      </div>",
+        '      <div class="lmc-tab-panel" data-panel="sentences">',
+        '        <div class="lmc-sentences-panel"></div>',
+        "      </div>",
         "    </div>",
         "  </div>",
         '  <button type="button" class="lmc-save-fab" data-lmc-action="save" aria-label="Save changes">' + ICONS.floppy + "</button>",
         '  <div class="lute-mob-status-capsule"></div>',
         "</div>",
 
-        '<div class="lmc-settings-subview" aria-hidden="true">',
+        '<div class="lmc-settings-subview" aria-hidden="true" inert>',
         '  <div class="lmc-subview-hdr">',
         '    <button type="button" class="lmc-circle-btn is-ghost" data-lmc-action="close-ai-settings" aria-label="Back">' + ICONS.arrowBack + "</button>",
         '    <span class="lmc-subview-title">AI &amp; Audio Settings</span>',
@@ -827,7 +1064,7 @@
         "  </div>",
         "</div>",
 
-        '<div class="lmc-prompt-subview" aria-hidden="true">',
+        '<div class="lmc-prompt-subview" aria-hidden="true" inert>',
         '  <div class="lmc-subview-hdr">',
         '    <button type="button" class="lmc-circle-btn is-ghost" data-lmc-action="close-prompt-editor" aria-label="Back">' + ICONS.arrowBack + "</button>",
         '    <span class="lmc-subview-title">System Prompt</span>',
@@ -852,11 +1089,49 @@
       cardEl.addEventListener("input", handleCardInput);
       cardEl.addEventListener("change", handleCardChange);
       cardEl.addEventListener("keydown", handleCardKeydown);
+      cardEl.addEventListener("submit", handleCardSubmit);
+      cardEl.addEventListener("focusin", function (e) {
+        if (!isOpen || !document.body.classList.contains("media-fullscreen-active")) return;
+        const t = e.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) {
+          beginFsKeyboardSettle(t);
+        }
+      });
+      cardEl.addEventListener("focusout", function () {
+        if (!isOpen || !document.body.classList.contains("media-fullscreen-active")) return;
+        scheduleFsKeyboardSync(140);
+      });
+      window.addEventListener("resize", function () {
+        const curW = window.innerWidth || 0;
+        if (fsBaseWidth > 0 && Math.abs(curW - fsBaseWidth) > 140) {
+          fsBaseWidth = curW;
+          fsBaseHeight = Math.max(
+            window.innerHeight || 0,
+            document.documentElement.clientHeight || 0,
+            (window.visualViewport && Math.round(window.visualViewport.height || 0)) || 0
+          );
+          clearFsKeyboardViewport();
+        }
+        updateFsSplitMode(false);
+        scheduleFsKeyboardSync(95);
+      });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", function () {
+          scheduleFsKeyboardSync(kbActive ? 65 : 95);
+        });
+        window.visualViewport.addEventListener("scroll", function () {
+          if (kbActive) scheduleFsKeyboardSync(50);
+        });
+      }
+      if (window.ResizeObserver) {
+        new ResizeObserver(function () { updateFsSplitMode(false); }).observe(cardEl);
+      }
     }
 
     function markDirty() {
       isDirty = true;
       if (cardEl) {
+        cardEl.classList.add("is-dirty");
         const fab = cardEl.querySelector(".lmc-save-fab");
         const body = cardEl.querySelector(".lmc-body");
         if (fab) fab.classList.add("is-visible");
@@ -867,6 +1142,7 @@
     function clearDirty() {
       isDirty = false;
       if (cardEl) {
+        cardEl.classList.remove("is-dirty");
         const fab = cardEl.querySelector(".lmc-save-fab");
         const body = cardEl.querySelector(".lmc-body");
         if (fab) fab.classList.remove("is-visible");
@@ -876,6 +1152,7 @@
 
     function renderNavTabs() {
       if (!cardEl) return;
+      cardEl.setAttribute("data-active-tab", activeTab);
       const btns = cardEl.querySelectorAll(".lmc-nav-circle");
       for (let i = 0; i < btns.length; i++) {
         const b = btns[i];
@@ -915,6 +1192,8 @@
       renderNavTabs();
       const body = cardEl ? cardEl.querySelector(".lmc-body") : null;
       if (body) body.scrollTop = 0;
+      const rightPane = cardEl ? cardEl.querySelector(".lmc-right-pane") : null;
+      if (rightPane) rightPane.scrollTop = 0;
       if (activeTab === "images") {
         renderImagesPanel();
         if (bingImages.length === 0 && !bingLoading) {
@@ -925,12 +1204,91 @@
       }
     }
 
+    function getEffectiveParents() {
+      if (!state) return [];
+      if (Array.isArray(state.parents) && state.parents.length > 0) return state.parents.slice();
+      if (state.pendingParent) return [state.pendingParent];
+      return [];
+    }
+
+    function getEffectiveRomanization() {
+      if (!state) return "";
+      return cleanZws(state.romanization) || cleanZws(state.pendingIpa) || "";
+    }
+
+    function applyAiAutoFill(ai) {
+      if (!state || !ai) return;
+      const lemma = cleanZws(ai.lemma || "");
+      if (
+        (!Array.isArray(state.parents) || state.parents.length === 0) &&
+        !state.parentDismissed &&
+        lemma &&
+        lemma.toLowerCase() !== cleanZws(state.text).toLowerCase()
+      ) {
+        state.pendingParent = lemma;
+      }
+      const ipa = cleanZws(ai.ipa || "");
+      if (!cleanZws(state.romanization) && !state.ipaDismissed && ipa) {
+        state.pendingIpa = ipa;
+      }
+    }
+
+    function hasTranslationToken(rawVal) {
+      if (!state) return false;
+      const val = cleanZws(rawVal).toLowerCase();
+      if (!val) return false;
+      const parts = String(state.translation || "").split(/[;\n]+/).map(function (s) { return cleanZws(s).toLowerCase(); }).filter(Boolean);
+      return parts.indexOf(val) !== -1;
+    }
+
+    function syncToggleChipStates() {
+      if (!cardEl) return;
+      const chips = cardEl.querySelectorAll('[data-lmc-action="toggle-meaning"]');
+      for (let i = 0; i < chips.length; i++) {
+        const chip = chips[i];
+        const added = hasTranslationToken(chip.getAttribute("data-val"));
+        chip.classList.toggle("is-added", added);
+        const badge = chip.querySelector(".lmc-tc-badge");
+        if (badge) badge.textContent = added ? "✓" : "+";
+      }
+    }
+
+    function toggleTranslationToken(rawVal) {
+      if (!state) return;
+      const val = cleanZws(rawVal);
+      if (!val) return;
+      const lower = val.toLowerCase();
+      const parts = String(state.translation || "").split(/[;\n]+/).map(function (s) { return cleanZws(s); }).filter(Boolean);
+      const next = [];
+      let removed = false;
+      for (let i = 0; i < parts.length; i++) {
+        if (parts[i].toLowerCase() === lower) {
+          removed = true;
+        } else {
+          next.push(parts[i]);
+        }
+      }
+      if (!removed) next.push(val);
+      state.translation = next.join("; ");
+      markDirty();
+      const ta = cardEl ? cardEl.querySelector(".lmc-translation-input") : null;
+      if (ta) ta.value = state.translation;
+      syncToggleChipStates();
+    }
+
     function renderHeader() {
       if (!cardEl || !state) return;
       const titleBtn = cardEl.querySelector(".lmc-title-btn");
       const titleInput = cardEl.querySelector(".lmc-term-edit-input");
+      const parentBtn = cardEl.querySelector(".lmc-parent-btn");
       const delBtn = cardEl.querySelector("#exp-delete-btn");
+      const effParents = getEffectiveParents();
       const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(state.text) && aiData && aiData.ipa);
+
+      if (parentBtn) {
+        parentBtn.classList.toggle("is-hidden", effParents.length === 0 || editingTitle);
+        parentBtn.classList.toggle("is-active", Boolean(showingParent && effParents.length > 0));
+      }
 
       if (editingTitle) {
         titleBtn.style.display = "none";
@@ -942,7 +1300,11 @@
       } else {
         titleInput.style.display = "none";
         titleBtn.style.display = "inline-flex";
-        if (canIpa && showingIpa) {
+        if (showingParent && effParents.length > 0) {
+          const pText = effParents[showingParentIdx % effParents.length];
+          titleBtn.textContent = pText;
+          titleBtn.classList.remove("is-showing-ipa", "has-ipa");
+        } else if (canIpa && showingIpa) {
           titleBtn.textContent = aiData.ipa;
           titleBtn.classList.add("is-showing-ipa", "has-ipa");
         } else {
@@ -961,7 +1323,12 @@
       if (!cardEl || !state) return;
       const cap = cardEl.querySelector(".lute-mob-status-capsule");
       if (!cap) return;
-      cap.innerHTML = renderStatusCirclesHtml(state.status, 'data-lmc-action="set-status"');
+      cap.innerHTML =
+        renderStatusCirclesHtml(state.status, 'data-lmc-action="set-status"') +
+        '<span class="lmc-capsule-save-wrap">' +
+        '  <span class="lmc-capsule-sep" aria-hidden="true"></span>' +
+        '  <button type="button" class="lmc-capsule-save-btn" data-lmc-action="save" aria-label="Save changes">' + ICONS.floppy + "</button>" +
+        "</span>";
     }
 
     function getEffectiveTags() {
@@ -972,20 +1339,79 @@
       return list;
     }
 
+    function renderMetaBlockHtml() {
+      if (!state) return "";
+      const tags = getEffectiveTags();
+      const effParents = getEffectiveParents();
+      const parentCount = effParents.length;
+      const parentLabel = parentCount === 1
+        ? (effParents[0].length > 22 ? effParents[0].slice(0, 22) + "…" : effParents[0])
+        : (parentCount > 1 ? (parentCount + " Parents") : "Parent");
+      const effRom = getEffectiveRomanization();
+      const pronLabel = effRom
+        ? (effRom.length > 18 ? effRom.slice(0, 18) + "…" : effRom)
+        : "Pronunciation";
+
+      let html = '<div class="lmc-meta-block">';
+      html += '  <div class="lmc-meta-scroll-row">';
+      for (let i = 0; i < tags.length; i++) {
+        html += '    <span class="lmc-tag-pill"><span>' + escapeHtml(tags[i]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-tag" data-tag="' + escapeHtml(tags[i]) + '" aria-label="Remove tag">×</button></span>';
+      }
+      html += '    <button type="button" class="lmc-tag-plus-btn' + (activeDrawer === "tags" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="tags" aria-label="Add tag">' + ICONS.tagPlus + "</button>";
+      html += '    <button type="button" class="lmc-meta-chip' + (parentCount > 0 ? " is-filled" : "") + (activeDrawer === "parent" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="parent">' + ICONS.branchSm + "<span>" + escapeHtml(parentLabel) + "</span>" + (parentCount > 0 ? '<span class="lmc-meta-dot"></span>' : "") + "</button>";
+      if (state.show_romanization || effRom) {
+        html += '    <button type="button" class="lmc-meta-chip' + (effRom ? " is-filled" : "") + (activeDrawer === "pron" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="pron">' + ICONS.waveSm + "<span>" + escapeHtml(pronLabel) + "</span>" + (effRom ? '<span class="lmc-meta-dot"></span>' : "") + "</button>";
+      }
+      html += "  </div>";
+
+      // Single inline drawer slot (tags / parent / pron)
+      if (activeDrawer === "tags" || activeDrawer === "parent" || activeDrawer === "pron") {
+        html += '  <div class="lmc-drawer-slot">';
+        if (activeDrawer === "tags") {
+          const allTags = Array.isArray(state.all_tags) ? state.all_tags : [];
+          html += '    <div class="lmc-drawer-input-row">';
+          html += '      <input type="text" class="lmc-drawer-input" data-role="new-tag" placeholder="New tag..." maxlength="20" enterkeyhint="done">';
+          html += '      <button type="button" class="lmc-circle-btn is-contrast" data-lmc-action="add-new-tag" aria-label="Add tag">' + ICONS.plus + "</button>";
+          html += "    </div>";
+          if (allTags.length > 0) {
+            html += '    <div class="lmc-drawer-chips">';
+            for (let t = 0; t < allTags.length; t++) {
+              const tg = allTags[t];
+              if (hasTagCI(tags, tg)) continue;
+              html += '      <button type="button" class="lmc-quick-chip" data-lmc-action="quick-add-tag" data-tag="' + escapeHtml(tg) + '">+ ' + escapeHtml(tg) + "</button>";
+            }
+            html += "    </div>";
+          }
+        } else if (activeDrawer === "parent") {
+          if (parentCount > 0) {
+            html += '    <div class="lmc-drawer-chips">';
+            for (let p = 0; p < effParents.length; p++) {
+              html += '      <span class="lmc-tag-pill"><span>' + escapeHtml(effParents[p]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-parent" data-parent="' + escapeHtml(effParents[p]) + '">×</button></span>';
+            }
+            html += "    </div>";
+          }
+          html += '    <input type="text" class="lmc-drawer-input" data-role="parent-search" placeholder="Search or add parent...">';
+          html += '    <div class="lmc-parent-results"></div>';
+          html += '    <label class="lmc-link-status-row' + (parentCount !== 1 ? " is-disabled" : "") + '">';
+          html += '      <input type="checkbox" data-role="sync-status" ' + (state.sync_status && parentCount === 1 ? "checked " : "") + (parentCount !== 1 ? "disabled" : "") + ">";
+          html += "      <span>Link status with parent</span>";
+          html += "    </label>";
+        } else if (activeDrawer === "pron") {
+          html += '    <input type="text" class="lmc-drawer-input" data-role="romanization" placeholder="Pronunciation / reading..." value="' + escapeHtml(effRom) + '">';
+        }
+        html += "  </div>";
+      }
+
+      html += "</div>";
+      return html;
+    }
+
     function renderEditorCol() {
       if (!cardEl || !state) return;
       const col = cardEl.querySelector(".lmc-editor-col");
       if (!col) return;
 
-      const aiTranslations = (aiData && Array.isArray(aiData.translations)) ? aiData.translations : [];
-      const tags = getEffectiveTags();
-      const parentCount = Array.isArray(state.parents) ? state.parents.length : 0;
-      const parentLabel = parentCount === 1
-        ? ("↗ " + state.parents[0])
-        : (parentCount > 1 ? ("↗ " + parentCount + " Parents") : "+ Parent");
-      const pronLabel = state.romanization
-        ? (state.romanization.length > 14 ? state.romanization.slice(0, 14) + "…" : state.romanization)
-        : "Pronunciation";
+      const aiTranslations = (aiData && Array.isArray(aiData.translations)) ? aiData.translations.slice(0, 6) : [];
 
       let html = "";
       html += '<div class="lmc-editor-card">';
@@ -997,69 +1423,24 @@
       html += "  </div>";
       if (aiTranslations.length > 0) {
         html += '  <div class="lmc-meanings-section">';
-        html += '    <div class="lmc-mini-label">Meanings</div>';
+        html += '    <div class="lmc-meanings-grid">';
         for (let i = 0; i < aiTranslations.length; i++) {
           const m = String(aiTranslations[i] || "").trim();
           if (!m) continue;
-          html += '  <div class="lmc-meaning-row">';
-          html += '    <span class="lmc-meaning-text">' + escapeHtml(m) + "</span>";
-          html += '    <button type="button" class="lmc-circle-btn is-sm lmc-plus-btn" data-lmc-action="append-meaning" data-val="' + escapeHtml(m) + '" aria-label="Add meaning">' + ICONS.plus + "</button>";
-          html += "  </div>";
+          const added = hasTranslationToken(m);
+          html += '      <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(m) + '">';
+          html += '        <span>' + escapeHtml(m) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
+          html += "      </button>";
         }
+        html += "    </div>";
         html += "  </div>";
       } else if (aiLoading) {
         html += '  <div class="lmc-shimmer-wrap"><div class="lqt-shimmer lqt-shimmer-line"></div></div>';
       }
       html += "</div>";
 
-      // Unified compact chips row: existing tags + Tag-Plus icon + Parent + (optional) Pronunciation
-      html += '<div class="lmc-chips-row">';
-      for (let i = 0; i < tags.length; i++) {
-        html += '<span class="lmc-tag-pill"><span>' + escapeHtml(tags[i]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-tag" data-tag="' + escapeHtml(tags[i]) + '" aria-label="Remove tag">×</button></span>';
-      }
-      html += '  <button type="button" class="lmc-tag-plus-btn' + (activeDrawer === "tags" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="tags" aria-label="Add tag">' + ICONS.tagPlus + "</button>";
-      html += '  <button type="button" class="lmc-chip-btn' + (parentCount > 0 ? " has-value" : "") + (activeDrawer === "parent" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="parent">' + escapeHtml(parentLabel) + "</button>";
-      if (state.show_romanization) {
-        html += '  <button type="button" class="lmc-chip-btn' + (state.romanization ? " has-value" : "") + (activeDrawer === "pron" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="pron">' + escapeHtml(pronLabel) + "</button>";
-      }
-      html += "</div>";
-
-      // Single inline drawer slot (tags / parent / pron)
-      if (activeDrawer === "tags" || activeDrawer === "parent" || activeDrawer === "pron") {
-        html += '<div class="lmc-drawer-slot">';
-        if (activeDrawer === "tags") {
-          const allTags = Array.isArray(state.all_tags) ? state.all_tags : [];
-          html += '<div class="lmc-drawer-input-row">';
-          html += '  <input type="text" class="lmc-drawer-input" data-role="new-tag" placeholder="New tag..." maxlength="20">';
-          html += '  <button type="button" class="lmc-circle-btn is-contrast" data-lmc-action="add-new-tag" aria-label="Add tag">' + ICONS.plus + "</button>";
-          html += "</div>";
-          if (allTags.length > 0) {
-            html += '<div class="lmc-drawer-chips">';
-            for (let t = 0; t < allTags.length; t++) {
-              const tg = allTags[t];
-              if (hasTagCI(tags, tg)) continue;
-              html += '<button type="button" class="lmc-quick-chip" data-lmc-action="quick-add-tag" data-tag="' + escapeHtml(tg) + '">+ ' + escapeHtml(tg) + "</button>";
-            }
-            html += "</div>";
-          }
-        } else if (activeDrawer === "parent") {
-          if (parentCount > 0) {
-            html += '<div class="lmc-drawer-chips">';
-            for (let p = 0; p < state.parents.length; p++) {
-              html += '<span class="lmc-tag-pill"><span>' + escapeHtml(state.parents[p]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-parent" data-parent="' + escapeHtml(state.parents[p]) + '">×</button></span>';
-            }
-            html += "</div>";
-          }
-          html += '<input type="text" class="lmc-drawer-input" data-role="parent-search" placeholder="Search or add parent...">';
-          html += '<div class="lmc-parent-results"></div>';
-          html += '<label class="lmc-link-status-row' + (parentCount !== 1 ? " is-disabled" : "") + '">';
-          html += '  <input type="checkbox" data-role="sync-status" ' + (state.sync_status && parentCount === 1 ? "checked " : "") + (parentCount !== 1 ? "disabled" : "") + ">";
-          html += "  <span>Link status with parent</span>";
-          html += "</label>";
-        } else if (activeDrawer === "pron") {
-          html += '<input type="text" class="lmc-drawer-input" data-role="romanization" placeholder="Pronunciation / reading..." value="' + escapeHtml(state.romanization || "") + '">';
-        }
-        html += "</div>";
+      if (isSplitMode()) {
+        html += renderMetaBlockHtml();
       }
 
       col.innerHTML = html;
@@ -1071,18 +1452,13 @@
       if (!col) return;
 
       const ai = aiData;
-      const hasMediaBook = document.body.classList.contains("has-media-book");
-      const sentText = state.sentence || "";
       let html = "";
 
-      // Contextual Meaning
+      // Definition + 1-line scrollable synonyms (NO italic notes inside, NO Sentence block, NO Examples)
       html += '<div class="lmc-dict-card">';
       html += '  <div class="lmc-dict-hdr">';
-      html += '    <span class="lmc-dict-title">Contextual Meaning</span>';
+      html += '    <span class="lmc-dict-title">Definition</span>';
       html += '    <div class="lmc-dict-hdr-actions">';
-      if (ai && ai.lemma && cleanZws(ai.lemma).toLowerCase() !== cleanZws(state.text).toLowerCase()) {
-        html += '  <button type="button" class="lmc-lemma-badge" data-lmc-action="add-lemma-parent" data-lemma="' + escapeHtml(ai.lemma) + '">base: ' + escapeHtml(ai.lemma) + "</button>";
-      }
       html += '      <button type="button" class="lmc-mini-icon-btn" data-lmc-action="copy-def" aria-label="Copy definition">' + ICONS.copy + "</button>";
       html += '      <button type="button" class="lmc-mini-icon-btn" data-lmc-action="regen-ai" aria-label="Regenerate AI">' + ICONS.refresh + "</button>";
       html += "    </div>";
@@ -1092,61 +1468,33 @@
         html += '  <div class="lqt-shimmer lqt-shimmer-def short"></div>';
       } else if (ai && ai.contextual_meaning) {
         html += '  <div class="lmc-def-text">' + escapeHtml(ai.contextual_meaning) + "</div>";
-        if (ai.notes) {
-          html += '  <div class="lmc-notes-text">' + escapeHtml(ai.notes) + "</div>";
-        }
       } else {
         html += '  <div class="lmc-empty-text">No AI definition loaded yet.</div>';
       }
+      if (!aiLoading && ai && Array.isArray(ai.synonyms) && ai.synonyms.length > 0) {
+        html += '  <div class="lmc-synonyms-line">';
+        for (let s = 0; s < ai.synonyms.length; s++) {
+          const sy = String(ai.synonyms[s] || "").trim();
+          if (!sy) continue;
+          const added = hasTranslationToken(sy);
+          html += '    <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(sy) + '">';
+          html += '      <span>' + escapeHtml(sy) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
+          html += "    </button>";
+        }
+        html += "  </div>";
+      }
       html += "</div>";
 
-      // Synonyms
-      if (ai && Array.isArray(ai.synonyms) && ai.synonyms.length > 0) {
+      // Context & Notes card (replaces old italic notes line)
+      if (!aiLoading && ai && cleanZws(ai.notes)) {
         html += '<div class="lmc-dict-card">';
-        html += '  <div class="lmc-dict-title">Synonyms</div>';
-        html += '  <div class="lmc-syn-row">';
-        for (let s = 0; s < ai.synonyms.length; s++) {
-          html += '<button type="button" class="lmc-syn-pill" data-lmc-action="append-meaning" data-val="' + escapeHtml(ai.synonyms[s]) + '">+ ' + escapeHtml(ai.synonyms[s]) + "</button>";
-        }
-        html += "  </div>";
+        html += '  <div class="lmc-dict-title">Context &amp; Notes</div>';
+        html += '  <div class="lmc-context-notes-text">' + escapeHtml(cleanZws(ai.notes)) + "</div>";
         html += "</div>";
       }
 
-      // Context Sentence
-      if (sentText) {
-        html += '<div class="lmc-dict-card">';
-        html += '  <div class="lmc-dict-hdr">';
-        html += '    <span class="lmc-dict-title">Sentence</span>';
-        html += '    <div class="lmc-dict-hdr-actions">';
-        if (hasMediaBook) {
-          html += '  <button type="button" class="lmc-play-sent-btn" data-lmc-action="play-from-here">' + ICONS.play + "<span>Play from here</span></button>";
-        }
-        html += '      <button type="button" class="lmc-mini-icon-btn lmc-sent-audio-btn" data-lmc-action="sentence-audio" aria-label="Play sentence audio">' + ICONS.speakerSm + "</button>";
-        html += "    </div>";
-        html += "  </div>";
-        html += '  <div class="lmc-context-sentence">' + highlightTermInSentence(sentText, state.text) + "</div>";
-        html += "</div>";
-      }
-
-      // Linguee-style Examples
-      if (ai && Array.isArray(ai.examples) && ai.examples.length > 0) {
-        html += '<div class="lmc-dict-card">';
-        html += '  <div class="lmc-dict-title">Examples</div>';
-        html += '  <div class="lmc-examples-list">';
-        for (let e = 0; e < ai.examples.length; e++) {
-          const raw = String(ai.examples[e] || "").trim();
-          const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-          html += '  <div class="lmc-example-item">';
-          if (m) {
-            html += '    <div class="lmc-ex-src">' + highlightTermInSentence(m[1], state.text) + "</div>";
-            html += '    <div class="lmc-ex-tr">' + escapeHtml(m[2]) + "</div>";
-          } else {
-            html += '    <div class="lmc-ex-src">' + highlightTermInSentence(raw, state.text) + "</div>";
-          }
-          html += "  </div>";
-        }
-        html += "  </div>";
-        html += "</div>";
+      if (!isSplitMode()) {
+        html += renderMetaBlockHtml();
       }
 
       col.innerHTML = html;
@@ -1161,10 +1509,10 @@
       const defaultQ = bingQuery || (parentCount === 1 ? state.parents[0] : state.text) || "";
       let html = "";
 
-      html += '<div class="lmc-img-search-row">';
-      html += '  <input type="text" class="lmc-rm-input" data-role="bing-query" placeholder="Search images..." value="' + escapeHtml(defaultQ) + '">';
-      html += '  <button type="button" class="lmc-circle-btn is-contrast lmc-img-search-btn" data-lmc-action="search-images" aria-label="Search images">' + ICONS.search + "</button>";
-      html += "</div>";
+      html += '<form class="lmc-img-search-row" data-lmc-form="search-images" action="javascript:void(0)">';
+      html += '  <input type="search" class="lmc-rm-input" data-role="bing-query" placeholder="Search images..." enterkeyhint="search" autocomplete="off" value="' + escapeHtml(defaultQ) + '">';
+      html += '  <button type="submit" class="lmc-circle-btn is-contrast lmc-img-search-btn" data-lmc-action="search-images" aria-label="Search images">' + ICONS.search + "</button>";
+      html += "</form>";
 
       if (state.image_url) {
         html += '<div class="lmc-img-current-card">';
@@ -1199,20 +1547,26 @@
       const panel = cardEl.querySelector(".lmc-sentences-panel");
       if (!panel) return;
 
-      const sentText = state.sentence || "";
+      const aiExamples = (aiData && Array.isArray(aiData.examples)) ? aiData.examples : [];
       let html = "";
 
-      if (sentText) {
-        html += '<div class="lmc-sent-context-card">';
-        html += '  <div class="lmc-dict-hdr">';
-        html += '    <span class="lmc-sent-eyebrow">Current Context</span>';
-        html += '    <div class="lmc-dict-hdr-actions">';
-        html += '      <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="sentence-audio" aria-label="Play sentence audio">' + ICONS.speakerSmClean + "</button>";
-        html += '      <button type="button" class="lmc-circle-btn is-sm" data-lmc-action="copy-sentence" aria-label="Copy sentence">' + ICONS.copy + "</button>";
-        html += "    </div>";
-        html += "  </div>";
-        html += '  <div class="lmc-context-sentence">' + highlightTermInSentence(sentText, state.text) + "</div>";
-        html += "</div>";
+      if (aiExamples.length > 0) {
+        html += '<div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
+        for (let e = 0; e < aiExamples.length; e++) {
+          const raw = String(aiExamples[e] || "").trim();
+          if (!raw) continue;
+          const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+          const targetSent = m ? m[1] : raw;
+          html += '<div class="lmc-sent-item lmc-ai-ex-row">';
+          html += '  <div class="lmc-ai-ex-body">';
+          html += '    <div class="lmc-sent-item-text">' + highlightTermInSentence(targetSent, state.text) + "</div>";
+          if (m && m[2]) {
+            html += '  <div class="lmc-ex-tr">' + escapeHtml(m[2]) + "</div>";
+          }
+          html += "  </div>";
+          html += '  <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-text="' + escapeHtml(cleanZws(targetSent)) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
+          html += "</div>";
+        }
       }
 
       html += '<div class="lmc-rm-label lmc-sent-list-label">Saved Sentences (' + sentencesData.length + ")</div>";
@@ -1384,6 +1738,7 @@
       if (sub) {
         sub.classList.toggle("is-open", aiSettingsOpen);
         sub.setAttribute("aria-hidden", aiSettingsOpen ? "false" : "true");
+        sub.inert = !aiSettingsOpen;
       }
       if (aiSettingsOpen) {
         setPopoverOpen(false);
@@ -1413,6 +1768,7 @@
       if (sub) {
         sub.classList.toggle("is-open", promptEditorOpen);
         sub.setAttribute("aria-hidden", promptEditorOpen ? "false" : "true");
+        sub.inert = !promptEditorOpen;
       }
       if (promptEditorOpen) {
         const ta = cardEl.querySelector('[data-ai-field="system_prompt"]');
@@ -1557,6 +1913,7 @@
             drawerBackPushed = false;
             activeDrawer = null;
             renderEditorCol();
+            renderDictCol();
           });
         }
       } else if (drawerBackPushed && window.LuteMobileBackNav) {
@@ -1564,6 +1921,17 @@
         window.LuteMobileBackNav.popManual("mobile-card-drawer");
       }
       renderEditorCol();
+      renderDictCol();
+      if (activeDrawer) {
+        requestAnimationFrame(function () {
+          const scroller = cardEl
+            ? cardEl.querySelector(isSplitMode() ? ".lmc-left-pane" : ".lmc-body")
+            : null;
+          if (scroller) {
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+          }
+        });
+      }
     }
 
     function runBingSearch(customQuery) {
@@ -1618,9 +1986,11 @@
         if (d && d.part_of_speech && !hasTagCI(state.tags, d.part_of_speech)) {
           state.pendingPosTag = String(d.part_of_speech).trim().slice(0, 20);
         }
+        applyAiAutoFill(d);
         renderHeader();
         renderEditorCol();
         renderDictCol();
+        if (activeTab === "sentences") renderSentencesPanel();
       });
     }
 
@@ -1628,19 +1998,22 @@
       if (!state || isSaving) return;
       isSaving = true;
       const fab = cardEl ? cardEl.querySelector(".lmc-save-fab") : null;
+      const capSave = cardEl ? cardEl.querySelector(".lmc-capsule-save-btn") : null;
       if (fab) fab.classList.add("is-saving");
+      if (capSave) capSave.classList.add("is-saving");
 
       const finalTags = getEffectiveTags();
+      const finalParents = getEffectiveParents();
       const payload = {
         term_id: state.id || undefined,
         lang_id: state.lang_id,
         text: state.text,
         status: state.status || 1,
         translation: state.translation || "",
-        romanization: state.romanization || "",
+        romanization: getEffectiveRomanization(),
         tags: finalTags,
-        parents: Array.isArray(state.parents) ? state.parents : [],
-        sync_status: Boolean(state.sync_status && state.parents && state.parents.length === 1),
+        parents: finalParents,
+        sync_status: Boolean(state.sync_status && finalParents.length === 1),
         image: state.image || ""
       };
       const wasNewMulti = !state.id;
@@ -1655,6 +2028,7 @@
         .then(function (resp) {
           isSaving = false;
           if (fab) fab.classList.remove("is-saving");
+          if (capSave) capSave.classList.remove("is-saving");
           const res = resp.data;
           if (!resp.ok || !res || !res.ok) {
             const detail = (res && res.error) || resp.errorText || "Unknown error";
@@ -1670,6 +2044,7 @@
         .catch(function (err) {
           isSaving = false;
           if (fab) fab.classList.remove("is-saving");
+          if (capSave) capSave.classList.remove("is-saving");
           showToast("Network error: " + (err && err.message ? err.message : "request failed"), 2800);
         });
     }
@@ -1703,9 +2078,12 @@
       const tgt = e.target;
       if (tgt.classList.contains("lmc-translation-input")) {
         state.translation = tgt.value;
+        syncToggleChipStates();
         markDirty();
       } else if (tgt.matches('[data-role="romanization"]')) {
         state.romanization = tgt.value;
+        state.pendingIpa = "";
+        state.ipaDismissed = !cleanZws(tgt.value);
         markDirty();
       } else if (tgt.matches('[data-role="parent-search"]')) {
         const q = cleanZws(tgt.value);
@@ -1758,23 +2136,39 @@
       }
     }
 
+    function handleCardSubmit(e) {
+      if (!state) return;
+      const form = e.target && e.target.closest ? e.target.closest('form[data-lmc-form="search-images"]') : null;
+      if (!form) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const inp = form.querySelector('[data-role="bing-query"]');
+      if (inp && typeof inp.blur === "function") inp.blur();
+      runBingSearch(inp ? inp.value : state.text);
+    }
+
     function handleCardKeydown(e) {
       if (e.key === "Enter" && e.target.classList.contains("lmc-term-edit-input")) {
         e.preventDefault();
+        e.stopPropagation();
         state.text = cleanZws(e.target.value) || state.text;
         editingTitle = false;
         markDirty();
         renderHeader();
       } else if (e.key === "Enter" && e.target.matches('[data-role="new-tag"]')) {
         e.preventDefault();
+        e.stopPropagation();
         const v = cleanZws(e.target.value).slice(0, 20);
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
           markDirty();
           renderEditorCol();
+          renderDictCol();
         }
-      } else if (e.key === "Enter" && e.target.matches('[data-role="bing-query"]')) {
+      } else if ((e.key === "Enter" || e.keyCode === 13) && e.target.matches('[data-role="bing-query"]')) {
         e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.target.blur === "function") e.target.blur();
         runBingSearch(e.target.value);
       }
     }
@@ -1841,7 +2235,29 @@
       if (action === "toggle-delete") { setPopoverOpen(false); setDeleteBarOpen(!deleteBarOpen); return; }
       if (action === "cancel-delete") { setDeleteBarOpen(false); return; }
       if (action === "confirm-delete") { performDelete(); return; }
+      if (action === "toggle-parent") {
+        const effParents = getEffectiveParents();
+        if (effParents.length === 0) return;
+        showingIpa = false;
+        if (!showingParent) {
+          showingParent = true;
+          showingParentIdx = 0;
+        } else if (showingParentIdx + 1 < effParents.length) {
+          showingParentIdx += 1;
+        } else {
+          showingParent = false;
+          showingParentIdx = 0;
+        }
+        renderHeader();
+        return;
+      }
       if (action === "toggle-ipa") {
+        if (showingParent) {
+          showingParent = false;
+          showingParentIdx = 0;
+          renderHeader();
+          return;
+        }
         if (isShowIpaEnabled() && isShortForIpa(state.text) && aiData && aiData.ipa) {
           showingIpa = !showingIpa;
           renderHeader();
@@ -1861,7 +2277,11 @@
         return;
       }
       if (action === "audio") {
-        playTtsAudio(state.text, state.language_name, btn);
+        const effParents = getEffectiveParents();
+        const spoken = (showingParent && effParents.length > 0)
+          ? effParents[showingParentIdx % effParents.length]
+          : state.text;
+        playTtsAudio(spoken, state.language_name, btn);
         return;
       }
       if (action === "sentence-audio") {
@@ -1895,8 +2315,8 @@
         appendToTranslation(def);
         return;
       }
-      if (action === "append-meaning") {
-        appendToTranslation(btn.getAttribute("data-val"));
+      if (action === "toggle-meaning" || action === "append-meaning") {
+        toggleTranslationToken(btn.getAttribute("data-val"));
         return;
       }
       if (action === "toggle-drawer") {
@@ -1911,6 +2331,7 @@
         }
         markDirty();
         renderEditorCol();
+        renderDictCol();
         return;
       }
       if (action === "add-new-tag") {
@@ -1920,6 +2341,7 @@
           state.tags.push(v);
           markDirty();
           renderEditorCol();
+          renderDictCol();
         }
         return;
       }
@@ -1929,12 +2351,18 @@
           state.tags.push(v);
           markDirty();
           renderEditorCol();
+          renderDictCol();
         }
         return;
       }
       if (action === "add-parent" || action === "add-lemma-parent") {
         const p = cleanZws(btn.getAttribute("data-parent") || btn.getAttribute("data-lemma"));
         if (!p) return;
+        if (state.pendingParent && !state.parents.length) {
+          state.parents.push(state.pendingParent);
+        }
+        state.pendingParent = "";
+        state.parentDismissed = false;
         if (!hasTagCI(state.parents, p)) {
           state.parents.push(p);
           if (state.parents.length === 1) {
@@ -1946,7 +2374,9 @@
             }
           }
           markDirty();
+          renderHeader();
           renderEditorCol();
+          renderDictCol();
           showToast("Parent added");
         }
         return;
@@ -1954,9 +2384,17 @@
       if (action === "remove-parent") {
         const rm = cleanZws(btn.getAttribute("data-parent")).toLowerCase();
         state.parents = state.parents.filter(function (p) { return p.toLowerCase() !== rm; });
-        if (state.parents.length !== 1) state.sync_status = false;
+        if (state.pendingParent && state.pendingParent.toLowerCase() === rm) {
+          state.pendingParent = "";
+          state.parentDismissed = true;
+        }
+        if (getEffectiveParents().length !== 1) state.sync_status = false;
+        showingParent = false;
+        showingParentIdx = 0;
         markDirty();
+        renderHeader();
         renderEditorCol();
+        renderDictCol();
         return;
       }
       if (action === "remove-image") {
@@ -2026,6 +2464,8 @@
       const mySeq = ++reqSeq;
       stopAudio();
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       editingTitle = false;
       popoverOpen = false;
       aiSettingsOpen = false;
@@ -2063,19 +2503,32 @@
         image_url: payload.termData?.image_url || null,
         sentence: cleanZws(payload.sentence || ""),
         anchorEl: payload.anchorEl || null,
-        pendingPosTag: ""
+        pendingPosTag: "",
+        pendingParent: "",
+        parentDismissed: false,
+        pendingIpa: "",
+        ipaDismissed: false
       };
       aiData = payload.aiData || null;
       aiLoading = !aiData;
       if (aiData && aiData.part_of_speech && !hasTagCI(state.tags, aiData.part_of_speech)) {
         state.pendingPosTag = String(aiData.part_of_speech).trim().slice(0, 20);
       }
+      if (aiData) applyAiAutoFill(aiData);
 
-      syncFullscreenMount(backdropEl);
-      syncFullscreenMount(cardEl);
+      syncCardFullscreenMount(backdropEl);
+      syncCardFullscreenMount(cardEl);
+      clearFsKeyboardViewport();
+      fsBaseWidth = window.innerWidth || 0;
+      fsBaseHeight = Math.max(
+        window.innerHeight || 0,
+        document.documentElement.clientHeight || 0,
+        (window.visualViewport && Math.round(window.visualViewport.height || 0)) || 0
+      );
       backdropEl.style.display = "block";
       cardEl.style.display = "flex";
       cardEl.classList.remove("is-closing");
+      updateFsSplitMode(true);
       void cardEl.offsetWidth;
       cardEl.classList.add("is-open");
       document.body.classList.add("lute-mob-card-open");
@@ -2106,12 +2559,23 @@
           close({ resume: true });
         });
       }
+      if (activeDrawer) {
+        requestAnimationFrame(function () {
+          const scroller = cardEl
+            ? cardEl.querySelector(isSplitMode() ? ".lmc-left-pane" : ".lmc-body")
+            : null;
+          if (scroller) {
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+          }
+        });
+      }
       if (activeDrawer && !drawerBackPushed && window.LuteMobileBackNav) {
         drawerBackPushed = true;
         window.LuteMobileBackNav.push("mobile-card-drawer", function () {
           drawerBackPushed = false;
           activeDrawer = null;
           renderEditorCol();
+          renderDictCol();
         });
       }
 
@@ -2132,11 +2596,15 @@
           state.image = d.image || "";
           state.image_url = d.image_url || null;
         }
+        if (Array.isArray(d.parents) && d.parents.length > 0) state.pendingParent = "";
+        if (cleanZws(d.romanization)) state.pendingIpa = "";
+        if (aiData) applyAiAutoFill(aiData);
         state.show_romanization = d.show_romanization !== false;
         state.all_tags = Array.isArray(d.all_tags) ? d.all_tags.slice() : [];
         renderNavTabs();
         renderHeader();
         renderEditorCol();
+        renderDictCol();
         renderImagesPanel();
         renderStatusCapsule();
       });
@@ -2150,9 +2618,11 @@
           if (d && d.part_of_speech && !hasTagCI(state.tags, d.part_of_speech)) {
             state.pendingPosTag = String(d.part_of_speech).trim().slice(0, 20);
           }
+          applyAiAutoFill(d);
           renderHeader();
           renderEditorCol();
           renderDictCol();
+          if (activeTab === "sentences") renderSentencesPanel();
         });
       }
 
@@ -2188,6 +2658,7 @@
         backPushed = false;
         window.LuteMobileBackNav.popManual("mobile-term-card");
       }
+      clearFsKeyboardViewport();
       document.body.classList.remove("lute-mob-card-open");
       if (cardEl) {
         cardEl.classList.remove("is-open");
@@ -2201,12 +2672,15 @@
       if (o.resume !== false) {
         playback.resume();
       }
+      clearSelectionBorder();
     }
 
     function syncMount() {
       if (isOpen && cardEl && backdropEl) {
-        syncFullscreenMount(backdropEl);
-        syncFullscreenMount(cardEl);
+        syncCardFullscreenMount(backdropEl);
+        syncCardFullscreenMount(cardEl);
+        updateFsSplitMode(true);
+        syncFsKeyboardViewport();
       }
     }
 
@@ -2363,6 +2837,9 @@
       } else if (o.clearResume) {
         playback.clear();
       }
+      if (!o.keepSelection) {
+        clearSelectionBorder();
+      }
     }
 
     function consumeHoverForLookup() {
@@ -2409,6 +2886,7 @@
       html += '  <div class="lqt-header-actions">';
       html += '    <button type="button" class="lqt-bare-btn lqt-audio-btn" data-lqt-action="audio" aria-label="Play audio">' + ICONS.speaker + "</button>";
       html += '    <button type="button" class="lqt-bare-btn lqt-expand-btn" data-lqt-action="expand" aria-label="Expand dictionary">' + ICONS.expand + "</button>";
+      html += '    <button type="button" class="lqt-bare-btn lqt-close-btn" data-lqt-action="close" aria-label="Close">' + ICONS.close + "</button>";
       html += "  </div>";
       html += "</div>";
 
@@ -2417,14 +2895,13 @@
       if (savedTrans) {
         html += '  <div class="lqt-translation">' + escapeHtml(savedTrans).replace(/\n/g, "<br>") + "</div>";
       } else if (aiTranslations.length > 0) {
-        html += '  <div class="lqt-suggest-list">';
+        html += '  <div class="lqt-suggest-line">';
         for (let i = 0; i < aiTranslations.length; i++) {
           const sug = cleanZws(aiTranslations[i]);
           if (!sug) continue;
-          html += '    <div class="lqt-suggest-row">';
-          html += '      <span class="lqt-suggest-text">' + escapeHtml(sug) + "</span>";
-          html += '      <button type="button" class="lqt-plus-btn" data-lqt-action="add-trans" data-trans="' + escapeHtml(sug) + '" aria-label="Save translation">+</button>';
-          html += "    </div>";
+          html += '    <button type="button" class="lqt-toggle-chip" data-lqt-action="add-trans" data-trans="' + escapeHtml(sug) + '" aria-label="Save translation">';
+          html += '      <span>' + escapeHtml(sug) + '</span><span class="lqt-tc-badge">+</span>';
+          html += "    </button>";
         }
         html += "  </div>";
       } else if (aiLoading) {
@@ -2448,15 +2925,16 @@
         html += "  </div>";
       }
 
-      // Read-only tags + borderless tag icon to jump directly to Expanded Tag drawer
-      html += '  <div class="lqt-tags-row">';
-      html += '    <div class="lqt-tags-list">';
-      for (let j = 0; j < tags.length; j++) {
-        html += '      <span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
+      // Read-only tags (hidden completely when 0 tags; NO tag-edit button)
+      if (tags.length > 0) {
+        html += '  <div class="lqt-tags-row">';
+        html += '    <div class="lqt-tags-list">';
+        for (let j = 0; j < tags.length; j++) {
+          html += '      <span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
+        }
+        html += "    </div>";
+        html += "  </div>";
       }
-      html += "    </div>";
-      html += '    <button type="button" class="lqt-bare-btn lqt-open-tags-btn" data-lqt-action="open-tags" aria-label="Edit tags">' + ICONS.tag + "</button>";
-      html += "  </div>";
       html += "</div>";
 
       // 7 Status circles
@@ -2568,6 +3046,7 @@
       const wid = parseInt(wordEl.getAttribute("data-wid"), 10) || null;
       const statusCls = wordEl.getAttribute("data-status-class") || "";
       const statusNum = parseInt(statusCls.replace(/\D/g, ""), 10) || 0;
+      const ord = wordEl.getAttribute("data-order");
       openInteractive({
         termId: wid,
         langId: parseInt(wordEl.getAttribute("data-lang-id"), 10) || getBookLangId(),
@@ -2576,8 +3055,11 @@
         status: statusNum,
         sentence: extractSentenceFromWord(wordEl),
         anchorEl: wordEl,
-        anchorKey: wordEl.getAttribute("data-order") || wordEl.id || ""
+        anchorKey: ord || wordEl.id || ""
       });
+      if (isOpen && mode === "touch") {
+        applySelectionBorder(ord ? [ord] : []);
+      }
     }
 
     function handleMobileMultiwordSelection(selected, anchorEl) {
@@ -2587,6 +3069,14 @@
       if (!text) return;
       const firstEl = arr[0];
       const useAnchor = anchorEl || firstEl;
+      const orders = [];
+      for (let i = 0; i < arr.length; i++) {
+        const el = arr[i];
+        if (el && el.classList && el.classList.contains("word")) {
+          const o = el.getAttribute("data-order");
+          if (o !== null && o !== "") orders.push(o);
+        }
+      }
       openInteractive({
         termId: null,
         langId: parseInt(firstEl.getAttribute("data-lang-id"), 10) || getBookLangId(),
@@ -2597,6 +3087,9 @@
         anchorEl: useAnchor,
         anchorKey: "mw:" + (firstEl.getAttribute("data-order") || "") + ":" + text
       });
+      if (isOpen && mode === "touch") {
+        applySelectionBorder(orders);
+      }
     }
 
     function sendQuickUpdate(payload) {
@@ -2633,8 +3126,8 @@
         sentence: activeSentence,
         anchorEl: activeEl
       };
-      // Keep video paused while transitioning to Expanded Floating Card!
-      hide({ resume: false });
+      // Keep video paused and selection border visible while transitioning to Expanded Floating Card!
+      hide({ resume: false, keepSelection: true });
       window.LuteMobileTermCard.open(payload, { initialDrawer: initialDrawer || null });
     }
 
@@ -2726,6 +3219,7 @@
           return;
         }
         if (action === "expand") { expandToCard(null); return; }
+        if (action === "close") { hide({ resume: true }); return; }
         if (action === "open-tags") { expandToCard("tags"); return; }
         if (action === "zoom-image") {
           if (currentTerm && currentTerm.image_url) openLightbox(currentTerm.image_url);
@@ -2816,6 +3310,7 @@
       isPointerInside: function () { return isPointerInsideTooltip; },
       applyScale: applyScale,
       syncMount: syncMount,
+      syncSelectionBorder: syncSelectionBorder,
       invalidateCache: invalidateTermCaches,
       scheduleHover: scheduleHover,
       cancelHover: cancelHover,

@@ -205,6 +205,15 @@ function _show_wordframe_url(url) {
 }
 
 function show_term_edit_form(el) {
+  if (
+    (_isUserUsingMobile() || (window.matchMedia && window.matchMedia("(max-width: 980px)").matches)) &&
+    window.LuteQuickTooltip &&
+    typeof window.LuteQuickTooltip.handleMobileWordTap === 'function' &&
+    el && el[0]
+  ) {
+    window.LuteQuickTooltip.handleMobileWordTap(el[0]);
+    return;
+  }
   try {
     const sentEl = el.closest('.textsentence');
     if (sentEl && sentEl.length) {
@@ -503,6 +512,10 @@ function select_ended(el, e) {
   // Handle single word click.
   if (selection_start_el.attr('id') == el.attr('id')) {
     clear_newmultiterm_elements();
+    if (_isUserUsingMobile() || (window.matchMedia && window.matchMedia("(max-width: 980px)").matches)) {
+      _mobile_tap_lookup(el);
+      return;
+    }
     word_clicked(el, e);
     return;
   }
