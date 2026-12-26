@@ -47,6 +47,7 @@
     eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>',
     eyeOff: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>',
     plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
+    plusLg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
     edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>',
     settings: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"></path></svg>',
     chevronRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
@@ -388,6 +389,431 @@
       .catch(function () { return null; });
   }
 
+  function normalizeSenseItem(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    return {
+      id: raw.id != null ? Number(raw.id) : null,
+      term: cleanZws(raw.term || ""),
+      context_hash: raw.context_hash || "",
+      lang_id: raw.lang_id != null ? Number(raw.lang_id) : 0,
+      ai: raw.ai && typeof raw.ai === "object" ? raw.ai : null,
+      translation: cleanZws(raw.user_translation != null ? raw.user_translation : (raw.translation || "")),
+      context_sentence: cleanZws(raw.context_sentence || ""),
+      loading: Boolean(raw.loading)
+    };
+  }
+
+  function fetchTermSenses(term, sentence, langId) {
+    const cleanTerm = cleanZws(term);
+    if (!cleanTerm) return Promise.resolve({ senses: [], match_index: -1 });
+    const lid = parseInt(langId, 10) || getBookLangId();
+    return fetch("/ai/api/senses", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        term: cleanTerm,
+        sentence: cleanZws(sentence),
+        lang_id: lid
+      })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !Array.isArray(d.senses)) return { senses: [], match_index: -1 };
+        const senses = d.senses.map(normalizeSenseItem).filter(Boolean);
+        return {
+          senses: senses,
+          match_index: typeof d.match_index === "number" ? d.match_index : -1
+        };
+      })
+      .catch(function () { return { senses: [], match_index: -1 }; });
+  }
+
+  function createTermSenseApi(term, sentence, langId, langName) {
+    const cleanTerm = cleanZws(term);
+    if (!cleanTerm) return Promise.resolve(null);
+    const lid = parseInt(langId, 10) || getBookLangId();
+    const lname = String(langName || getBookLangName());
+    return fetch("/ai/api/senses/create", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        term: cleanTerm,
+        sentence: cleanZws(sentence),
+        lang_id: lid,
+        language_name: lname
+      })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || d.error || !d.sense) return null;
+        return normalizeSenseItem(d.sense);
+      })
+      .catch(function () { return null; });
+  }
+
+  function regenTermSenseApi(senseId, term, sentence, langName) {
+    if (!senseId) return Promise.resolve(null);
+    return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)) + "/regen", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        term: cleanZws(term),
+        sentence: cleanZws(sentence),
+        language_name: String(langName || getBookLangName())
+      })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || d.error || !d.sense) return null;
+        return normalizeSenseItem(d.sense);
+      })
+      .catch(function () { return null; });
+  }
+
+  function patchSenseTranslationApi(senseId, translation) {
+    if (!senseId) return Promise.resolve(null);
+    return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)), {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_translation: cleanZws(translation) })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+
+  function deleteTermSenseApi(senseId) {
+    if (!senseId) return Promise.resolve(null);
+    return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)), {
+      method: "DELETE",
+      credentials: "same-origin"
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+
+  function restoreTermSenseApi(snapshot) {
+    if (!snapshot) return Promise.resolve(null);
+    return fetch("/ai/api/senses/restore", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ snapshot: snapshot })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || d.error || !d.sense) return null;
+        return normalizeSenseItem(d.sense);
+      })
+      .catch(function () { return null; });
+  }
+
+  function buildMirroredTranslation(pages, fallbackTranslation) {
+    if (!Array.isArray(pages) || pages.length === 0) {
+      return cleanZws(fallbackTranslation || "");
+    }
+    return pages
+      .map(function (p) { return cleanZws(p && p.translation); })
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  function applyLegacyFallbackToPages(pages, legacyWoTranslation) {
+    if (!Array.isArray(pages) || pages.length === 0) return;
+    const legacy = cleanZws(legacyWoTranslation || "");
+    if (!legacy) return;
+    const anyHasTrans = pages.some(function (p) { return Boolean(cleanZws(p && p.translation)); });
+    if (!anyHasTrans) {
+      pages[0].translation = legacy;
+    }
+  }
+
+  function syncSwipeViewportHeight(viewportEl, activeIdx, animate) {
+    if (!viewportEl) return;
+    const slides = viewportEl.querySelectorAll(".lqt-sense-slide, .lmc-sense-slide");
+    if (!slides || slides.length <= 1) {
+      viewportEl.style.transition = "";
+      viewportEl.style.height = "";
+      return;
+    }
+    const idx = Math.max(0, Math.min(slides.length - 1, Number(activeIdx) || 0));
+    const slide = slides[idx];
+    const h = slide ? Math.ceil(slide.offsetHeight) : 0;
+    if (h <= 0) return;
+    if (!animate) {
+      viewportEl.style.transition = "none";
+      viewportEl.style.height = h + "px";
+      void viewportEl.offsetHeight;
+      viewportEl.style.transition = "";
+    } else {
+      viewportEl.style.transition = "height 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+      viewportEl.style.height = h + "px";
+    }
+  }
+
+  function animateSenseDots(dotsRoot, activeIdx, shouldPulse) {
+    if (!dotsRoot) return;
+    const dots = dotsRoot.querySelectorAll(".lqt-dot, .lmc-sense-dot");
+    for (let i = 0; i < dots.length; i++) {
+      const dot = dots[i];
+      const isAct = i === activeIdx;
+      dot.classList.toggle("is-active", isAct);
+      dot.setAttribute("aria-selected", isAct ? "true" : "false");
+      if (dot._switchTimer) {
+        clearTimeout(dot._switchTimer);
+        dot._switchTimer = null;
+      }
+      dot.classList.remove("is-switching");
+      if (isAct && shouldPulse) {
+        void dot.offsetWidth;
+        dot.classList.add("is-switching");
+        dot._switchTimer = setTimeout(function () {
+          dot._switchTimer = null;
+          dot.classList.remove("is-switching");
+        }, 260);
+      }
+    }
+  }
+
+  function attachHorizontalSwipe(containerEl, opts) {
+    if (!containerEl || containerEl.dataset.luteSwipeBound === "1") return;
+    containerEl.dataset.luteSwipeBound = "1";
+    const fullPage = Boolean(opts && opts.fullPage);
+    let dragging = false;
+    let locked = null; // 'h' | 'v' | null
+    let startX = 0;
+    let startY = 0;
+    let lastDx = 0;
+    let lastMoveX = 0;
+    let lastMoveTime = 0;
+    let velocityX = 0;
+    let activePointerId = null;
+    let suppressClickUntil = 0;
+    let overscrollArmed = false;
+    let snapResetTimer = null;
+
+    function getTrack() {
+      return typeof opts.getTrack === "function" ? opts.getTrack() : containerEl;
+    }
+
+    function getIndicator() {
+      return typeof opts.getOverscrollIndicator === "function" ? opts.getOverscrollIndicator() : null;
+    }
+
+    function canCreate() {
+      return typeof opts.canOverscrollCreate === "function" && Boolean(opts.canOverscrollCreate());
+    }
+
+    function resetIndicator() {
+      overscrollArmed = false;
+      const ind = getIndicator();
+      if (ind) {
+        ind.classList.remove("is-visible", "is-armed");
+        ind.style.opacity = "";
+        ind.style.transform = "";
+      }
+    }
+
+    function onMove(ev) {
+      if (!dragging || ev.pointerId !== activePointerId) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (locked === null) {
+        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+          locked = "h";
+        } else {
+          locked = "v";
+          cleanup(false);
+          return;
+        }
+      }
+      if (locked !== "h") return;
+      const count = typeof opts.getCount === "function" ? opts.getCount() : 0;
+      const idx = typeof opts.getIndex === "function" ? opts.getIndex() : 0;
+      const allowCreate = !fullPage && canCreate();
+      if (count <= 1 && !allowCreate) return;
+
+      const now = Date.now();
+      const dt = Math.max(1, now - lastMoveTime);
+      velocityX = (ev.clientX - lastMoveX) / dt;
+      lastMoveX = ev.clientX;
+      lastMoveTime = now;
+
+      let effDx = dx;
+      const atLeftEdge = idx === 0 && dx > 0;
+      const atRightEdge = idx >= Math.max(0, count - 1) && dx < 0;
+
+      if (atRightEdge && allowCreate) {
+        // Elastic resistance while pulling left at the last sense to reveal '+'
+        const pull = Math.abs(dx);
+        const damped = Math.min(76, pull * 0.44);
+        effDx = -damped;
+        const armThreshold = 46;
+        const progress = Math.min(1, damped / armThreshold);
+        const armed = damped >= armThreshold;
+        const ind = getIndicator();
+        if (ind) {
+          ind.classList.add("is-visible");
+          ind.style.opacity = String(Math.min(1, Math.max(0.15, progress * 1.15)).toFixed(2));
+          const shiftX = Math.max(0, 18 - progress * 18);
+          const scale = armed ? 1.12 : (0.72 + progress * 0.28);
+          ind.style.transform = "translate3d(" + shiftX.toFixed(1) + "px, -50%, 0) scale(" + scale.toFixed(2) + ")";
+          if (armed !== overscrollArmed) {
+            ind.classList.toggle("is-armed", armed);
+          }
+        }
+        overscrollArmed = armed;
+      } else {
+        if (overscrollArmed || getIndicator()) {
+          resetIndicator();
+        }
+        if (atLeftEdge || atRightEdge) {
+          effDx = count <= 1 ? 0 : dx * 0.24;
+        }
+      }
+
+      lastDx = effDx;
+      const track = getTrack();
+      if (track) {
+        if (fullPage) {
+          if (snapResetTimer) { clearTimeout(snapResetTimer); snapResetTimer = null; }
+          track.style.transition = "none";
+          track.style.transform = "translate3d(" + effDx.toFixed(1) + "px, 0, 0)";
+        } else {
+          const w = containerEl.offsetWidth || 280;
+          const basePx = -idx * w;
+          track.style.transition = "none";
+          track.style.transform = "translate3d(" + (basePx + effDx).toFixed(1) + "px, 0, 0)";
+        }
+      }
+    }
+
+    function cleanup(commit) {
+      const wasArmed = overscrollArmed;
+      dragging = false;
+      activePointerId = null;
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
+      resetIndicator();
+
+      const track = getTrack();
+      const count = typeof opts.getCount === "function" ? opts.getCount() : 0;
+      const idx = typeof opts.getIndex === "function" ? opts.getIndex() : 0;
+
+      if (commit && locked === "h" && wasArmed && typeof opts.onOverscrollCreate === "function") {
+        suppressClickUntil = Date.now() + 180;
+        if (track && !fullPage) {
+          track.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+          track.style.transform = "translate3d(" + (-idx * 100) + "%, 0, 0)";
+        }
+        opts.onOverscrollCreate();
+        return;
+      }
+
+      if (!commit) {
+        if (track) {
+          if (fullPage) {
+            track.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+            track.style.transform = "translate3d(0, 0, 0)";
+            snapResetTimer = setTimeout(function () {
+              snapResetTimer = null;
+              track.style.transition = "";
+              track.style.transform = "";
+            }, 250);
+          } else if (count >= 1) {
+            track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+            track.style.transform = "translate3d(" + (-idx * 100) + "%, 0, 0)";
+          }
+        }
+        return;
+      }
+
+      const w = containerEl.offsetWidth || 280;
+      const threshold = Math.min(56, Math.max(30, w * 0.18));
+      const isQuickFlick = Math.abs(velocityX) > 0.32 && Math.abs(lastDx) > 16;
+      let nextIdx = idx;
+      if (locked === "h" && count > 1 && (Math.abs(lastDx) > threshold || isQuickFlick)) {
+        if (lastDx < 0 && idx < count - 1) nextIdx = idx + 1;
+        else if (lastDx > 0 && idx > 0) nextIdx = idx - 1;
+      }
+      if (locked === "h" && Math.abs(lastDx) > 10) {
+        suppressClickUntil = Date.now() + 140;
+      }
+
+      if (fullPage) {
+        if (nextIdx !== idx && typeof opts.onChange === "function") {
+          opts.onChange(nextIdx, nextIdx > idx ? 1 : -1);
+        } else if (track) {
+          track.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+          track.style.transform = "translate3d(0, 0, 0)";
+          snapResetTimer = setTimeout(function () {
+            snapResetTimer = null;
+            track.style.transition = "";
+            track.style.transform = "";
+          }, 250);
+        }
+        return;
+      }
+
+      if (track && count >= 1) {
+        track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+        track.style.transform = "translate3d(" + (-nextIdx * 100) + "%, 0, 0)";
+      }
+      if (nextIdx !== idx && typeof opts.onChange === "function") {
+        opts.onChange(nextIdx, nextIdx > idx ? 1 : -1);
+      }
+    }
+
+    function onUp(ev) {
+      if (!dragging || ev.pointerId !== activePointerId) return;
+      cleanup(true);
+    }
+
+    function onCancel(ev) {
+      if (!dragging || ev.pointerId !== activePointerId) return;
+      cleanup(false);
+    }
+
+    containerEl.addEventListener("pointerdown", function (e) {
+      if (e.button && e.button !== 0) return;
+      if (typeof opts.canSwipe === "function" && !opts.canSwipe()) return;
+      const count = typeof opts.getCount === "function" ? opts.getCount() : 0;
+      const allowCreate = !fullPage && canCreate();
+      if (count <= 1 && !allowCreate) return;
+      const tgt = e.target;
+      if (tgt && tgt.closest) {
+        if (tgt.closest("input, textarea, select")) return;
+        const hStrip = tgt.closest(".lqt-suggest-line, .lmc-synonyms-line, .lmc-meta-scroll-row");
+        if (hStrip && hStrip.scrollWidth > hStrip.clientWidth + 4) return;
+      }
+      dragging = true;
+      locked = null;
+      overscrollArmed = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastMoveX = e.clientX;
+      lastMoveTime = Date.now();
+      velocityX = 0;
+      lastDx = 0;
+      activePointerId = e.pointerId;
+      window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+      window.addEventListener("pointerup", onUp, { capture: true, passive: true });
+      window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+    }, { passive: true });
+
+    containerEl.addEventListener("click", function (e) {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
   function updateDomWordsAfterSave(termId, status, forceRefreshPage) {
     if (forceRefreshPage) {
       const bookIdEl = document.getElementById("book_id");
@@ -552,6 +978,10 @@
 
     let state = null;
     let aiData = null;
+    let pages = [];
+    let activePageIdx = 0;
+    let undoSenseData = null;
+    let undoTimer = null;
     let sentencesData = [];
     let sentencesCount = null;
     let bingImages = [];
@@ -574,14 +1004,106 @@
       audio_cache_size: "0 B"
     };
 
-    function showToast(msg, durationMs) {
+    function showToast(msg, durationMs, actionOpts) {
       if (!cardEl) return;
       const t = cardEl.querySelector(".lmc-toast");
       if (!t) return;
-      t.textContent = msg;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      if (actionOpts && actionOpts.label && typeof actionOpts.onAction === "function") {
+        t.classList.add("has-action");
+        t.innerHTML =
+          '<span class="lmc-toast-msg">' + escapeHtml(msg) + "</span>" +
+          '<button type="button" class="lmc-toast-action-btn">' + escapeHtml(actionOpts.label) + "</button>";
+        const btn = t.querySelector(".lmc-toast-action-btn");
+        if (btn) {
+          btn.addEventListener("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            t.classList.remove("is-visible", "has-action");
+            if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+            actionOpts.onAction();
+          });
+        }
+      } else {
+        t.classList.remove("has-action");
+        t.textContent = msg;
+      }
       t.classList.add("is-visible");
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { t.classList.remove("is-visible"); }, durationMs || 1800);
+      toastTimer = setTimeout(function () {
+        t.classList.remove("is-visible", "has-action");
+        toastTimer = null;
+      }, durationMs || 1800);
+    }
+
+    function getActivePage() {
+      if (!Array.isArray(pages) || pages.length === 0) return null;
+      if (activePageIdx < 0) activePageIdx = 0;
+      if (activePageIdx >= pages.length) activePageIdx = pages.length - 1;
+      return pages[activePageIdx];
+    }
+
+    function syncActivePageToState() {
+      const p = getActivePage();
+      if (!p) {
+        aiData = null;
+        aiLoading = false;
+        return;
+      }
+      aiData = p.ai || null;
+      aiLoading = Boolean(p.loading);
+      if (state) {
+        state.translation = p.translation || "";
+        if (aiData && aiData.part_of_speech && !hasTagCI(state.tags, aiData.part_of_speech)) {
+          state.pendingPosTag = String(aiData.part_of_speech).trim().slice(0, 20);
+        }
+        if (aiData) applyAiAutoFill(aiData);
+      }
+    }
+
+    let bodySlideTimer = null;
+
+    function goToPage(idx, dirHint) {
+      if (!Array.isArray(pages) || pages.length === 0) return;
+      const clamped = Math.max(0, Math.min(pages.length - 1, Number(idx) || 0));
+      if (clamped === activePageIdx) return;
+      const prevIdx = activePageIdx;
+      const dir = dirHint === -1 || dirHint === 1 ? dirHint : (clamped > prevIdx ? 1 : -1);
+      activePageIdx = clamped;
+      showingIpa = false;
+      syncActivePageToState();
+      renderHeader();
+      renderEditorCol();
+      renderDictCol();
+      animateSenseDots(cardEl ? cardEl.querySelector(".lute-mob-status-capsule .lmc-sense-dots") : null, activePageIdx, true);
+
+      const bodyEl = cardEl ? cardEl.querySelector(".lmc-body") : null;
+      if (bodyEl) {
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (bodySlideTimer) {
+          clearTimeout(bodySlideTimer);
+          bodySlideTimer = null;
+        }
+        if (reduceMotion) {
+          bodyEl.style.transition = "";
+          bodyEl.style.transform = "";
+          bodyEl.style.opacity = "";
+        } else {
+          const offsetPx = dir > 0 ? 44 : -44;
+          bodyEl.style.transition = "none";
+          bodyEl.style.transform = "translate3d(" + offsetPx + "px, 0, 0)";
+          bodyEl.style.opacity = "0.28";
+          void bodyEl.offsetWidth;
+          bodyEl.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out";
+          bodyEl.style.transform = "translate3d(0, 0, 0)";
+          bodyEl.style.opacity = "1";
+          bodySlideTimer = setTimeout(function () {
+            bodySlideTimer = null;
+            bodyEl.style.transition = "";
+            bodyEl.style.transform = "";
+            bodyEl.style.opacity = "";
+          }, 260);
+        }
+      }
     }
 
     function copyTextToClipboard(text) {
@@ -903,8 +1425,8 @@
         "  </button>",
         "</div>",
 
-        '<div class="lmc-delete-bar">',
-        '  <span class="lmc-delete-msg">Delete this term?</span>',
+        '<div id="exp-delete-popover" class="lmc-delete-popover" role="alertdialog" aria-label="Delete term confirmation">',
+        '  <span class="lmc-delete-msg">Delete term?</span>',
         '  <div class="lmc-delete-actions">',
         '    <button type="button" class="lmc-del-cancel" data-lmc-action="cancel-delete">Cancel</button>',
         '    <button type="button" class="lmc-del-confirm" data-lmc-action="confirm-delete">Delete</button>',
@@ -1085,6 +1607,18 @@
       document.body.appendChild(cardEl);
 
       attachResizeHandles();
+      const bodySwipeEl = cardEl.querySelector(".lmc-body");
+      if (bodySwipeEl) {
+        attachHorizontalSwipe(bodySwipeEl, {
+          fullPage: true,
+          canSwipe: function () {
+            return activeTab === "term" && !popoverOpen && !deleteBarOpen && !aiSettingsOpen && !promptEditorOpen;
+          },
+          getCount: function () { return pages.length; },
+          getIndex: function () { return activePageIdx; },
+          onChange: function (nextIdx, dir) { goToPage(nextIdx, dir); }
+        });
+      }
       cardEl.addEventListener("click", handleCardClick);
       cardEl.addEventListener("input", handleCardInput);
       cardEl.addEventListener("change", handleCardChange);
@@ -1270,6 +1804,8 @@
       }
       if (!removed) next.push(val);
       state.translation = next.join("; ");
+      const activeP = getActivePage();
+      if (activeP) activeP.translation = state.translation;
       markDirty();
       const ta = cardEl ? cardEl.querySelector(".lmc-translation-input") : null;
       if (ta) ta.value = state.translation;
@@ -1315,7 +1851,11 @@
       }
 
       if (delBtn) {
-        delBtn.classList.toggle("is-hidden", !(state.id && Number(state.id) > 0));
+        const isPageDel = Array.isArray(pages) && pages.length >= 2;
+        const canDel = isPageDel || Boolean(state.id && Number(state.id) > 0);
+        delBtn.classList.toggle("is-hidden", !canDel);
+        delBtn.classList.toggle("is-page-delete", isPageDel);
+        delBtn.setAttribute("aria-label", isPageDel ? "Delete this sense" : "Delete term");
       }
     }
 
@@ -1323,12 +1863,25 @@
       if (!cardEl || !state) return;
       const cap = cardEl.querySelector(".lute-mob-status-capsule");
       if (!cap) return;
-      cap.innerHTML =
+      const hasMulti = Array.isArray(pages) && pages.length > 1;
+      const safeIdx = hasMulti ? Math.max(0, Math.min(pages.length - 1, activePageIdx)) : 0;
+      cap.classList.toggle("has-sense-dots", hasMulti);
+      let html =
+        '<div class="lmc-capsule-top-row">' +
         renderStatusCirclesHtml(state.status, 'data-lmc-action="set-status"') +
         '<span class="lmc-capsule-save-wrap">' +
         '  <span class="lmc-capsule-sep" aria-hidden="true"></span>' +
         '  <button type="button" class="lmc-capsule-save-btn" data-lmc-action="save" aria-label="Save changes">' + ICONS.floppy + "</button>" +
-        "</span>";
+        "</span>" +
+        "</div>";
+      if (hasMulti) {
+        html += '<div class="lmc-sense-dots" role="tablist" aria-label="Word senses">';
+        for (let pi = 0; pi < pages.length; pi++) {
+          html += '  <button type="button" class="lmc-sense-dot' + (pi === safeIdx ? " is-active" : "") + '" data-lmc-action="go-page" data-page-idx="' + pi + '" aria-label="Sense ' + (pi + 1) + '" aria-selected="' + (pi === safeIdx ? "true" : "false") + '"></button>';
+        }
+        html += "</div>";
+      }
+      cap.innerHTML = html;
     }
 
     function getEffectiveTags() {
@@ -1454,13 +2007,12 @@
       const ai = aiData;
       let html = "";
 
-      // Definition + 1-line scrollable synonyms (NO italic notes inside, NO Sentence block, NO Examples)
+      // Definition + 1-line scrollable synonyms (full-page swipe handled on .lmc-body)
       html += '<div class="lmc-dict-card">';
       html += '  <div class="lmc-dict-hdr">';
       html += '    <span class="lmc-dict-title">Definition</span>';
       html += '    <div class="lmc-dict-hdr-actions">';
-      html += '      <button type="button" class="lmc-mini-icon-btn" data-lmc-action="copy-def" aria-label="Copy definition">' + ICONS.copy + "</button>";
-      html += '      <button type="button" class="lmc-mini-icon-btn" data-lmc-action="regen-ai" aria-label="Regenerate AI">' + ICONS.refresh + "</button>";
+      html += '      <button type="button" class="lmc-circle-btn is-sm lmc-add-sense-icon-btn" data-lmc-action="add-sense" aria-label="Add new sense">' + ICONS.plus + "</button>";
       html += "    </div>";
       html += "  </div>";
       if (aiLoading) {
@@ -1487,7 +2039,7 @@
 
       // Context & Notes card (replaces old italic notes line)
       if (!aiLoading && ai && cleanZws(ai.notes)) {
-        html += '<div class="lmc-dict-card">';
+        html += '<div class="lmc-dict-card lmc-context-notes-card">';
         html += '  <div class="lmc-dict-title">Context &amp; Notes</div>';
         html += '  <div class="lmc-context-notes-text">' + escapeHtml(cleanZws(ai.notes)) + "</div>";
         html += "</div>";
@@ -1887,8 +2439,8 @@
     function setDeleteBarOpen(flag) {
       if (!cardEl) return;
       deleteBarOpen = Boolean(flag);
-      const bar = cardEl.querySelector(".lmc-delete-bar");
-      if (bar) bar.classList.toggle("is-open", deleteBarOpen);
+      const pop = cardEl.querySelector("#exp-delete-popover");
+      if (pop) pop.classList.toggle("is-open", deleteBarOpen);
       if (deleteBarOpen) {
         if (!deleteBackPushed && window.LuteMobileBackNav) {
           deleteBackPushed = true;
@@ -1969,24 +2521,186 @@
         showToast("Already in translation");
         return;
       }
+      const activeP = getActivePage();
+      if (activeP) activeP.translation = state.translation;
       markDirty();
       renderEditorCol();
       showToast("Added");
     }
 
+    function addNewSensePage() {
+      if (!state) return;
+      if (pages.some(function (p) { return p && p.loading; })) return;
+      const placeholder = {
+        id: null,
+        term: state.text,
+        context_hash: "",
+        lang_id: state.lang_id,
+        ai: null,
+        translation: "",
+        context_sentence: state.sentence || "",
+        loading: true
+      };
+      pages.push(placeholder);
+      activePageIdx = pages.length - 1;
+      showingIpa = false;
+      syncActivePageToState();
+      renderHeader();
+      renderEditorCol();
+      renderDictCol();
+      renderStatusCapsule();
+      const mySeq = reqSeq;
+      createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
+        if (!isOpen || mySeq !== reqSeq) return;
+        const idx = pages.indexOf(placeholder);
+        if (sense) {
+          sense.translation = placeholder.translation || sense.translation || "";
+          if (idx !== -1) pages[idx] = sense;
+          else pages.push(sense);
+          activePageIdx = idx !== -1 ? idx : pages.length - 1;
+          syncActivePageToState();
+          renderHeader();
+          renderEditorCol();
+          renderDictCol();
+          renderStatusCapsule();
+          if (activeTab === "sentences") renderSentencesPanel();
+        } else {
+          if (idx !== -1) pages.splice(idx, 1);
+          activePageIdx = Math.max(0, Math.min(activePageIdx, pages.length - 1));
+          syncActivePageToState();
+          renderHeader();
+          renderEditorCol();
+          renderDictCol();
+          renderStatusCapsule();
+          showToast("Could not add sense", 2200);
+        }
+      });
+    }
+
+    function syncMirrorToLuteDb() {
+      if (!state || !state.id) return Promise.resolve(null);
+      const mirrored = buildMirroredTranslation(pages, state.translation);
+      return fetch("/read/quick_term_update", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          term_id: state.id,
+          lang_id: state.lang_id,
+          text: state.text,
+          translation: mirrored
+        })
+      })
+        .then(parseFetchResponse)
+        .then(function (resp) {
+          if (resp.ok && resp.data && resp.data.ok) {
+            invalidateTermCaches(state.id);
+          }
+          return resp;
+        })
+        .catch(function () { return null; });
+    }
+
+    function deleteCurrentSensePage() {
+      if (!state || !Array.isArray(pages) || pages.length < 2) return;
+      const delIdx = activePageIdx;
+      const targetPage = pages[delIdx];
+      if (!targetPage) return;
+
+      pages.splice(delIdx, 1);
+      activePageIdx = Math.max(0, Math.min(delIdx, pages.length - 1));
+      showingIpa = false;
+      syncActivePageToState();
+      renderHeader();
+      renderEditorCol();
+      renderDictCol();
+      renderStatusCapsule();
+
+      if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
+      undoSenseData = null;
+
+      const doSync = function (snapshot) {
+        undoSenseData = snapshot ? { snapshot: snapshot, prevIdx: delIdx } : null;
+        syncMirrorToLuteDb();
+        showToast("Acepción eliminada", 4000, snapshot ? {
+          label: "Deshacer",
+          onAction: function () {
+            if (!undoSenseData || !undoSenseData.snapshot) return;
+            const snap = undoSenseData.snapshot;
+            undoSenseData = null;
+            restoreTermSenseApi(snap).then(function (restored) {
+              if (!restored || !isOpen) return;
+              // Re-insert in chronological id ASC order
+              let insertAt = pages.length;
+              for (let i = 0; i < pages.length; i++) {
+                if (pages[i].id && restored.id && pages[i].id > restored.id) {
+                  insertAt = i;
+                  break;
+                }
+              }
+              pages.splice(insertAt, 0, restored);
+              activePageIdx = insertAt;
+              syncActivePageToState();
+              renderHeader();
+              renderEditorCol();
+              renderDictCol();
+              renderStatusCapsule();
+              syncMirrorToLuteDb();
+            });
+          }
+        } : null);
+      };
+
+      if (targetPage.id) {
+        deleteTermSenseApi(targetPage.id).then(function (res) {
+          doSync(res && res.deleted ? res.deleted : null);
+        });
+      } else {
+        doSync(null);
+      }
+    }
+
     function regenerateAi() {
       if (!state) return;
+      const curPage = getActivePage();
+      const mySeq = reqSeq;
+
+      if (curPage && curPage.id) {
+        curPage.loading = true;
+        aiLoading = true;
+        renderDictCol();
+        regenTermSenseApi(curPage.id, state.text, state.sentence || curPage.context_sentence, state.language_name).then(function (updated) {
+          if (!isOpen || mySeq !== reqSeq) return;
+          curPage.loading = false;
+          if (updated) {
+            curPage.ai = updated.ai;
+            curPage.context_hash = updated.context_hash;
+            curPage.context_sentence = updated.context_sentence;
+          }
+          syncActivePageToState();
+          renderHeader();
+          renderEditorCol();
+          renderDictCol();
+          if (activeTab === "sentences") renderSentencesPanel();
+        });
+        return;
+      }
+
       aiLoading = true;
       renderDictCol();
-      const mySeq = reqSeq;
-      fetchAiLookup(state.text, state.sentence, state.lang_id, state.language_name, true).then(function (d) {
+      createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
         if (!isOpen || mySeq !== reqSeq) return;
         aiLoading = false;
-        aiData = d;
-        if (d && d.part_of_speech && !hasTagCI(state.tags, d.part_of_speech)) {
-          state.pendingPosTag = String(d.part_of_speech).trim().slice(0, 20);
+        if (sense) {
+          if (curPage) {
+            sense.translation = curPage.translation || sense.translation || "";
+            pages[activePageIdx] = sense;
+          } else {
+            pages = [sense];
+            activePageIdx = 0;
+          }
+          syncActivePageToState();
         }
-        applyAiAutoFill(d);
         renderHeader();
         renderEditorCol();
         renderDictCol();
@@ -2002,14 +2716,25 @@
       if (fab) fab.classList.add("is-saving");
       if (capSave) capSave.classList.add("is-saving");
 
+      const activeP = getActivePage();
+      if (activeP) activeP.translation = cleanZws(state.translation);
+
+      const patchPromises = [];
+      for (let i = 0; i < pages.length; i++) {
+        if (pages[i] && pages[i].id) {
+          patchPromises.push(patchSenseTranslationApi(pages[i].id, pages[i].translation));
+        }
+      }
+
       const finalTags = getEffectiveTags();
       const finalParents = getEffectiveParents();
+      const mirroredTranslation = buildMirroredTranslation(pages, state.translation);
       const payload = {
         term_id: state.id || undefined,
         lang_id: state.lang_id,
         text: state.text,
         status: state.status || 1,
-        translation: state.translation || "",
+        translation: mirroredTranslation,
         romanization: getEffectiveRomanization(),
         tags: finalTags,
         parents: finalParents,
@@ -2018,11 +2743,13 @@
       };
       const wasNewMulti = !state.id;
 
-      fetch("/read/mobile_term_save", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+      Promise.all(patchPromises).then(function () {
+        return fetch("/read/mobile_term_save", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
       })
         .then(parseFetchResponse)
         .then(function (resp) {
@@ -2078,6 +2805,8 @@
       const tgt = e.target;
       if (tgt.classList.contains("lmc-translation-input")) {
         state.translation = tgt.value;
+        const activeP = getActivePage();
+        if (activeP) activeP.translation = tgt.value;
         syncToggleChipStates();
         markDirty();
       } else if (tgt.matches('[data-role="romanization"]')) {
@@ -2179,6 +2908,9 @@
         if (popoverOpen && !e.target.closest("#exp-settings-popover") && !e.target.closest("#exp-settings-btn")) {
           setPopoverOpen(false);
         }
+        if (deleteBarOpen && !e.target.closest("#exp-delete-popover") && !e.target.closest("#exp-delete-btn")) {
+          setDeleteBarOpen(false);
+        }
         return;
       }
       e.preventDefault();
@@ -2187,7 +2919,7 @@
 
       if (action === "close") { close({ resume: true }); return; }
       if (action === "switch-tab") { switchTab(btn.getAttribute("data-tab")); return; }
-      if (action === "toggle-popover") { setPopoverOpen(!popoverOpen); return; }
+      if (action === "toggle-popover") { setDeleteBarOpen(false); setPopoverOpen(!popoverOpen); return; }
       if (action === "open-ai-settings") { setAiSettingsOpen(true); return; }
       if (action === "close-ai-settings") { setAiSettingsOpen(false); return; }
       if (action === "save-ai-settings") { saveAiSettingsFull(); return; }
@@ -2232,9 +2964,19 @@
         clearCacheAction(btn.getAttribute("data-cache"));
         return;
       }
-      if (action === "toggle-delete") { setPopoverOpen(false); setDeleteBarOpen(!deleteBarOpen); return; }
+      if (action === "toggle-delete") {
+        setPopoverOpen(false);
+        if (Array.isArray(pages) && pages.length >= 2) {
+          deleteCurrentSensePage();
+        } else {
+          setDeleteBarOpen(!deleteBarOpen);
+        }
+        return;
+      }
       if (action === "cancel-delete") { setDeleteBarOpen(false); return; }
       if (action === "confirm-delete") { performDelete(); return; }
+      if (action === "go-page") { goToPage(parseInt(btn.getAttribute("data-page-idx"), 10)); return; }
+      if (action === "add-sense") { addNewSensePage(); return; }
       if (action === "toggle-parent") {
         const effParents = getEffectiveParents();
         if (effParents.length === 0) return;
@@ -2493,6 +3235,7 @@
         language_name: payload.termData?.language_name || payload.langName || getBookLangName(),
         status: Number(payload.termData?.status ?? payload.status ?? 0) || 1,
         translation: cleanZws(payload.termData?.translation || ""),
+        legacyTranslation: cleanZws(payload.termData?.translation || ""),
         romanization: cleanZws(payload.termData?.romanization || ""),
         show_romanization: payload.termData?.show_romanization !== false,
         tags: Array.isArray(payload.termData?.tags) ? payload.termData.tags.slice() : [],
@@ -2509,12 +3252,23 @@
         pendingIpa: "",
         ipaDismissed: false
       };
-      aiData = payload.aiData || null;
-      aiLoading = !aiData;
-      if (aiData && aiData.part_of_speech && !hasTagCI(state.tags, aiData.part_of_speech)) {
-        state.pendingPosTag = String(aiData.part_of_speech).trim().slice(0, 20);
+
+      const hasPassedPages = Array.isArray(payload.pages) && payload.pages.length > 0;
+      if (hasPassedPages) {
+        pages = payload.pages.map(function (p) { return Object.assign({}, p); });
+        activePageIdx = Math.max(0, Math.min(pages.length - 1, Number(payload.activePageIdx) || 0));
+        applyLegacyFallbackToPages(pages, state.legacyTranslation);
+        syncActivePageToState();
+      } else {
+        pages = [];
+        activePageIdx = 0;
+        aiData = payload.aiData || null;
+        aiLoading = !aiData;
+        if (aiData && aiData.part_of_speech && !hasTagCI(state.tags, aiData.part_of_speech)) {
+          state.pendingPosTag = String(aiData.part_of_speech).trim().slice(0, 20);
+        }
+        if (aiData) applyAiAutoFill(aiData);
       }
-      if (aiData) applyAiAutoFill(aiData);
 
       syncCardFullscreenMount(backdropEl);
       syncCardFullscreenMount(cardEl);
@@ -2588,7 +3342,13 @@
         state.language_name = d.language_name || state.language_name;
         if (d.status > 0) state.status = d.status;
         if (!isDirty) {
-          state.translation = d.translation || "";
+          state.legacyTranslation = cleanZws(d.translation || "");
+          if (pages.length > 0) {
+            applyLegacyFallbackToPages(pages, state.legacyTranslation);
+            syncActivePageToState();
+          } else {
+            state.translation = d.translation || "";
+          }
           state.romanization = d.romanization || "";
           state.tags = Array.isArray(d.tags) ? d.tags.slice() : [];
           state.parents = Array.isArray(d.parents) ? d.parents.slice() : [];
@@ -2609,20 +3369,51 @@
         renderStatusCapsule();
       });
 
-      // Fetch AI if missing
-      if (!aiData) {
-        fetchAiLookup(state.text, state.sentence, state.lang_id, state.language_name, false).then(function (d) {
+      // Fetch senses list if not passed from Mini Tooltip
+      if (!hasPassedPages) {
+        fetchTermSenses(state.text, state.sentence, state.lang_id).then(function (res) {
           if (!isOpen || mySeq !== reqSeq) return;
-          aiLoading = false;
-          aiData = d;
-          if (d && d.part_of_speech && !hasTagCI(state.tags, d.part_of_speech)) {
-            state.pendingPosTag = String(d.part_of_speech).trim().slice(0, 20);
+          if (res && Array.isArray(res.senses) && res.senses.length > 0) {
+            pages = res.senses;
+            activePageIdx = res.match_index >= 0 ? res.match_index : 0;
+            applyLegacyFallbackToPages(pages, state.legacyTranslation);
+            syncActivePageToState();
+            renderHeader();
+            renderEditorCol();
+            renderDictCol();
+            renderStatusCapsule();
+            if (activeTab === "sentences") renderSentencesPanel();
+          } else {
+            const placeholder = {
+              id: null,
+              term: state.text,
+              context_hash: "",
+              lang_id: state.lang_id,
+              ai: null,
+              translation: state.legacyTranslation || "",
+              context_sentence: state.sentence || "",
+              loading: true
+            };
+            pages = [placeholder];
+            activePageIdx = 0;
+            syncActivePageToState();
+            renderDictCol();
+            createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
+              if (!isOpen || mySeq !== reqSeq) return;
+              if (sense) {
+                sense.translation = placeholder.translation || sense.translation || "";
+                pages = [sense];
+                activePageIdx = 0;
+              } else {
+                placeholder.loading = false;
+              }
+              syncActivePageToState();
+              renderHeader();
+              renderEditorCol();
+              renderDictCol();
+              if (activeTab === "sentences") renderSentencesPanel();
+            });
           }
-          applyAiAutoFill(d);
-          renderHeader();
-          renderEditorCol();
-          renderDictCol();
-          if (activeTab === "sentences") renderSentencesPanel();
         });
       }
 
@@ -2643,6 +3434,8 @@
       const o = opts || {};
       if (!isOpen) return;
       isOpen = false;
+      undoSenseData = null;
+      if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
       stopAudio();
       closeLightbox();
       setPromptEditorOpen(false);
@@ -2711,10 +3504,214 @@
 
     let currentTerm = null;
     let currentAi = null;
+    let pages = [];
+    let activePageIdx = 0;
+    let sensesLoaded = false;
     let aiLoading = false;
     let showingIpa = false;
     let activeSentence = "";
     let pendingPosTag = "";
+    let swipeUndoEl = null;
+    let swipeUndoTimer = null;
+    let pendingSwipeCreate = null;
+
+    function hideSwipeUndoToast() {
+      if (swipeUndoTimer) {
+        clearTimeout(swipeUndoTimer);
+        swipeUndoTimer = null;
+      }
+      if (swipeUndoEl) {
+        swipeUndoEl.classList.remove("is-visible");
+        swipeUndoEl.style.display = "none";
+      }
+    }
+
+    function positionSwipeUndoToast() {
+      if (!swipeUndoEl || !swipeUndoEl.classList.contains("is-visible") || !tipEl || !isOpen) return;
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      const tipRect = tipEl.getBoundingClientRect();
+      swipeUndoEl.style.display = "inline-flex";
+      swipeUndoEl.style.visibility = "hidden";
+      swipeUndoEl.style.bottom = "";
+      swipeUndoEl.style.top = "0px";
+      swipeUndoEl.style.left = "0px";
+      const tw = swipeUndoEl.offsetWidth || 164;
+      const th = swipeUndoEl.offsetHeight || 36;
+      const pad = 10;
+      let left = tipRect.left + (tipRect.width / 2) - (tw / 2);
+      left = Math.max(pad, Math.min(vw - tw - pad, left));
+
+      const isAbove = tipEl.classList.contains("lqt-above");
+      let top = isAbove ? (tipRect.top - th - 8) : (tipRect.bottom + 8);
+      if (top < pad || top + th > vh - pad) {
+        // Fallback to bottom edge of viewport if it doesn't fit on the opposite side
+        top = Math.max(pad, vh - th - 16);
+      }
+      swipeUndoEl.style.left = Math.round(left) + "px";
+      swipeUndoEl.style.top = Math.round(top) + "px";
+      swipeUndoEl.style.visibility = "visible";
+    }
+
+    function showSwipeUndoToast(onUndo) {
+      if (!swipeUndoEl) {
+        swipeUndoEl = document.createElement("div");
+        swipeUndoEl.id = "lute-lqt-undo-toast";
+        swipeUndoEl.className = "lqt-undo-toast";
+        swipeUndoEl.setAttribute("role", "status");
+        swipeUndoEl.setAttribute("aria-live", "polite");
+        swipeUndoEl.innerHTML =
+          '<span class="lqt-undo-label">New sense</span>' +
+          '<span class="lqt-undo-sep" aria-hidden="true">·</span>' +
+          '<button type="button" class="lqt-undo-btn">Undo</button>';
+        swipeUndoEl.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+        swipeUndoEl.addEventListener("click", function (e) {
+          e.stopPropagation();
+          const btn = e.target && e.target.closest ? e.target.closest(".lqt-undo-btn") : null;
+          if (!btn) return;
+          e.preventDefault();
+          const cb = swipeUndoEl._onUndo;
+          swipeUndoEl._onUndo = null;
+          hideSwipeUndoToast();
+          if (typeof cb === "function") cb();
+        });
+        document.body.appendChild(swipeUndoEl);
+      }
+      syncFullscreenMount(swipeUndoEl);
+      swipeUndoEl._onUndo = onUndo;
+      if (swipeUndoTimer) clearTimeout(swipeUndoTimer);
+      swipeUndoEl.classList.remove("is-visible");
+      swipeUndoEl.style.display = "inline-flex";
+      swipeUndoEl.classList.add("is-visible");
+      positionSwipeUndoToast();
+      swipeUndoTimer = setTimeout(function () {
+        swipeUndoTimer = null;
+        if (swipeUndoEl) swipeUndoEl._onUndo = null;
+        hideSwipeUndoToast();
+      }, 4000);
+    }
+
+    function getActivePage() {
+      if (!Array.isArray(pages) || pages.length === 0) return null;
+      if (activePageIdx < 0) activePageIdx = 0;
+      if (activePageIdx >= pages.length) activePageIdx = pages.length - 1;
+      return pages[activePageIdx];
+    }
+
+    function goToPage(idx) {
+      if (!Array.isArray(pages) || pages.length === 0) return;
+      const clamped = Math.max(0, Math.min(pages.length - 1, Number(idx) || 0));
+      if (clamped === activePageIdx) return;
+      activePageIdx = clamped;
+      showingIpa = false;
+      const p = getActivePage();
+      currentAi = p ? p.ai : null;
+      aiLoading = Boolean(p && p.loading);
+
+      // Update mini tooltip carousel smoothly in-place without rebuilding DOM
+      const swipeVp = tipEl ? tipEl.querySelector(".lqt-swipe-viewport") : null;
+      const track = swipeVp ? swipeVp.querySelector(".lqt-swipe-track") : null;
+      const slides = track ? track.querySelectorAll(".lqt-sense-slide") : null;
+      if (tipEl && swipeVp && track && slides && slides.length === pages.length) {
+        track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+        track.style.transform = "translate3d(" + (-activePageIdx * 100) + "%, 0, 0)";
+        syncSwipeViewportHeight(swipeVp, activePageIdx, true);
+        animateSenseDots(tipEl.querySelector(".lqt-dots"), activePageIdx, true);
+
+        const termBtn = tipEl.querySelector(".lqt-term-toggle");
+        if (termBtn && currentTerm) {
+          const termText = cleanZws(currentTerm.text);
+          const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(termText) && currentAi && currentAi.ipa);
+          termBtn.textContent = termText;
+          termBtn.classList.remove("is-showing-ipa");
+          termBtn.classList.toggle("has-ipa", canIpa);
+        }
+        return;
+      }
+
+      renderInteractive(false);
+    }
+
+    function addNewSensePage(opts) {
+      const o = opts || {};
+      if (!currentTerm) return;
+      if (pages.some(function (p) { return p && p.loading; })) return;
+      const myReq = activeRequestId;
+      const prevIdx = activePageIdx;
+      const placeholder = {
+        id: null,
+        term: currentTerm.text,
+        context_hash: "",
+        lang_id: currentTerm.lang_id,
+        ai: null,
+        translation: "",
+        context_sentence: activeSentence || "",
+        loading: true
+      };
+      const createToken = {
+        placeholder: placeholder,
+        createdSense: null,
+        cancelled: false
+      };
+      pendingSwipeCreate = createToken;
+
+      pages.push(placeholder);
+      activePageIdx = pages.length - 1;
+      showingIpa = false;
+      currentAi = null;
+      aiLoading = true;
+      renderInteractive(false);
+
+      if (o.fromSwipe) {
+        showSwipeUndoToast(function () {
+          createToken.cancelled = true;
+          const targetObj = createToken.createdSense || createToken.placeholder;
+          const rmIdx = pages.indexOf(targetObj);
+          if (rmIdx !== -1) {
+            pages.splice(rmIdx, 1);
+          }
+          if (createToken.createdSense && createToken.createdSense.id) {
+            deleteTermSenseApi(createToken.createdSense.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id);
+          }
+          if (isOpen && mode === "touch" && myReq === activeRequestId) {
+            activePageIdx = Math.max(0, Math.min(prevIdx, pages.length - 1));
+            const p = getActivePage();
+            currentAi = p ? p.ai : null;
+            aiLoading = Boolean(p && p.loading);
+            renderInteractive(false);
+          }
+        });
+      }
+
+      createTermSenseApi(currentTerm.text, activeSentence, currentTerm.lang_id, currentTerm.language_name).then(function (sense) {
+        if (createToken.cancelled) {
+          if (sense && sense.id) {
+            deleteTermSenseApi(sense.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id);
+          }
+          return;
+        }
+        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+        const idx = pages.indexOf(placeholder);
+        if (sense) {
+          createToken.createdSense = sense;
+          if (idx !== -1) pages[idx] = sense;
+          else pages.push(sense);
+          activePageIdx = idx !== -1 ? idx : pages.length - 1;
+          currentAi = sense.ai || null;
+          aiLoading = false;
+        } else {
+          if (idx !== -1) pages.splice(idx, 1);
+          activePageIdx = Math.max(0, Math.min(activePageIdx, pages.length - 1));
+          const p = getActivePage();
+          currentAi = p ? p.ai : null;
+          aiLoading = Boolean(p && p.loading);
+          hideSwipeUndoToast();
+        }
+        renderInteractive(false);
+      });
+    }
 
     function isHoverAutoPauseEnabled() {
       try {
@@ -2796,6 +3793,7 @@
       tipEl.style.left = Math.round(left) + "px";
       tipEl.style.top = Math.round(top) + "px";
       tipEl.style.visibility = "visible";
+      positionSwipeUndoToast();
     }
 
     function hide(opts) {
@@ -2803,6 +3801,8 @@
       const wasTouch = mode === "touch";
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
       if (hideHoverTimer) { clearTimeout(hideHoverTimer); hideHoverTimer = null; }
+      hideSwipeUndoToast();
+      pendingSwipeCreate = null;
       stopAudio();
       isPointerInsideTooltip = false;
       fetchSeq += 1;
@@ -2813,6 +3813,9 @@
       activeEl = null;
       currentTerm = null;
       currentAi = null;
+      pages = [];
+      activePageIdx = 0;
+      sensesLoaded = false;
       aiLoading = false;
       showingIpa = false;
       pendingPosTag = "";
@@ -2868,10 +3871,12 @@
     function renderInteractive(animate) {
       if (!tipEl || !currentTerm) return;
       const t = currentTerm;
-      const ai = currentAi;
+      const page = getActivePage();
+      const ai = page ? page.ai : currentAi;
+      const pageLoading = page ? Boolean(page.loading) : Boolean(aiLoading);
       const termText = cleanZws(t.text);
       const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(termText) && ai && ai.ipa);
-      const savedTrans = cleanZws(t.translation);
+      const savedTrans = page ? cleanZws(page.translation) : cleanZws(t.translation);
       const aiTranslations = (ai && Array.isArray(ai.translations)) ? ai.translations.slice(0, 3) : [];
       const briefDef = (ai && ai.contextual_meaning) ? cleanZws(ai.contextual_meaning) : "";
       const tags = Array.isArray(t.tags) ? t.tags.slice() : [];
@@ -2890,52 +3895,80 @@
       html += "  </div>";
       html += "</div>";
 
-      // Translations (symmetric left-aligned, NO blue box)
-      html += '<div class="lqt-body">';
-      if (savedTrans) {
-        html += '  <div class="lqt-translation">' + escapeHtml(savedTrans).replace(/\n/g, "<br>") + "</div>";
-      } else if (aiTranslations.length > 0) {
-        html += '  <div class="lqt-suggest-line">';
-        for (let i = 0; i < aiTranslations.length; i++) {
-          const sug = cleanZws(aiTranslations[i]);
-          if (!sug) continue;
-          html += '    <button type="button" class="lqt-toggle-chip" data-lqt-action="add-trans" data-trans="' + escapeHtml(sug) + '" aria-label="Save translation">';
-          html += '      <span>' + escapeHtml(sug) + '</span><span class="lqt-tc-badge">+</span>';
-          html += "    </button>";
-        }
-        html += "  </div>";
-      } else if (aiLoading) {
-        html += '  <div class="lqt-shimmer lqt-shimmer-line"></div>';
-      }
+      // Swipeable Body (multi-sense side-by-side carousel: translation + definition)
+      const slideList = (Array.isArray(pages) && pages.length > 0)
+        ? pages
+        : [{ ai: ai, translation: savedTrans, loading: pageLoading }];
+      const safeIdx = Math.max(0, Math.min(slideList.length - 1, activePageIdx));
 
-      // Brief definition + Thumbnail
-      if (briefDef || t.image_url || aiLoading) {
-        html += '  <div class="lqt-def-row">';
-        html += '    <div class="lqt-def-col">';
-        if (briefDef) {
-          html += '      <div class="lqt-definition">' + escapeHtml(briefDef) + "</div>";
-        } else if (aiLoading) {
-          html += '      <div class="lqt-shimmer lqt-shimmer-def"></div>';
-          html += '      <div class="lqt-shimmer lqt-shimmer-def short"></div>';
-        }
-        html += "    </div>";
-        if (t.image_url) {
-          html += '    <img class="lqt-thumb" src="' + escapeHtml(t.image_url) + '" data-lqt-action="zoom-image" alt="Term image">';
-        }
-        html += "  </div>";
-      }
+      html += '<div class="lqt-swipe-viewport">';
+      html += '<div class="lqt-overscroll-add" aria-hidden="true">' + ICONS.plus + "</div>";
+      html += '<div class="lqt-body lqt-swipe-track" style="transform: translate3d(' + (-safeIdx * 100) + '%, 0, 0);">';
+      for (let pi = 0; pi < slideList.length; pi++) {
+        const sp = slideList[pi] || {};
+        const spAi = sp.ai || null;
+        const spLoading = Boolean(sp.loading);
+        const spTrans = cleanZws(sp.translation);
+        const spAiTrans = (spAi && Array.isArray(spAi.translations)) ? spAi.translations.slice(0, 3) : [];
+        const spBriefDef = (spAi && spAi.contextual_meaning) ? cleanZws(spAi.contextual_meaning) : "";
 
-      // Read-only tags (hidden completely when 0 tags; NO tag-edit button)
-      if (tags.length > 0) {
-        html += '  <div class="lqt-tags-row">';
-        html += '    <div class="lqt-tags-list">';
-        for (let j = 0; j < tags.length; j++) {
-          html += '      <span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
+        html += '  <div class="lqt-sense-slide">';
+        if (spTrans) {
+          html += '    <div class="lqt-translation">' + escapeHtml(spTrans).replace(/\n/g, "<br>") + "</div>";
+        } else if (spAiTrans.length > 0 && !spLoading) {
+          html += '    <div class="lqt-suggest-line">';
+          for (let i = 0; i < spAiTrans.length; i++) {
+            const sug = cleanZws(spAiTrans[i]);
+            if (!sug) continue;
+            html += '      <button type="button" class="lqt-toggle-chip" data-lqt-action="add-trans" data-trans="' + escapeHtml(sug) + '" aria-label="Save translation">';
+            html += '        <span>' + escapeHtml(sug) + '</span><span class="lqt-tc-badge">+</span>';
+            html += "      </button>";
+          }
+          html += "    </div>";
+        } else if (spLoading) {
+          html += '    <div class="lqt-shimmer lqt-shimmer-line"></div>';
         }
-        html += "    </div>";
+
+        // Brief definition + Thumbnail
+        if (spBriefDef || t.image_url || spLoading) {
+          html += '    <div class="lqt-def-row">';
+          html += '      <div class="lqt-def-col">';
+          if (spBriefDef && !spLoading) {
+            html += '        <div class="lqt-definition">' + escapeHtml(spBriefDef) + "</div>";
+          } else if (spLoading) {
+            html += '        <div class="lqt-shimmer lqt-shimmer-def"></div>';
+            html += '        <div class="lqt-shimmer lqt-shimmer-def short"></div>';
+          }
+          html += "      </div>";
+          if (t.image_url) {
+            html += '      <img class="lqt-thumb" src="' + escapeHtml(t.image_url) + '" data-lqt-action="zoom-image" alt="Term image">';
+          }
+          html += "    </div>";
+        }
         html += "  </div>";
       }
       html += "</div>";
+      html += "</div>";
+
+      // Sense pagination dots (centered, only when 2+ senses)
+      if (pages.length > 1) {
+        html += '<div class="lqt-dots" role="tablist" aria-label="Word senses">';
+        for (let pi = 0; pi < pages.length; pi++) {
+          html += '  <button type="button" class="lqt-dot' + (pi === safeIdx ? " is-active" : "") + '" data-lqt-action="go-page" data-page-idx="' + pi + '" aria-label="Sense ' + (pi + 1) + '" aria-selected="' + (pi === safeIdx ? "true" : "false") + '"></button>';
+        }
+        html += "</div>";
+      }
+
+      // Tags row (full width, up to 2 rows)
+      if (tags.length > 0) {
+        html += '<div class="lqt-tags-row">';
+        html += '  <div class="lqt-tags-list">';
+        for (let j = 0; j < tags.length; j++) {
+          html += '    <span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
+        }
+        html += "  </div>";
+        html += "</div>";
+      }
 
       // 7 Status circles
       html += '<div class="lqt-footer">';
@@ -2944,6 +3977,27 @@
 
       tipEl.classList.add("is-interactive");
       tipEl.innerHTML = html;
+
+      const swipeVp = tipEl.querySelector(".lqt-swipe-viewport");
+      if (swipeVp) {
+        if (tipEl.style.display === "none" || !tipEl.style.display) {
+          tipEl.style.visibility = "hidden";
+          tipEl.style.display = "block";
+        }
+        syncSwipeViewportHeight(swipeVp, safeIdx, false);
+        attachHorizontalSwipe(swipeVp, {
+          getTrack: function () { return swipeVp.querySelector(".lqt-swipe-track"); },
+          getCount: function () { return Math.max(1, pages.length); },
+          getIndex: function () { return activePageIdx; },
+          canOverscrollCreate: function () {
+            return Boolean(currentTerm && (sensesLoaded || pages.length > 0) && !pages.some(function (p) { return p && p.loading; }));
+          },
+          getOverscrollIndicator: function () { return swipeVp.querySelector(".lqt-overscroll-add"); },
+          onOverscrollCreate: function () { addNewSensePage({ fromSwipe: true }); },
+          onChange: function (nextIdx) { goToPage(nextIdx); }
+        });
+      }
+
       if (activeEl && activeEl.isConnected) positionNear(activeEl);
       if (animate) {
         tipEl.classList.remove("lqt-snap-in");
@@ -2972,8 +4026,6 @@
 
       const tKey = termCacheKey(opts.termId, lid, cleanText);
       const cachedTerm = Object.prototype.hasOwnProperty.call(termLookupCache, tKey) ? termLookupCache[tKey] : null;
-      const aKey = aiCacheKey(lid, cleanText);
-      const cachedAi = Object.prototype.hasOwnProperty.call(aiCache, aKey) ? aiCache[aKey] : null;
 
       const myReq = ++fetchSeq;
       activeRequestId = myReq;
@@ -2983,6 +4035,9 @@
       activeEl = opts.anchorEl || null;
       openedAt = Date.now();
       showingIpa = false;
+      pages = [];
+      activePageIdx = 0;
+      sensesLoaded = false;
       currentTerm = cachedTerm ? Object.assign({}, cachedTerm) : {
         id: opts.termId || null,
         text: cleanText,
@@ -2999,11 +4054,9 @@
         image: "",
         image_url: null
       };
-      currentAi = cachedAi;
-      aiLoading = !cachedAi;
-      pendingPosTag = (cachedAi && cachedAi.part_of_speech && !hasTagCI(currentTerm.tags, cachedAi.part_of_speech))
-        ? String(cachedAi.part_of_speech).trim().slice(0, 20)
-        : "";
+      currentAi = null;
+      aiLoading = true;
+      pendingPosTag = "";
 
       if (!backPushed && window.LuteMobileBackNav) {
         backPushed = true;
@@ -3019,6 +4072,9 @@
       fetchTermLookupJson({ termId: opts.termId, langId: lid, text: cleanText, force: !cachedTerm }).then(function (d) {
         if (myReq !== activeRequestId || !isOpen || mode !== "touch" || !d) return;
         currentTerm = Object.assign({}, d);
+        if (pages.length > 0) {
+          applyLegacyFallbackToPages(pages, currentTerm.translation);
+        }
         if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
           pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
         } else if (hasTagCI(currentTerm.tags, pendingPosTag)) {
@@ -3027,18 +4083,56 @@
         renderInteractive(false);
       });
 
-      // Parallel fetch 2: AI contextual lookup
-      if (!cachedAi) {
-        fetchAiLookup(cleanText, activeSentence, lid, lname, false).then(function (d) {
-          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+      // Parallel fetch 2: Multi-sense lookup from ai_cache.db (no AI call if cached senses exist)
+      fetchTermSenses(cleanText, activeSentence, lid).then(function (res) {
+        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+        if (res && Array.isArray(res.senses) && res.senses.length > 0) {
+          pages = res.senses;
+          activePageIdx = res.match_index >= 0 ? res.match_index : 0;
+          applyLegacyFallbackToPages(pages, currentTerm.translation);
+          sensesLoaded = true;
           aiLoading = false;
-          currentAi = d;
-          if (d && d.part_of_speech && !hasTagCI(currentTerm.tags, d.part_of_speech)) {
-            pendingPosTag = String(d.part_of_speech).trim().slice(0, 20);
+          const activeP = getActivePage();
+          currentAi = activeP ? activeP.ai : null;
+          if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+            pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
           }
           renderInteractive(false);
-        });
-      }
+        } else {
+          // No cached sense yet -> create first sense via Gemini
+          const placeholder = {
+            id: null,
+            term: cleanText,
+            context_hash: "",
+            lang_id: lid,
+            ai: null,
+            translation: cleanZws(currentTerm.translation),
+            context_sentence: activeSentence,
+            loading: true
+          };
+          pages = [placeholder];
+          activePageIdx = 0;
+          sensesLoaded = true;
+          renderInteractive(false);
+          createTermSenseApi(cleanText, activeSentence, lid, lname).then(function (sense) {
+            if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+            aiLoading = false;
+            if (sense) {
+              sense.translation = placeholder.translation || sense.translation || "";
+              pages = [sense];
+              activePageIdx = 0;
+              currentAi = sense.ai || null;
+              if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+                pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+              }
+            } else {
+              placeholder.loading = false;
+              currentAi = null;
+            }
+            renderInteractive(false);
+          });
+        }
+      });
     }
 
     function handleMobileWordTap(wordEl) {
@@ -3123,6 +4217,8 @@
         text: currentTerm.text,
         status: currentTerm.status,
         aiData: currentAi,
+        pages: pages.map(function (p) { return Object.assign({}, p); }),
+        activePageIdx: activePageIdx,
         sentence: activeSentence,
         anchorEl: activeEl
       };
@@ -3221,6 +4317,8 @@
         if (action === "expand") { expandToCard(null); return; }
         if (action === "close") { hide({ resume: true }); return; }
         if (action === "open-tags") { expandToCard("tags"); return; }
+        if (action === "go-page") { goToPage(parseInt(btn.getAttribute("data-page-idx"), 10)); return; }
+        if (action === "add-sense") { addNewSensePage(); return; }
         if (action === "zoom-image") {
           if (currentTerm && currentTerm.image_url) openLightbox(currentTerm.image_url);
           return;
@@ -3229,11 +4327,17 @@
           const trans = btn.getAttribute("data-trans") || "";
           if (!trans) return;
           btn.disabled = true;
+          const activeP = getActivePage();
+          if (activeP) {
+            activeP.translation = trans;
+            if (activeP.id) patchSenseTranslationApi(activeP.id, trans);
+          }
+          const mirrored = buildMirroredTranslation(pages, trans);
           const payload = {
             term_id: currentTerm.id || undefined,
             lang_id: currentTerm.lang_id,
             text: currentTerm.text,
-            translation: trans
+            translation: mirrored
           };
           if (!currentTerm.status || currentTerm.status === 0) payload.status = 1;
           if (pendingPosTag && !hasTagCI(currentTerm.tags, pendingPosTag)) {
@@ -3265,8 +4369,16 @@
           if (pendingPosTag && !hasTagCI(currentTerm.tags, pendingPosTag)) {
             payload.add_tags = [pendingPosTag];
           }
-          if (ns >= 1 && ns <= 5 && !cleanZws(currentTerm.translation) && currentAi && Array.isArray(currentAi.translations) && currentAi.translations[0]) {
-            payload.translation = cleanZws(currentAi.translations[0]);
+          const activeP = getActivePage();
+          const pageAi = activeP ? activeP.ai : currentAi;
+          const pageTrans = activeP ? cleanZws(activeP.translation) : cleanZws(currentTerm.translation);
+          if (ns >= 1 && ns <= 5 && !pageTrans && pageAi && Array.isArray(pageAi.translations) && pageAi.translations[0]) {
+            const autoTrans = cleanZws(pageAi.translations[0]);
+            if (activeP) {
+              activeP.translation = autoTrans;
+              if (activeP.id) patchSenseTranslationApi(activeP.id, autoTrans);
+            }
+            payload.translation = buildMirroredTranslation(pages, autoTrans);
           }
           sendQuickUpdate(payload).then(function (res) {
             const finalId = (res && res.ok) ? res.term_id : currentTerm.id;
@@ -3285,7 +4397,7 @@
       if (lightboxOpen) return;
       if (Date.now() - openedAt < 260) return;
       const tgt = e.target;
-      if (tgt && tgt.closest && (tgt.closest("#lute-quick-tooltip") || tgt.closest("span.word"))) return;
+      if (tgt && tgt.closest && (tgt.closest("#lute-quick-tooltip") || tgt.closest("#lute-lqt-undo-toast") || tgt.closest("span.word"))) return;
       const hitVideo = Boolean(tgt && tgt.closest && (tgt.closest("#media-click-shield") || tgt.closest("#media-player-viewport")));
       if (hitVideo) {
         e.preventDefault();

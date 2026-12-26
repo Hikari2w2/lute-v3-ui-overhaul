@@ -8,6 +8,12 @@ from lute.models.language import Language
 from lute.ai.service import (
     get_cached_lookup,
     save_cached_lookup,
+    list_term_senses,
+    create_term_sense,
+    regen_term_sense,
+    update_sense_translation,
+    delete_term_sense,
+    restore_term_sense,
     query_gemini_dictionary,
     get_gemini_api_key,
     get_all_settings,
@@ -106,6 +112,90 @@ def api_lookup():
             print(f"Warning: Failed to save to AI cache: {e}")
 
     return jsonify(result)
+
+
+@bp.route("/api/senses", methods=["POST"])
+def api_list_senses():
+    """Return ordered list of cached senses for (term, lang_id) + context match_index."""
+    data = request.get_json(silent=True) or {}
+    term = data.get("term", "").replace("\u200b", "").strip()
+    sentence = data.get("sentence", "").replace("\u200b", "").strip()
+    lang_id = data.get("lang_id", 0)
+    if not term:
+        return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
+    res = list_term_senses(term, lang_id=lang_id, context_sentence=sentence)
+    return jsonify(res)
+
+
+@bp.route("/api/senses/create", methods=["POST"])
+def api_create_sense():
+    """Create a new sense row by querying Gemini with the current sentence context."""
+    data = request.get_json(silent=True) or {}
+    term = data.get("term", "").replace("\u200b", "").strip()
+    sentence = data.get("sentence", "").replace("\u200b", "").strip()
+    lang_id = data.get("lang_id", 0)
+    language_name = data.get("language_name", "English")
+    if not term:
+        return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
+    if not get_gemini_api_key():
+        return jsonify({
+            "error": "NO_API_KEY",
+            "message": "No Gemini API key configured. Please enter your API key in Settings."
+        }), 400
+    res = create_term_sense(term, sentence, lang_id=lang_id, language_name=language_name)
+    if "error" in res:
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@bp.route("/api/senses/<int:sense_id>/regen", methods=["POST"])
+def api_regen_sense(sense_id):
+    """Regenerate AI definition for a single sense row without touching other pages."""
+    data = request.get_json(silent=True) or {}
+    term = data.get("term")
+    sentence = data.get("sentence")
+    language_name = data.get("language_name", "English")
+    if not get_gemini_api_key():
+        return jsonify({
+            "error": "NO_API_KEY",
+            "message": "No Gemini API key configured. Please enter your API key in Settings."
+        }), 400
+    res = regen_term_sense(sense_id, term=term, context_sentence=sentence, language_name=language_name)
+    if "error" in res:
+        status = 404 if res.get("error") == "NOT_FOUND" else 400
+        return jsonify(res), status
+    return jsonify(res)
+
+
+@bp.route("/api/senses/<int:sense_id>", methods=["PATCH"])
+def api_update_sense(sense_id):
+    """Update user_translation for a single sense row."""
+    data = request.get_json(silent=True) or {}
+    user_translation = data.get("user_translation", "")
+    res = update_sense_translation(sense_id, user_translation)
+    if not res:
+        return jsonify({"error": "NOT_FOUND", "message": "Sense not found"}), 404
+    return jsonify(res)
+
+
+@bp.route("/api/senses/<int:sense_id>", methods=["DELETE"])
+def api_delete_sense(sense_id):
+    """Delete a single sense row and return its snapshot for Undo."""
+    res = delete_term_sense(sense_id)
+    if not res:
+        return jsonify({"error": "NOT_FOUND", "message": "Sense not found"}), 404
+    return jsonify(res)
+
+
+@bp.route("/api/senses/restore", methods=["POST"])
+def api_restore_sense():
+    """Restore a previously deleted sense row from its snapshot."""
+    data = request.get_json(silent=True) or {}
+    snapshot = data.get("snapshot") or data.get("deleted") or data
+    res = restore_term_sense(snapshot)
+    if "error" in res:
+        return jsonify(res), 400
+    return jsonify(res)
 
 
 @bp.route("/api/audio", methods=["GET"])

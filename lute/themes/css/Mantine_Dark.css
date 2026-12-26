@@ -14386,8 +14386,9 @@ html[data-color-scheme="light"] .lute-status-circle[data-status="99"].is-active 
     --lqt-chip-border: rgba(255, 255, 255, 0.14);
     width: min(356px, calc(100vw - 24px)) !important;
     max-width: min(356px, calc(100vw - 24px)) !important;
-    max-height: min(64dvh, 390px) !important;
-    padding: 15px 16px 14px 16px !important;
+    min-height: 184px !important;
+    max-height: min(64dvh, 410px) !important;
+    padding: 17px 17px 15px 17px !important;
     border-radius: 18px !important;
     background-color: rgba(20, 23, 30, 0.88) !important;
     color: #E9ECEF !important;
@@ -14398,8 +14399,9 @@ html[data-color-scheme="light"] .lute-status-circle[data-status="99"].is-active 
     font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif !important;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 13px;
     box-sizing: border-box !important;
+    overflow-x: hidden !important;
     transform-origin: center bottom;
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
@@ -14524,14 +14526,14 @@ html[data-color-scheme="light"] .lqt-bare-btn:active {
 }
 
 .lqt-translation {
-    font-size: 15.5px !important;
+    font-size: 14.5px !important;
     font-weight: 500 !important;
     line-height: 1.38 !important;
-    color: #FFFFFF !important;
+    color: rgba(255, 255, 255, 0.68) !important;
 }
 
 html[data-color-scheme="light"] .lqt-translation {
-    color: #1A1B1E !important;
+    color: #5C6370 !important;
 }
 
 .lqt-suggest-line {
@@ -14643,9 +14645,9 @@ html[data-color-scheme="light"] .lmc-plus-btn {
 }
 
 .lqt-definition {
-    font-size: 13px !important;
-    line-height: 1.44 !important;
-    color: #A6A7AD !important;
+    font-size: 14px !important;
+    line-height: 1.46 !important;
+    color: #F1F3F5 !important;
     display: -webkit-box !important;
     -webkit-line-clamp: 3 !important;
     -webkit-box-orient: vertical !important;
@@ -14653,7 +14655,7 @@ html[data-color-scheme="light"] .lmc-plus-btn {
 }
 
 html[data-color-scheme="light"] .lqt-definition {
-    color: #495057 !important;
+    color: #1A1B1E !important;
 }
 
 .lqt-thumb {
@@ -14675,8 +14677,9 @@ html[data-color-scheme="light"] .lqt-thumb {
     align-items: center !important;
     justify-content: flex-start !important;
     gap: 8px !important;
-    margin-top: 2px !important;
-    margin-bottom: 6px !important;
+    width: 100% !important;
+    margin-top: 4px !important;
+    margin-bottom: 2px !important;
 }
 
 .lqt-open-tags-btn {
@@ -14687,8 +14690,12 @@ html[data-color-scheme="light"] .lqt-thumb {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 5px !important;
+    gap: 6px !important;
+    width: 100% !important;
     min-width: 0 !important;
+    max-height: 52px !important;
+    overflow: hidden !important;
+    flex: 1 1 auto !important;
 }
 
 .lqt-tag-pill {
@@ -15170,52 +15177,83 @@ body.media-fullscreen-active .lute-mobile-term-card .lmc-fs-resize-handle {
     color: var(--danger) !important;
 }
 
-/* Inline Delete Confirmation Bar */
-.lmc-delete-bar {
-    display: none !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 10px !important;
-    padding: 9px 14px !important;
-    background-color: var(--danger-soft) !important;
-    border-bottom: 1px solid var(--danger-border) !important;
-    flex-shrink: 0 !important;
+/* Delete Confirmation Glass Popover (anchored to #exp-delete-btn) */
+.lmc-delete-popover {
+    position: absolute !important;
+    top: 50px !important;
+    right: 44px !important;
+    min-width: 176px !important;
+    max-width: calc(100% - 24px) !important;
+    z-index: 41 !important;
+    padding: 10px 12px !important;
+    border-radius: 14px !important;
+    background-color: rgba(24, 27, 36, 0.94) !important;
+    border: 1px solid var(--lmc-border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.48) !important;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    transform-origin: top right;
+    animation: media-pop-snap-down var(--lute-motion-enter) var(--lute-ease-spring);
 }
 
-.lmc-delete-bar.is-open {
-    display: flex !important;
+.lmc-delete-popover.is-open {
+    display: flex;
+    backdrop-filter: blur(22px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+}
+
+html[data-color-scheme="light"] .lmc-delete-popover {
+    background-color: rgba(255, 255, 255, 0.94) !important;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.18) !important;
 }
 
 .lmc-delete-msg {
     font-size: 13px !important;
     font-weight: 600 !important;
-    color: var(--danger) !important;
+    color: var(--lmc-text) !important;
+    text-align: center !important;
 }
 
 .lmc-delete-actions {
     display: inline-flex !important;
-    gap: 6px !important;
+    width: 100% !important;
+    gap: 0 !important;
 }
 
 .lmc-del-cancel,
 .lmc-del-confirm {
-    border-radius: 8px !important;
-    padding: 5px 11px !important;
+    flex: 1 1 50% !important;
+    padding: 6px 10px !important;
     font-size: 12.5px !important;
     font-weight: 600 !important;
     cursor: pointer !important;
     border: 1px solid var(--lmc-border) !important;
+    position: relative !important;
+    transition: transform var(--lute-motion-tap) var(--lute-ease-tap), background-color 0.14s ease !important;
 }
 
 .lmc-del-cancel {
+    border-radius: 6px 0 0 6px !important;
     background: var(--lmc-chip-bg) !important;
     color: var(--lmc-text) !important;
 }
 
 .lmc-del-confirm {
+    margin-left: -1px !important;
+    border-radius: 0 6px 6px 0 !important;
     background: var(--danger) !important;
     border-color: var(--danger) !important;
     color: #FFFFFF !important;
+}
+
+.lmc-del-cancel:active,
+.lmc-del-confirm:active {
+    z-index: 2 !important;
+    transform: scale(0.95) !important;
 }
 
 /* Quick (...) Popover */
@@ -16462,10 +16500,26 @@ html[data-color-scheme="light"] .lmc-tc-badge {
     -webkit-backdrop-filter: blur(34px) saturate(210%) !important;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     display: flex !important;
+    flex-direction: column !important;
     align-items: center !important;
+    justify-content: center !important;
     pointer-events: auto !important;
     z-index: 25 !important;
     box-sizing: border-box !important;
+}
+
+.lmc-capsule-top-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+}
+
+.lute-mob-status-capsule.has-sense-dots {
+    height: auto !important;
+    padding: 7px 9px 6px 9px !important;
+    gap: 5px !important;
+    border-radius: 26px !important;
 }
 
 .lute-mob-status-capsule .lute-status-circle {
@@ -16520,6 +16574,14 @@ body.media-fullscreen-active .lute-mobile-term-card.is-fs-split .lute-mob-status
     height: 48px !important;
     padding: 0 7px !important;
     gap: 0 !important;
+}
+
+body.media-fullscreen-active .lute-mobile-term-card:not(.is-fs-split) .lute-mob-status-capsule.has-sense-dots,
+body.media-fullscreen-active .lute-mobile-term-card.is-fs-split .lute-mob-status-capsule.has-sense-dots {
+    height: auto !important;
+    padding: 6px 8px 5px 8px !important;
+    gap: 5px !important;
+    border-radius: 24px !important;
 }
 
 body.media-fullscreen-active .lute-mob-status-capsule .lute-mob-status-circles {
@@ -16723,7 +16785,10 @@ html.lute-no-blur[data-color-scheme="light"] .lute-mobile-term-card {
 
 html.lute-no-blur .lute-mob-status-capsule,
 html.lute-no-blur .exp-settings-popover,
+html.lute-no-blur .lmc-delete-popover,
 html.lute-no-blur .lmc-rm-subcard {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     background-color: #242934 !important;
     border: 1px solid #323949 !important;
 }
@@ -16752,7 +16817,10 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-meta-chip.is-filled {
 
 html.lute-no-blur[data-color-scheme="light"] .lute-mob-status-capsule,
 html.lute-no-blur[data-color-scheme="light"] .exp-settings-popover,
+html.lute-no-blur[data-color-scheme="light"] .lmc-delete-popover,
 html.lute-no-blur[data-color-scheme="light"] .lmc-rm-subcard {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     background-color: #f1f5f9 !important;
     border: 1px solid #cbd5e1 !important;
 }
@@ -16787,7 +16855,11 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     .lmc-audio-btn.is-playing,
     .lmc-sent-audio-btn.is-playing,
     .lqt-shimmer,
+    .lqt-dot.is-switching,
+    .lmc-sense-dot.is-switching,
     .exp-settings-popover,
+    .lmc-delete-popover,
+    .lqt-undo-toast,
     body.media-fullscreen-active .lute-mobile-term-card.is-dirty .lmc-capsule-save-wrap {
         animation: none !important;
     }
@@ -16798,8 +16870,341 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     .lmc-circle-btn,
     .lmc-save-fab,
     .lmc-settings-subview,
-    .lmc-prompt-subview {
+    .lmc-prompt-subview,
+    .lqt-dot,
+    .lmc-sense-dot,
+    .lqt-overscroll-add,
+    .lqt-undo-btn,
+    .lmc-toast-action-btn {
         transition: none !important;
+    }
+}
+
+/* ----------------------------------------------------------------
+   4. MULTI-SENSE PAGES / CAROUSEL & UNDO TOAST (Mobile <= 980px only)
+   ---------------------------------------------------------------- */
+@keyframes lmc-dot-switch {
+    0%   { transform: scaleX(1) scaleY(1); }
+    38%  { transform: scaleX(1.85) scaleY(0.84); }
+    72%  { transform: scaleX(0.92) scaleY(1.12); }
+    100% { transform: scaleX(1.16) scaleY(1.16); }
+}
+
+@media screen and (max-width: 980px), (hover: none) and (pointer: coarse) {
+    .lmc-body {
+        touch-action: pan-y !important;
+    }
+
+    .lqt-swipe-viewport {
+        position: relative !important;
+        overflow: hidden !important;
+        width: 100% !important;
+        touch-action: pan-y !important;
+    }
+
+    .lqt-swipe-track {
+        will-change: transform;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: flex-start !important;
+        gap: 0 !important;
+        width: 100% !important;
+    }
+
+    .lqt-sense-slide {
+        flex: 0 0 100% !important;
+        width: 100% !important;
+        min-width: 100% !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 10px !important;
+    }
+
+    /* Mini tooltip right-edge elastic overscroll '+' indicator */
+    .lqt-overscroll-add {
+        position: absolute !important;
+        right: 4px !important;
+        top: 50% !important;
+        width: 34px !important;
+        height: 34px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        background-color: rgba(255, 255, 255, 0.10) !important;
+        color: #E9ECEF !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        opacity: 0;
+        transform: translate3d(18px, -50%, 0) scale(0.72);
+        pointer-events: none !important;
+        z-index: 4 !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+    }
+
+    .lqt-overscroll-add.is-armed {
+        background-color: #FFFFFF !important;
+        border-color: #FFFFFF !important;
+        color: #14171F !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32) !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+                    background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-overscroll-add {
+        border-color: rgba(15, 23, 42, 0.16) !important;
+        background-color: rgba(15, 23, 42, 0.06) !important;
+        color: #343A40 !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-overscroll-add.is-armed {
+        background-color: #1A1B1E !important;
+        border-color: #1A1B1E !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.22) !important;
+    }
+
+    /* Mini tooltip Swipe-Create Undo Pill Toast */
+    .lqt-undo-toast {
+        position: fixed !important;
+        z-index: 10095 !important;
+        display: none;
+        align-items: center !important;
+        gap: 7px !important;
+        padding: 6px 8px 6px 13px !important;
+        border-radius: 999px !important;
+        background-color: rgba(20, 23, 30, 0.90) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        color: #F1F3F5 !important;
+        backdrop-filter: blur(18px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+        font-family: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif !important;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        white-space: nowrap !important;
+        pointer-events: auto !important;
+        animation: media-pop-snap-up var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) !important;
+    }
+
+    .lqt-undo-sep {
+        opacity: 0.45 !important;
+    }
+
+    .lqt-undo-btn {
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 4px 10px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        background-color: #FFFFFF !important;
+        color: #14171F !important;
+        cursor: pointer !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    .lqt-undo-btn:active {
+        transform: scale(0.92) !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-undo-toast {
+        background-color: rgba(255, 255, 255, 0.94) !important;
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        color: #1A1B1E !important;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.20) !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-undo-btn {
+        background-color: #1A1B1E !important;
+        color: #FFFFFF !important;
+    }
+
+    body.media-fullscreen-active .lqt-undo-toast {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* Sense dots (always circular at rest; brief stretch only on switch) */
+    .lqt-dots,
+    .lmc-sense-dots {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+
+    .lute-quick-tooltip.is-interactive .lqt-dots {
+        margin-top: 2px !important;
+        padding-top: 2px !important;
+    }
+
+    .lute-mob-status-capsule .lmc-sense-dots {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        gap: 7px !important;
+    }
+
+    .lqt-dot,
+    .lmc-sense-dot {
+        width: 7px !important;
+        height: 7px !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 999px !important;
+        background-color: rgba(255, 255, 255, 0.28) !important;
+        cursor: pointer !important;
+        position: relative !important;
+        flex-shrink: 0 !important;
+        transition: background-color 0.18s ease,
+                    transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    /* Generous invisible tap target without altering visual dot size */
+    .lqt-dot::after,
+    .lmc-sense-dot::after {
+        content: "" !important;
+        position: absolute !important;
+        inset: -8px -6px !important;
+    }
+
+    .lqt-dot:active,
+    .lmc-sense-dot:active {
+        transform: scale(0.88) !important;
+    }
+
+    .lqt-dot.is-active,
+    .lmc-sense-dot.is-active {
+        background-color: #FFFFFF !important;
+        transform: scale(1.16) !important;
+    }
+
+    .lqt-dot.is-switching,
+    .lmc-sense-dot.is-switching {
+        animation: lmc-dot-switch 240ms var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-dot,
+    html[data-color-scheme="light"] .lmc-sense-dot {
+        background-color: rgba(15, 23, 42, 0.22) !important;
+    }
+
+    html[data-color-scheme="light"] .lqt-dot.is-active,
+    html[data-color-scheme="light"] .lmc-sense-dot.is-active {
+        background-color: #1A1B1E !important;
+    }
+
+    .lmc-add-sense-icon-btn {
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    .lmc-add-sense-icon-btn:active {
+        transform: scale(0.90) !important;
+    }
+
+    /* Smart trash indicator when deleting a single sense page (2+ pages) */
+    #exp-delete-btn.is-page-delete {
+        border: 1px solid rgba(255, 169, 77, 0.42) !important;
+        background-color: rgba(255, 169, 77, 0.14) !important;
+        color: #FFA94D !important;
+    }
+
+    html[data-color-scheme="light"] #exp-delete-btn.is-page-delete {
+        border-color: rgba(232, 89, 12, 0.34) !important;
+        background-color: rgba(255, 146, 43, 0.14) !important;
+        color: #D9480F !important;
+    }
+
+    /* Interactive Undo Toast */
+    .lmc-toast.has-action {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        padding: 6px 8px 6px 14px !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+        white-space: nowrap !important;
+    }
+
+    .lmc-toast.has-action.is-visible {
+        pointer-events: auto !important;
+    }
+
+    .lmc-toast-action-btn {
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 4px 10px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        background-color: #FFFFFF !important;
+        color: #14171F !important;
+        cursor: pointer !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    .lmc-toast-action-btn:active {
+        transform: scale(0.92) !important;
+    }
+
+    html[data-color-scheme="light"] .lmc-toast.has-action {
+        background: #1A1B1E !important;
+        color: #FFFFFF !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    /* Solid matte html.lute-no-blur rules (100% opaque, crisp 1px border) */
+    html.lute-no-blur .lqt-undo-toast {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #1c2028 !important;
+        border: 1px solid #323949 !important;
+        color: #F1F3F5 !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] .lqt-undo-toast {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1A1B1E !important;
+    }
+
+    html.lute-no-blur .lqt-overscroll-add {
+        background-color: #242934 !important;
+        border: 1px solid #323949 !important;
+        color: #E9ECEF !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] .lqt-overscroll-add {
+        background-color: #f1f5f9 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #343A40 !important;
+    }
+
+    html.lute-no-blur #exp-delete-btn.is-page-delete {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #33261a !important;
+        border: 1px solid #d97706 !important;
+        color: #fbbf24 !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] #exp-delete-btn.is-page-delete {
+        background-color: #fff4e6 !important;
+        border: 1px solid #fd7e14 !important;
+        color: #d9480f !important;
+    }
+
+    html.lute-no-blur .lmc-toast.has-action {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #14171f !important;
+        border: 1px solid #323949 !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] .lmc-toast.has-action {
+        background-color: #1a1b1e !important;
+        border: 1px solid #343a40 !important;
     }
 }
 
