@@ -245,6 +245,19 @@ def handle_term_form(
         form.populate_obj(term)
         repo.add(term)
         repo.commit()
+        try:
+            from lute.ai.service import sync_single_sense_from_lute
+            clean_term = " ".join(
+                (term.text or "").replace("\u200b", "").replace("\u00a0", " ").split()
+            )
+            sync_single_sense_from_lute(
+                clean_term,
+                term.language_id,
+                term.translation,
+                getattr(term, "current_image", None),
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass
         return return_on_success
 
     # Note: on validation, form.duplicated_term may be set.
