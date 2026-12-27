@@ -129,22 +129,20 @@ def api_list_senses():
 
 @bp.route("/api/senses/create", methods=["POST"])
 def api_create_sense():
-    """Create a new sense row by querying Gemini with the current sentence context."""
+    """
+    Create and persist a new sense row in ai_cache.db.
+    When skip_ai is True, inserts immediately without calling Gemini (or requiring an API key).
+    When skip_ai is False, inserts first and returns ai_error metadata if Gemini fails.
+    """
     data = request.get_json(silent=True) or {}
     term = data.get("term", "").replace("\u200b", "").strip()
     sentence = data.get("sentence", "").replace("\u200b", "").strip()
     lang_id = data.get("lang_id", 0)
     language_name = data.get("language_name", "English")
+    skip_ai = bool(data.get("skip_ai", False))
     if not term:
         return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
-    if not get_gemini_api_key():
-        return jsonify({
-            "error": "NO_API_KEY",
-            "message": "No Gemini API key configured. Please enter your API key in Settings."
-        }), 400
-    res = create_term_sense(term, sentence, lang_id=lang_id, language_name=language_name)
-    if "error" in res:
-        return jsonify(res), 400
+    res = create_term_sense(term, sentence, lang_id=lang_id, language_name=language_name, skip_ai=skip_ai)
     return jsonify(res)
 
 

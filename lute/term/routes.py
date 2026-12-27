@@ -30,6 +30,7 @@ from lute.term.service import (
     TermServiceException,
     BulkTermUpdateData,
 )
+from lute.ai.service import delete_all_term_senses
 from lute.db import db
 from lute.term.forms import TermForm
 import lute.utils.formutils
@@ -398,24 +399,40 @@ def bulk_update_status():
 
 @bp.route("/bulk_delete", methods=["POST"])
 def bulk_delete():
-    "Delete terms."
+    "Delete terms and purge their cached AI senses."
     data = request.get_json()
     termids = data.get("wordids")
     repo = Repository(db.session)
+    to_purge = []
     for tid in termids:
         term = repo.load(int(tid))
+        lid = term.language.id if getattr(term, "language", None) is not None else getattr(term, "language_id", None)
+        if getattr(term, "text", None):
+            to_purge.append((term.text, lid))
         repo.delete(term)
     repo.commit()
+    for t_text, lid in to_purge:
+        try:
+            delete_all_term_senses(t_text, lid)
+        except Exception:
+            pass
     return jsonify("ok")
 
 
 @bp.route("/delete/<int:termid>", methods=["POST"])
 def delete(termid):
     """
-    Delete a term.
+    Delete a term and purge its cached AI senses.
     """
     repo = Repository(db.session)
     term = repo.load(termid)
+    lid = term.language.id if getattr(term, "language", None) is not None else getattr(term, "language_id", None)
+    t_text = getattr(term, "text", None)
     repo.delete(term)
     repo.commit()
+    if t_text:
+        try:
+            delete_all_term_senses(t_text, lid)
+        except Exception:
+            pass
     return redirect("/term/index", 302)

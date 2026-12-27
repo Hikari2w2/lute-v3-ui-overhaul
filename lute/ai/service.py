@@ -232,12 +232,28 @@ def clear_cache():
 # CACHE LOOKUPS
 # ==============================================================================
 
+def _has_meaningful_ai_data(data):
+    """Return True iff data is a dict with at least one populated AI field."""
+    if not isinstance(data, dict):
+        return False
+    if (data.get("contextual_meaning") or "").strip():
+        return True
+    for k in ("translations", "synonyms", "examples"):
+        val = data.get(k)
+        if isinstance(val, list) and any(str(x).strip() for x in val):
+            return True
+    if (data.get("notes") or "").strip():
+        return True
+    return False
+
+
 def get_cached_lookup(term, context_sentence, lang_id=None):
     """
     Look up previous AI response from isolated cache.
     1. Checks exact match by (term, context_hash).
     2. Fallback: if term was already defined in this language (even in another sentence/paragraph),
        reuse the cached definition to save quota and latency.
+    Empty manual/failed sense stubs ('{}') are ignored.
     """
     clean_term = term.replace("\u200b", "").strip()
     clean_context = context_sentence.replace("\u200b", "").strip()
@@ -254,6 +270,7 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
                 """
                 SELECT response_json FROM ai_cache
                 WHERE term = ? AND context_hash = ? AND lang_id = ?
+                  AND response_json IS NOT NULL AND TRIM(response_json) NOT IN ('', '{}')
                 ORDER BY id DESC LIMIT 1
                 """,
                 (clean_term, context_hash, int(lang_id)),
@@ -263,6 +280,7 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
                 """
                 SELECT response_json FROM ai_cache
                 WHERE term = ? AND context_hash = ?
+                  AND response_json IS NOT NULL AND TRIM(response_json) NOT IN ('', '{}')
                 ORDER BY id DESC LIMIT 1
                 """,
                 (clean_term, context_hash),
@@ -278,6 +296,7 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
                     """
                     SELECT response_json FROM ai_cache
                     WHERE term = ? AND (lang_id = ? OR lang_id = 0 OR lang_id IS NULL)
+                      AND response_json IS NOT NULL AND TRIM(response_json) NOT IN ('', '{}')
                     ORDER BY id DESC LIMIT 1
                     """,
                     (clean_term, int(lang_id)),
@@ -287,6 +306,7 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
                     """
                     SELECT response_json FROM ai_cache
                     WHERE term = ?
+                      AND response_json IS NOT NULL AND TRIM(response_json) NOT IN ('', '{}')
                     ORDER BY id DESC LIMIT 1
                     """,
                     (clean_term,),
@@ -296,6 +316,8 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
         if row:
             try:
                 data = json.loads(row[0])
+                if not _has_meaningful_ai_data(data):
+                    return None
                 data["_cached"] = True
                 return data
             except Exception:
@@ -403,23 +425,17 @@ def list_term_senses(term, lang_id=None, context_sentence=""):
     return {"senses": senses, "match_index": match_index}
 
 
-def create_term_sense(term, context_sentence, lang_id=0, language_name="English"):
-    """Query Gemini for the current context sentence and insert a brand new sense row."""
+def create_term_sense(term, context_sentence, lang_id=0, language_name="English", skip_ai=False):
+    """
+    Always insert a new sense row in ai_cache.db first so the sense is guaranteed
+    to persist regardless of AI API availability. If skip_ai is False, query Gemini
+    and update the row in-place; on AI failure keep the persisted row and return
+    ai_error metadata.
+    """
     clean_term = (term or "").replace("\u200b", "").strip()
     clean_context = (context_sentence or "").replace("\u200b", "").strip()
     context_hash = hashlib.sha256(clean_context.encode("utf-8")).hexdigest()[:16]
 
-    native_language = get_setting("native_language", "Spanish")
-    result = query_gemini_dictionary(
-        clean_term,
-        clean_context,
-        language_name=language_name,
-        native_language=native_language,
-    )
-    if "error" in result:
-        return result
-
-    clean_dict = {k: v for k, v in result.items() if not k.startswith("_")}
     db_path = get_cache_db_path()
     _init_cache_db(db_path)
 
@@ -428,9 +444,9 @@ def create_term_sense(term, context_sentence, lang_id=0, language_name="English"
         cursor.execute(
             """
             INSERT INTO ai_cache (term, context_hash, lang_id, response_json, user_translation, context_sentence)
-            VALUES (?, ?, ?, ?, '', ?)
+            VALUES (?, ?, ?, '{}', '', ?)
             """,
-            (clean_term, context_hash, int(lang_id or 0), json.dumps(clean_dict), clean_context),
+            (clean_term, context_hash, int(lang_id or 0), clean_context),
         )
         new_id = cursor.lastrowid
         cursor.execute(
@@ -443,7 +459,88 @@ def create_term_sense(term, context_sentence, lang_id=0, language_name="English"
         )
         row = cursor.fetchone()
         conn.commit()
-        return {"sense": _sense_row_to_dict(row)}
+        sense_dict = _sense_row_to_dict(row)
+
+    if skip_ai:
+        return {"sense": sense_dict, "ai_error": None, "ai_error_message": None}
+
+    if not get_gemini_api_key():
+        return {
+            "sense": sense_dict,
+            "ai_error": "NO_API_KEY",
+            "ai_error_message": "No Gemini API key configured. Please enter your API key in Settings.",
+        }
+
+    native_language = get_setting("native_language", "Spanish")
+    result = query_gemini_dictionary(
+        clean_term,
+        clean_context,
+        language_name=language_name,
+        native_language=native_language,
+    )
+    if "error" in result:
+        return {
+            "sense": sense_dict,
+            "ai_error": result.get("error"),
+            "ai_error_message": result.get("message", ""),
+        }
+
+    clean_dict = {k: v for k, v in result.items() if not k.startswith("_")}
+    with _connect_db(db_path, timeout=10.0) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE ai_cache SET response_json = ? WHERE id = ?",
+            (json.dumps(clean_dict), new_id),
+        )
+        cursor.execute(
+            """
+            SELECT id, term, context_hash, lang_id, response_json,
+                   COALESCE(user_translation, ''), COALESCE(context_sentence, ''), created_at
+            FROM ai_cache WHERE id = ?
+            """,
+            (new_id,),
+        )
+        row = cursor.fetchone()
+        conn.commit()
+        return {"sense": _sense_row_to_dict(row), "ai_error": None, "ai_error_message": None}
+
+
+def delete_all_term_senses(term, lang_id=None):
+    """
+    Delete all cached senses for (term, lang_id) in ai_cache.db.
+    Unicode case-insensitive (.casefold()) and ignores zero-width spaces (\u200b),
+    while preserving diacritics/accents so distinct words are never conflated.
+    """
+    target = (term or "").replace("\u200b", "").strip().casefold()
+    if not target:
+        return 0
+
+    db_path = get_cache_db_path()
+    _init_cache_db(db_path)
+
+    with _connect_db(db_path, timeout=10.0) as conn:
+        conn.create_function(
+            "LUTE_CF",
+            1,
+            lambda s: (s or "").replace("\u200b", "").strip().casefold(),
+        )
+        cursor = conn.cursor()
+        if lang_id and int(lang_id) > 0:
+            cursor.execute(
+                """
+                DELETE FROM ai_cache
+                WHERE LUTE_CF(term) = ? AND (lang_id = ? OR lang_id = 0 OR lang_id IS NULL)
+                """,
+                (target, int(lang_id)),
+            )
+        else:
+            cursor.execute(
+                "DELETE FROM ai_cache WHERE LUTE_CF(term) = ?",
+                (target,),
+            )
+        deleted_count = cursor.rowcount
+        conn.commit()
+        return deleted_count
 
 
 def regen_term_sense(sense_id, term=None, context_sentence=None, language_name="English"):
