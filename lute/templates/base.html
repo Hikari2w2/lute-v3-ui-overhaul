@@ -26,6 +26,25 @@
         if (localStorage.getItem('lute_mobile_blur') === '0') {
           document.documentElement.classList.add('lute-no-blur');
         }
+        var rwFonts = {
+          system: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+          serif: "Literata, Georgia, 'Noto Serif', 'Times New Roman', serif",
+          clean: "Inter, Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+          mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace"
+        };
+        var rwFontKey = localStorage.getItem('lute_reader_window_font');
+        if (rwFontKey && Object.prototype.hasOwnProperty.call(rwFonts, rwFontKey)) {
+          document.documentElement.style.setProperty('--reader-window-font', rwFonts[rwFontKey]);
+        }
+        var rwPadRaw = localStorage.getItem('lute_reader_window_pad_x');
+        if (rwPadRaw !== null && rwPadRaw !== '') {
+          var rwPad = parseInt(rwPadRaw, 10);
+          if (!isNaN(rwPad)) {
+            if (rwPad < 4) rwPad = 4;
+            if (rwPad > 32) rwPad = 32;
+            document.documentElement.style.setProperty('--reader-window-pad-x', rwPad + 'px');
+          }
+        }
       } catch (e) {}
     })();
   </script>

@@ -23,7 +23,7 @@
 
 - **Reproductor:** `lute_media_speed`, `lute_media_skip_sec`, `lute_media_skip_mode` (`'sentence' | 'seconds'`), `lute_media_mob_dock_order`, `lute_media_overlay_hide_ms`, `lute_media_autopause`, `lute_media_podcast_mode`, `lute_media_podcast_pos`, `lute_media_cc_enabled`, `lute_media_autoscroll`, `lute_media_autoscroll_pause_ms`, `lute_media_video_pos`, `lute_media_panel_mode`, `lute_media_ts_mode`, `lute_media_flow_mode`, `lute_media_highlight_mode`, `lute_media_word_hl_style`, `lute_media_word_hl_color`, `lute_media_progress_<bookId>`.
 - **Fullscreen y popups:** `lute_media_fs_sub_size`, `lute_media_fs_sub_pos`, `lute_media_fs_hide_colors`, `lute_media_fs_page_mode`, `lute_media_fs_lookup_rect` (PC), `lute_media_fs_lookup_mobile_w` (móvil), `lute_mobile_fs_translation_h` (alto `#translation` compacto).
-- **PC Tooltip, Diccionario y Rendimiento:** `lute_media_hover_autopause`, `lute_quick_tooltip_scale`, `lute_active_dict_tab`, `lute_mobile_blur` (`"1"` por defecto / `"0"` aplica `html.lute-no-blur`).
+- **PC Tooltip, Diccionario y Rendimiento:** `lute_media_hover_autopause`, `lute_quick_tooltip_scale`, `lute_active_dict_tab`, `lute_mobile_blur` (`"1"` por defecto / `"0"` aplica `html.lute-no-blur`), `lute_reader_window_font`, `lute_reader_window_pad_x`.
 
 ## 3. Trampas técnicas activas (no obvias)
 

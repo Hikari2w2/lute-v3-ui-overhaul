@@ -104,32 +104,37 @@
     </div>
 
   <div id="reading-footer" style="text-align: center">
-    <p>
-      <span
-        id="footerMarkRestAsKnownNextPage"
-        style="cursor: pointer; color: var(--success, #4CBB17);"
-        onclick="handle_page_done(true, 1)"
-        title="Mark rest as known, mark page as read, then go to next page">
-        &#x2714;
-      </span>
+    <div id="mid_page_controls">
+      <p class="rf-btn-row">
+        <span
+          id="footerMarkRestAsKnownNextPage"
+          style="cursor: pointer; color: var(--success, #4CBB17);"
+          onclick="handle_page_done(true, 1)"
+          title="Mark rest as known, mark page as read, then go to next page">
+          <span class="rf-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 6 7 17 2 12"></polyline><polyline points="22 10 11 21 6 16"></polyline></svg></span>
+          <span class="rf-label">All known &amp; next</span>
+        </span>
 
-      <span
-        id="footerNextPage"
-        style="cursor: pointer; font-size: 1.5em; font-weight: bold;"
-        onclick="handle_page_done(false, 1)"
-        title="Mark page as read, then go to next page">
-        &#8250;
-      </span>
-    </p>
+        <span
+          id="footerNextPage"
+          style="cursor: pointer; font-size: 1.5em; font-weight: bold;"
+          onclick="handle_page_done(false, 1)"
+          title="Mark page as read, then go to next page">
+          <span class="rf-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></span>
+          <span class="rf-label">Next page</span>
+        </span>
+      </p>
+    </div>
 
     <div id="final_page_controls" class="hide">
-      <p>
+      <p class="rf-btn-row">
         <span
           id="footerMarkRestAsKnown"
           style="cursor: pointer; color: var(--success, #4CBB17);"
           onclick="handle_page_done(true, 0)"
           title="Mark rest as known, mark page as read">
-          &#x2714;
+          <span class="rf-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 6 7 17 2 12"></polyline><polyline points="22 10 11 21 6 16"></polyline></svg></span>
+          <span class="rf-label">Mark rest known</span>
         </span>
 
         <span
@@ -137,19 +142,29 @@
           style="cursor: pointer;"
           onclick="handle_page_done(false, 0)"
           title="Mark page as read">
-          &#x2714;
+          <span class="rf-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+          <span class="rf-label">Mark read</span>
         </span>
       </p>
 
-      <h2>&#127881;</h2>
-      <p>
+      <div class="rf-complete-badge" role="status">
+        <svg class="rf-complete-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="9 12 11 14 15 10"></polyline></svg>
+        <span class="rf-complete-text">End of book</span>
+      </div>
+      <p class="rf-final-links">
         <a
           href=""
+          class="rf-secondary-link rf-archive-link"
           tabindex="-1"
-          onclick="$('#actionposter').submit(); return false;"
-          >Archive book</a>
-        |
-        <a href="/" tabindex="-1">Home</a>
+          onclick="if (window.LuteMobileBackNav && typeof window.LuteMobileBackNav.clearForNavigation === 'function') window.LuteMobileBackNav.clearForNavigation(); $('#actionposter').submit(); return false;"
+          ><span class="rf-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg></span><span>Archive book</span></a>
+        <span class="rf-link-sep" aria-hidden="true">|</span>
+        <a
+          href="/"
+          class="rf-secondary-link rf-home-link"
+          tabindex="-1"
+          onclick="if (window.LuteMobileBackNav && typeof window.LuteMobileBackNav.clearForNavigation === 'function') window.LuteMobileBackNav.clearForNavigation();"
+          ><span class="rf-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg></span><span>Home</span></a>
       </p>
 
       <form
@@ -1148,11 +1163,13 @@
     const maxpage = parseInt($('#page_count').val());
     if (pagenum == maxpage) {
       $('#final_page_controls').removeClass("hide");
+      $('#mid_page_controls').addClass("hide");
       $('#footerMarkRestAsKnownNextPage').addClass("hide");
       $('#footerNextPage').addClass("hide");
     }
     else {
       $('#final_page_controls').addClass("hide");
+      $('#mid_page_controls').removeClass("hide");
       $('#footerMarkRestAsKnownNextPage').removeClass("hide");
       $('#footerNextPage').removeClass("hide");
     }
