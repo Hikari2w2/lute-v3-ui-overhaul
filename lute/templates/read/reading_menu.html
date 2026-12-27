@@ -109,6 +109,35 @@
       </div>
     </div>
 
+    <div id="rm-reader-font-row" class="rm-mob-only rm-reader-opt-row">
+      <label for="rm-reader-font-select" class="rm-reader-opt-label">
+        <span class="rm-mob-ico" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 9 6l5 14"/><path d="M6.2 14h5.6"/><path d="M20 12.5a3 3 0 1 0-4.2 2.75A3 3 0 0 0 20 12.5Z"/><path d="M20 9v9"/></svg>
+        </span>
+        <span>Font</span>
+      </label>
+      <select id="rm-reader-font-select" class="media-menu-select rm-reader-select" autocomplete="off" aria-label="Reader text font">
+        <option value="default">Default</option>
+        <option value="system">System Sans</option>
+        <option value="serif">Serif</option>
+        <option value="clean">Clean Sans</option>
+        <option value="mono">Mono</option>
+      </select>
+    </div>
+
+    <div id="rm-reader-padx-row" class="rm-mob-only rm-reader-opt-row rm-reader-slider-row">
+      <div class="media-menu-slider-head rm-slider-head">
+        <label for="rm-reader-padx-range" class="rm-reader-opt-label">
+          <span class="rm-mob-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="4" x2="4" y2="20"/><line x1="20" y1="4" x2="20" y2="20"/><line x1="8" y1="12" x2="16" y2="12"/><polyline points="10 9 7 12 10 15"/><polyline points="14 9 17 12 14 15"/></svg>
+          </span>
+          <span>Side padding</span>
+        </label>
+        <span id="rm-reader-padx-val" class="media-menu-val">14px</span>
+      </div>
+      <input type="range" id="rm-reader-padx-range" class="media-menu-range" min="4" max="32" step="2" value="14" aria-label="Reader horizontal padding" />
+    </div>
+
     <div id="rm-ai-settings-row" class="rm-mob-only rm-mob-nav-wrap">
       <button type="button" id="rm-ai-settings-btn" class="rm-mob-nav-row">
         <span class="rm-mob-row-left">
@@ -707,6 +736,64 @@
         try {
           localStorage.setItem("lute_mobile_blur", enabled ? "1" : "0");
         } catch (e) {}
+      });
+    }
+
+    const READER_WINDOW_FONTS = {
+      system: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      serif: "Literata, Georgia, 'Noto Serif', 'Times New Roman', serif",
+      clean: "Inter, Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
+      mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace"
+    };
+
+    const fontSelect = document.getElementById("rm-reader-font-select");
+    const applyReaderWindowFont = function (key, persist) {
+      const nextKey = (key && Object.prototype.hasOwnProperty.call(READER_WINDOW_FONTS, key)) ? key : "default";
+      if (nextKey === "default") {
+        document.documentElement.style.removeProperty("--reader-window-font");
+      } else {
+        document.documentElement.style.setProperty("--reader-window-font", READER_WINDOW_FONTS[nextKey]);
+      }
+      if (fontSelect && fontSelect.value !== nextKey) fontSelect.value = nextKey;
+      if (persist !== false) {
+        try {
+          localStorage.setItem("lute_reader_window_font", nextKey);
+        } catch (e) {}
+      }
+    };
+    if (fontSelect) {
+      try {
+        const savedFont = localStorage.getItem("lute_reader_window_font") || "default";
+        applyReaderWindowFont(savedFont, false);
+      } catch (e) {}
+      fontSelect.addEventListener("change", function () {
+        applyReaderWindowFont(fontSelect.value, true);
+      });
+    }
+
+    const padRange = document.getElementById("rm-reader-padx-range");
+    const padVal = document.getElementById("rm-reader-padx-val");
+    const applyReaderWindowPadX = function (rawVal, persist) {
+      let px = parseInt(rawVal, 10);
+      if (isNaN(px)) px = 14;
+      if (px < 4) px = 4;
+      if (px > 32) px = 32;
+      document.documentElement.style.setProperty("--reader-window-pad-x", px + "px");
+      if (padRange) padRange.value = String(px);
+      if (padVal) padVal.textContent = px + "px";
+      if (persist !== false) {
+        try {
+          localStorage.setItem("lute_reader_window_pad_x", String(px));
+        } catch (e) {}
+      }
+    };
+    if (padRange) {
+      try {
+        const savedPad = localStorage.getItem("lute_reader_window_pad_x");
+        applyReaderWindowPadX(savedPad !== null && savedPad !== "" ? savedPad : 14, false);
+      } catch (e) {}
+      padRange.addEventListener("input", function () {
+        applyReaderWindowPadX(padRange.value, true);
       });
     }
 

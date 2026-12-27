@@ -37,13 +37,13 @@ DEFAULT_SYSTEM_PROMPT = (
     "    - Nouns MUST be in the singular form (unless inherently plural like 'scissors' / 'tijeras').\n"
     "    - Adjectives MUST be in base positive form (masculine singular in Spanish).\n"
     "- IPA PRONUNCIATION:\n"
-    '  * Provide standard IPA transcription in "ipa" (e.g. "/ˈpɔːrkjʊpaɪn/") ONLY if the term has 1 or 2 words AND is <= 24 characters; for longer phrases return "".\n\n'
+    '  * Provide standard IPA transcription in "ipa" (e.g. "/ˈpɔːrkjʊpaɪn/") ONLY if the term has 1 to 5 words AND is <= 40 characters; for longer phrases return "".\n\n'
     "Return ONLY a JSON object with this exact schema:\n"
     "{\n"
     '  "term": "the requested term as provided",\n'
     '  "lemma": "base dictionary form / infinitive / singular in {target_lang}",\n'
     '  "part_of_speech": "part of speech (e.g. adjective, verb, noun)",\n'
-    '  "ipa": "standard IPA transcription if term has 1-2 words and <= 24 chars, otherwise empty string",\n'
+    '  "ipa": "standard IPA transcription if term has 1-5 words and <= 40 chars, otherwise empty string",\n'
     '  "contextual_meaning": "Concise, natural dictionary-style definition in English (1-2 sentences) matching the sense used in this context. Avoid narrating the scene (do NOT write e.g. \'the character here says...\').",\n'
     '  "translations": ["3-6 concise base-form translation equivalents in {native_lang} (4-6 for single words/short terms, 2-4 for longer idioms/phrasal verbs; infinitive for verbs, singular for nouns)"],\n'
     '  "synonyms": ["3-5 concise base-form synonyms in {target_lang} matching the exact part of speech."],\n'
@@ -212,6 +212,7 @@ def get_all_settings():
         or "short_translation" in cur_prompt
         or "LANGUAGE RULES" not in cur_prompt
         or "1-3 concise base-form translation equivalents" in cur_prompt
+        or "1 or 2 words AND is <= 24 characters" in cur_prompt
         or ('"ipa"' not in cur_prompt and "Return ONLY a JSON object with this exact schema:" in cur_prompt)
     ):
         # Migrate prompt to include multilingual language rules and IPA schema field
@@ -1048,6 +1049,7 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
         "short_translation" in system_instruction
         or "LANGUAGE RULES" not in system_instruction
         or "1-3 concise base-form translation equivalents" in system_instruction
+        or "1 or 2 words AND is <= 24 characters" in system_instruction
         or ('"ipa"' not in system_instruction and "Return ONLY a JSON object with this exact schema:" in system_instruction)
     ):
         system_instruction = DEFAULT_SYSTEM_PROMPT
@@ -1146,10 +1148,10 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
                     clean_examples.append(clean_e)
             result["examples"] = clean_examples
 
-            # Normalize IPA: ONLY keep for 1-2 word terms <= 24 characters
+            # Normalize IPA: ONLY keep for 1-5 word terms <= 40 characters
             word_count = len([w for w in clean_term.split() if w])
             raw_ipa = str(result.get("ipa") or "").strip()
-            if 1 <= word_count <= 2 and len(clean_term) <= 24:
+            if 1 <= word_count <= 5 and len(clean_term) <= 40:
                 result["ipa"] = raw_ipa
             else:
                 result["ipa"] = ""

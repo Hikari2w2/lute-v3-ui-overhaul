@@ -142,9 +142,342 @@ function prepareTextInteractions() {
 
 
 function _add_mobile_interactions() {
-  const t = $('#thetext');
-  t.on('touchstart', '.word', touch_started);
-  t.on('touchend', '.word', touch_ended);
+  const theTextEl = document.getElementById('thetext');
+  if (!theTextEl || theTextEl._luteMobileTouchBound) return;
+  theTextEl._luteMobileTouchBound = true;
+
+  const HOLD_DELAY_MS = 280;
+  const MOVE_CANCEL_PX = 8;
+  const MAX_MULTIWORD_CHARS = 250;
+
+  let activeTouchId = null;
+  let startX = 0;
+  let startY = 0;
+  let startWordEl = null;
+  let movedBeyondTap = false;
+  let holdTimer = null;
+
+  let isDragging = false;
+  let suppressContextUntil = 0;
+  let cachedItems = [];
+  let cachedWords = [];
+  let cachedWordItemIdx = [];
+  let cachedWordOrders = [];
+  let prefixLen = [];
+  let startWordIdx = -1;
+  let curEndIdx = -1;
+  let paintedLo = -1;
+  let paintedHi = -1;
+  let rafId = null;
+  let pendingX = 0;
+  let pendingY = 0;
+
+  function findTouchById(touchList, id) {
+    if (!touchList) return null;
+    for (let i = 0; i < touchList.length; i++) {
+      if (touchList[i].identifier === id) return touchList[i];
+    }
+    return null;
+  }
+
+  function clearHoldTimer() {
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  }
+
+  function cancelPendingRaf() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function paintRange(nextLo, nextHi) {
+    if (paintedLo !== -1 && paintedHi !== -1) {
+      for (let i = paintedLo; i <= paintedHi; i++) {
+        if (i < nextLo || i > nextHi) {
+          const el = cachedWords[i];
+          if (el) el.classList.remove('lute-drag-selecting');
+        }
+      }
+    }
+    if (nextLo !== -1 && nextHi !== -1) {
+      for (let i = nextLo; i <= nextHi; i++) {
+        if (paintedLo === -1 || i < paintedLo || i > paintedHi) {
+          const el = cachedWords[i];
+          if (el) el.classList.add('lute-drag-selecting');
+        }
+      }
+    }
+    paintedLo = nextLo;
+    paintedHi = nextHi;
+  }
+
+  function clearDragState() {
+    clearHoldTimer();
+    cancelPendingRaf();
+    if (paintedLo !== -1 && paintedHi !== -1) {
+      for (let i = paintedLo; i <= paintedHi; i++) {
+        const el = cachedWords[i];
+        if (el) el.classList.remove('lute-drag-selecting');
+      }
+    }
+    activeTouchId = null;
+    startWordEl = null;
+    movedBeyondTap = false;
+    isDragging = false;
+    cachedItems = [];
+    cachedWords = [];
+    cachedWordItemIdx = [];
+    cachedWordOrders = [];
+    prefixLen = [];
+    startWordIdx = -1;
+    curEndIdx = -1;
+    paintedLo = -1;
+    paintedHi = -1;
+  }
+
+  function getRangeCharLength(idxA, idxB) {
+    const lo = idxA <= idxB ? idxA : idxB;
+    const hi = idxA <= idxB ? idxB : idxA;
+    if (lo < 0 || hi >= cachedWordItemIdx.length) return 0;
+    return prefixLen[cachedWordItemIdx[hi] + 1] - prefixLen[cachedWordItemIdx[lo]];
+  }
+
+  function clampIndexToCharCap(anchorIdx, targetIdx) {
+    if (targetIdx === anchorIdx) return anchorIdx;
+    const step = targetIdx > anchorIdx ? -1 : 1;
+    let idx = targetIdx;
+    while (idx !== anchorIdx && getRangeCharLength(anchorIdx, idx) > MAX_MULTIWORD_CHARS) {
+      idx += step;
+    }
+    return idx;
+  }
+
+  function resolveClosestWordByOrder(orderVal, clientX) {
+    const n = cachedWordOrders.length;
+    if (n === 0) return -1;
+    let lo = 0;
+    let hi = n - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cachedWordOrders[mid] < orderVal) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    const candA = Math.max(0, Math.min(n - 1, lo));
+    const candB = Math.max(0, Math.min(n - 1, lo - 1));
+    if (candA === candB) return candA;
+    const rA = cachedWords[candA].getBoundingClientRect();
+    const rB = cachedWords[candB].getBoundingClientRect();
+    const dA = Math.abs(clientX - (rA.left + rA.right) * 0.5);
+    const dB = Math.abs(clientX - (rB.left + rB.right) * 0.5);
+    return dA <= dB ? candA : candB;
+  }
+
+  function resolveWordIndexAtPoint(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit && hit.closest) {
+      const directWord = hit.closest('span.word[data-order]');
+      if (directWord && theTextEl.contains(directWord)) {
+        const idx = cachedWords.indexOf(directWord);
+        if (idx !== -1) return idx;
+      }
+      const item = hit.closest('span.textitem[data-order]');
+      if (item && theTextEl.contains(item)) {
+        const ord = parseInt(item.getAttribute('data-order'), 10);
+        if (!isNaN(ord)) return resolveClosestWordByOrder(ord, x);
+      }
+    }
+    const center = curEndIdx >= 0 ? curEndIdx : startWordIdx;
+    const winLo = Math.max(0, center - 25);
+    const winHi = Math.min(cachedWords.length - 1, center + 25);
+    let bestSameLine = -1;
+    let bestSameLineDist = Infinity;
+    let bestAny = -1;
+    let bestAnyDist = Infinity;
+    for (let i = winLo; i <= winHi; i++) {
+      const r = cachedWords[i].getBoundingClientRect();
+      const cx = (r.left + r.right) * 0.5;
+      const cy = (r.top + r.bottom) * 0.5;
+      if (y >= r.top - 10 && y <= r.bottom + 10) {
+        const dx = x < r.left ? r.left - x : (x > r.right ? x - r.right : 0);
+        if (dx < bestSameLineDist) {
+          bestSameLineDist = dx;
+          bestSameLine = i;
+        }
+      }
+      const dy = Math.abs(y - cy);
+      if (dy <= 36) {
+        const dist = dy * 2 + Math.abs(x - cx);
+        if (dist < bestAnyDist) {
+          bestAnyDist = dist;
+          bestAny = i;
+        }
+      }
+    }
+    return bestSameLine !== -1 ? bestSameLine : bestAny;
+  }
+
+  function updateDragHitTest() {
+    rafId = null;
+    if (!isDragging || startWordIdx === -1) return;
+    const rawIdx = resolveWordIndexAtPoint(pendingX, pendingY);
+    if (rawIdx === -1) return;
+    const clampedIdx = clampIndexToCharCap(startWordIdx, rawIdx);
+    curEndIdx = clampedIdx;
+    const nextLo = startWordIdx <= clampedIdx ? startWordIdx : clampedIdx;
+    const nextHi = startWordIdx <= clampedIdx ? clampedIdx : startWordIdx;
+    paintRange(nextLo, nextHi);
+  }
+
+  function activateDrag() {
+    holdTimer = null;
+    if (!startWordEl || !startWordEl.isConnected || movedBeyondTap) return;
+    if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.hide === 'function') {
+      window.LuteQuickTooltip.hide({ resume: false });
+    }
+    clear_newmultiterm_elements();
+    $('span.kwordmarked').removeClass('kwordmarked');
+    $('span.wordhover').removeClass('wordhover');
+
+    try {
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    } catch (e) {}
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(10);
+    } catch (e) {}
+
+    cachedItems = Array.from(theTextEl.querySelectorAll('span.textitem[data-order]'));
+    cachedWords = [];
+    cachedWordItemIdx = [];
+    cachedWordOrders = [];
+    prefixLen = new Array(cachedItems.length + 1);
+    prefixLen[0] = 0;
+    for (let i = 0; i < cachedItems.length; i++) {
+      const el = cachedItems[i];
+      prefixLen[i + 1] = prefixLen[i] + (el.textContent ? el.textContent.length : 0);
+      if (el.classList && el.classList.contains('word')) {
+        const ord = parseInt(el.getAttribute('data-order'), 10);
+        if (!isNaN(ord)) {
+          cachedWords.push(el);
+          cachedWordItemIdx.push(i);
+          cachedWordOrders.push(ord);
+        }
+      }
+    }
+
+    startWordIdx = cachedWords.indexOf(startWordEl);
+    if (startWordIdx === -1) {
+      clearDragState();
+      return;
+    }
+
+    isDragging = true;
+    suppressContextUntil = Date.now() + 1200;
+    curEndIdx = startWordIdx;
+    paintRange(startWordIdx, startWordIdx);
+  }
+
+  theTextEl.addEventListener('touchstart', function (e) {
+    if (!e.touches || e.touches.length !== 1) {
+      clearDragState();
+      return;
+    }
+    const wordEl = e.target && e.target.closest ? e.target.closest('span.word[data-order]') : null;
+    if (!wordEl || !theTextEl.contains(wordEl)) return;
+    clearDragState();
+    const t = e.touches[0];
+    activeTouchId = t.identifier;
+    startX = t.clientX;
+    startY = t.clientY;
+    startWordEl = wordEl;
+    movedBeyondTap = false;
+    holdTimer = setTimeout(activateDrag, HOLD_DELAY_MS);
+  }, { passive: true });
+
+  theTextEl.addEventListener('touchmove', function (e) {
+    if (activeTouchId === null) return;
+    if (!e.touches || e.touches.length !== 1) {
+      clearDragState();
+      return;
+    }
+    const t = findTouchById(e.touches, activeTouchId);
+    if (!t) return;
+    if (isDragging) {
+      if (e.cancelable) e.preventDefault();
+      pendingX = t.clientX;
+      pendingY = t.clientY;
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateDragHitTest);
+      }
+      return;
+    }
+    if (!movedBeyondTap) {
+      const dist = Math.hypot(t.clientX - startX, t.clientY - startY);
+      if (dist > MOVE_CANCEL_PX) {
+        movedBeyondTap = true;
+        clearHoldTimer();
+      }
+    }
+  }, { passive: false });
+
+  theTextEl.addEventListener('touchend', function (e) {
+    if (activeTouchId === null) return;
+    const t = findTouchById(e.changedTouches, activeTouchId);
+    if (!t) return;
+
+    clearHoldTimer();
+    cancelPendingRaf();
+
+    if (isDragging) {
+      if (e.cancelable) e.preventDefault();
+      suppressContextUntil = Date.now() + 450;
+      const lo = paintedLo;
+      const hi = paintedHi;
+      const wordsRef = cachedWords;
+      const itemsRef = cachedItems;
+      const wordItemIdxRef = cachedWordItemIdx;
+      const tapCoords = { x: t.clientX, y: t.clientY };
+      clearDragState();
+      if (lo === -1 || hi === -1) return;
+      if (lo === hi) {
+        const singleEl = wordsRef[lo];
+        if (singleEl && singleEl.isConnected) {
+          _mobile_tap_lookup($(singleEl), tapCoords);
+        }
+      } else {
+        const selectedEls = itemsRef.slice(wordItemIdxRef[lo], wordItemIdxRef[hi] + 1);
+        if (selectedEls.length > 0) {
+          show_multiword_term_edit_form($(selectedEls));
+        }
+      }
+      return;
+    }
+
+    const tapWord = startWordEl;
+    const wasMoved = movedBeyondTap || Math.hypot(t.clientX - startX, t.clientY - startY) > MOVE_CANCEL_PX;
+    const tapCoords = { x: t.clientX, y: t.clientY };
+    clearDragState();
+    if (!wasMoved && tapWord && tapWord.isConnected) {
+      if (e.cancelable) e.preventDefault();
+      $('span.kwordmarked').removeClass('kwordmarked');
+      $('span.wordhover').removeClass('wordhover');
+      _single_tap($(tapWord), tapCoords);
+    }
+  }, { passive: false });
+
+  theTextEl.addEventListener('touchcancel', function () {
+    clearDragState();
+  }, { passive: true });
+
+  theTextEl.addEventListener('contextmenu', function (e) {
+    if (isDragging || holdTimer !== null || Date.now() < suppressContextUntil) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 }
 
 
@@ -632,12 +965,10 @@ function touch_ended(e) {
   else if (is_double_click) {
     _double_tap(el);
     _last_touched_element_id = this_id;
-    el.addClass('kwordmarked');
   }
   else {
     _single_tap(el);
     _last_touched_element_id = this_id;
-    el.addClass('kwordmarked');
   }
 }
 
@@ -658,9 +989,10 @@ function _tap_hold(el, e) {
   }
 }
 
-function _mobile_tap_lookup(el) {
+function _mobile_tap_lookup(el, tapCoords) {
   if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileWordTap === 'function' && el && el[0]) {
-    window.LuteQuickTooltip.handleMobileWordTap(el[0]);
+    const coords = (tapCoords && typeof tapCoords.x === 'number' && typeof tapCoords.y === 'number') ? tapCoords : null;
+    window.LuteQuickTooltip.handleMobileWordTap(el[0], coords);
     return;
   }
   el.addClass('kwordmarked');
@@ -678,7 +1010,7 @@ function _double_tap(el, e) {
 /**
  * Mobile handler, single tap.
  **/
-function _single_tap(el, e) {
+function _single_tap(el, tapCoords) {
   clear_newmultiterm_elements();
 
   const _tap_sets_status = () => {
@@ -695,7 +1027,7 @@ function _single_tap(el, e) {
     }
   }
 
-  _mobile_tap_lookup(el);
+  _mobile_tap_lookup(el, tapCoords);
 }
 
 
