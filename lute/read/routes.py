@@ -277,7 +277,48 @@ def _clean_zws(val):
     return (val or "").replace("\u200b", "").strip()
 
 
-def _serialize_term_lookup(term_bo, lang, all_tags):
+def _serialize_parent_data(dbterm, lang):
+    """Return live 1-hop parent metadata iff term has exactly one non-self parent."""
+    if dbterm is None or len(dbterm.parents) != 1:
+        return None
+    p = dbterm.parents[0]
+    if p is None or p.id == dbterm.id:
+        return None
+    p_img = (p.get_current_image() or "").strip()
+    p_lid = p.language.id if p.language is not None else lang.id
+    p_img_url = f"/userimages/{p_lid}/{p_img}" if p_img else None
+    return {
+        "id": p.id,
+        "text": _clean_zws(p.text),
+        "status": int(p.status or 0),
+        "translation": _clean_zws(p.translation),
+        "romanization": _clean_zws(p.romanization),
+        "tags": [tt.text for tt in p.term_tags],
+        "image": p_img,
+        "image_url": p_img_url,
+    }
+
+
+def _collect_affected_term_ids(dbterm):
+    """Collect term IDs whose rendered status may change (self + synced parent/siblings/children)."""
+    ids = set()
+    if dbterm is None or dbterm.id is None:
+        return []
+    ids.add(int(dbterm.id))
+    if dbterm.sync_status and len(dbterm.parents) == 1:
+        p = dbterm.parents[0]
+        if p is not None and p.id is not None:
+            ids.add(int(p.id))
+            for sib in (p.children or []):
+                if sib.sync_status and sib.id is not None:
+                    ids.add(int(sib.id))
+    for ch in (dbterm.children or []):
+        if ch.sync_status and ch.id is not None:
+            ids.add(int(ch.id))
+    return sorted(ids)
+
+
+def _serialize_term_lookup(term_bo, lang, all_tags, dbterm=None):
     img = (term_bo.current_image or "").strip()
     image_url = f"/userimages/{lang.id}/{img}" if img else None
     return {
@@ -295,6 +336,7 @@ def _serialize_term_lookup(term_bo, lang, all_tags):
         "sync_status": bool(term_bo.sync_status),
         "image": img,
         "image_url": image_url,
+        "parent_data": _serialize_parent_data(dbterm, lang),
     }
 
 
@@ -321,7 +363,8 @@ def term_lookup_json():
         lang = lang_repo.find(term_bo.language_id)
         if lang is None:
             return jsonify({"error": "Language not found"}), 404
-        return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags()))
+        dbt = db.session.get(DBTerm, term_bo.id) if term_bo.id is not None else None
+        return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags(), dbterm=dbt))
 
     raw_lid = request.args.get("lang_id", "").strip()
     text = _clean_zws(request.args.get("text", "").replace("LUTESLASH", "/"))
@@ -337,7 +380,8 @@ def term_lookup_json():
     term_bo = repo.find_or_new(lang_id, text)
     if term_bo.id is None:
         term_bo._status = 0
-    return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags()))
+    dbt = db.session.get(DBTerm, term_bo.id) if term_bo.id is not None else None
+    return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags(), dbterm=dbt))
 
 
 @bp.route("/mobile_term_save", methods=["POST"])
@@ -384,6 +428,7 @@ def mobile_term_save():
             return jsonify({"ok": False, "error": "lang_id and text are required"}), 400
         term = repo.find_or_new(lang_id, text)
 
+    was_new = term.id is None
     raw_status = data.get("status", 1)
     try:
         sval = int(raw_status)
@@ -393,7 +438,30 @@ def mobile_term_save():
         sval = 1
     if sval not in Status.ALLOWED:
         return jsonify({"ok": False, "error": "Invalid status"}), 400
-    term.status = sval
+
+    # Fix 7A: avoid degrading an existing parent's status when linking without explicit status change
+    status_user_changed = data.get("status_user_changed")
+    adopt_parent_status = False
+    if status_user_changed is False:
+        adopt_parent_status = True
+    elif (
+        status_user_changed is None
+        and was_new
+        and bool(data.get("sync_status"))
+        and isinstance(data.get("parents"), list)
+        and len(data.get("parents")) == 1
+    ):
+        p_txt = _clean_zws(str(data["parents"][0] or ""))
+        if p_txt:
+            p_existing = repo.find(term.language_id, p_txt)
+            if p_existing is not None and int(p_existing.status or 0) > 0:
+                adopt_parent_status = True
+
+    if adopt_parent_status:
+        term._status = sval  # pylint: disable=protected-access
+        term._status_explicitly_set = False  # pylint: disable=protected-access
+    else:
+        term.status = sval
 
     if "translation" in data:
         trans = str(data.get("translation") or "").strip()
@@ -451,6 +519,8 @@ def mobile_term_save():
             "tags": [tt.text for tt in dbterm.term_tags],
             "image": img,
             "image_url": img_url,
+            "affected_term_ids": _collect_affected_term_ids(dbterm),
+            "parent_data": _serialize_parent_data(dbterm, dbterm.language),
         }
     )
 
@@ -604,6 +674,10 @@ def quick_term_update():
         if remove_lower:
             term.term_tags = [t for t in term.term_tags if t.lower() not in remove_lower]
 
+    if "image" in data and data["image"] is not None:
+        img_val = str(data.get("image") or "").strip()
+        term.current_image = img_val if img_val else None
+
     try:
         dbterm = repo.add(term)
         repo.commit()
@@ -611,6 +685,8 @@ def quick_term_update():
         db.session.rollback()
         return jsonify({"ok": False, "error": f"{type(exc).__name__}: {exc}"}), 500
 
+    img = (dbterm.get_current_image() or "").strip()
+    img_url = f"/userimages/{dbterm.language.id}/{img}" if img else None
     return jsonify(
         {
             "ok": True,
@@ -618,6 +694,9 @@ def quick_term_update():
             "status": dbterm.status,
             "translation": _clean_zws(dbterm.translation),
             "tags": [tt.text for tt in dbterm.term_tags],
+            "image": img,
+            "image_url": img_url,
+            "affected_term_ids": _collect_affected_term_ids(dbterm),
             "created": was_new,
         }
     )

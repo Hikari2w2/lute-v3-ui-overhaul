@@ -9,9 +9,13 @@ from lute.ai.service import (
     get_cached_lookup,
     save_cached_lookup,
     list_term_senses,
+    list_combined_senses,
+    set_term_sense_pref,
     create_term_sense,
     regen_term_sense,
+    update_sense,
     update_sense_translation,
+    move_sense_to_term,
     delete_term_sense,
     restore_term_sense,
     query_gemini_dictionary,
@@ -116,15 +120,46 @@ def api_lookup():
 
 @bp.route("/api/senses", methods=["POST"])
 def api_list_senses():
-    """Return ordered list of cached senses for (term, lang_id) + context match_index."""
+    """Return ordered list of cached senses (1-hop parent + child) + context match_index."""
     data = request.get_json(silent=True) or {}
     term = data.get("term", "").replace("\u200b", "").strip()
     sentence = data.get("sentence", "").replace("\u200b", "").strip()
     lang_id = data.get("lang_id", 0)
+    parent_term = data.get("parent_term")
+    child_legacy_image = data.get("child_legacy_image")
+    parent_legacy_image = data.get("parent_legacy_image")
     if not term:
         return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
-    res = list_term_senses(term, lang_id=lang_id, context_sentence=sentence)
+    res = list_combined_senses(
+        term,
+        lang_id=lang_id,
+        context_sentence=sentence,
+        parent_term=parent_term,
+        child_legacy_image=child_legacy_image,
+        parent_legacy_image=parent_legacy_image,
+    )
     return jsonify(res)
+
+
+@bp.route("/api/senses/pref", methods=["POST"])
+def api_set_sense_pref():
+    """Persist last active sense_id for exact (term_lc, lang_id)."""
+    data = request.get_json(silent=True) or {}
+    term = data.get("term", "").replace("\u200b", "").strip()
+    if not term:
+        return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
+    lang_id = data.get("lang_id", 0)
+    sense_id = data.get("sense_id", 0)
+    try:
+        lang_id = int(lang_id or 0)
+    except (TypeError, ValueError):
+        lang_id = 0
+    try:
+        sense_id = int(sense_id or 0)
+    except (TypeError, ValueError):
+        sense_id = 0
+    set_term_sense_pref(term, lang_id=lang_id, sense_id=sense_id)
+    return jsonify({"ok": True})
 
 
 @bp.route("/api/senses/create", methods=["POST"])
@@ -140,9 +175,19 @@ def api_create_sense():
     lang_id = data.get("lang_id", 0)
     language_name = data.get("language_name", "English")
     skip_ai = bool(data.get("skip_ai", False))
+    user_translation = data.get("user_translation", "")
+    image = data["image"] if "image" in data else None
     if not term:
         return jsonify({"error": "PARAM_ERROR", "message": "No term provided"}), 400
-    res = create_term_sense(term, sentence, lang_id=lang_id, language_name=language_name, skip_ai=skip_ai)
+    res = create_term_sense(
+        term,
+        sentence,
+        lang_id=lang_id,
+        language_name=language_name,
+        skip_ai=skip_ai,
+        user_translation=user_translation,
+        image=image,
+    )
     return jsonify(res)
 
 
@@ -167,12 +212,33 @@ def api_regen_sense(sense_id):
 
 @bp.route("/api/senses/<int:sense_id>", methods=["PATCH"])
 def api_update_sense(sense_id):
-    """Update user_translation for a single sense row."""
+    """Update user_translation and/or image for a single sense row."""
     data = request.get_json(silent=True) or {}
-    user_translation = data.get("user_translation", "")
-    res = update_sense_translation(sense_id, user_translation)
+    kwargs = {}
+    if "user_translation" in data:
+        kwargs["user_translation"] = data.get("user_translation")
+    if "image" in data:
+        kwargs["image"] = data.get("image")
+    if not kwargs:
+        return jsonify({"error": "PARAM_ERROR", "message": "No fields to update"}), 400
+    res = update_sense(sense_id, **kwargs)
     if not res:
         return jsonify({"error": "NOT_FOUND", "message": "Sense not found"}), 404
+    return jsonify(res)
+
+
+@bp.route("/api/senses/<int:sense_id>/move", methods=["POST"])
+def api_move_sense(sense_id):
+    """Move a sense row to a target parent term."""
+    data = request.get_json(silent=True) or {}
+    target_term = (data.get("target_term") or "").replace("\u200b", "").strip()
+    lang_id = data.get("lang_id")
+    if not target_term:
+        return jsonify({"error": "PARAM_ERROR", "message": "No target_term provided"}), 400
+    res = move_sense_to_term(sense_id, target_term, lang_id=lang_id)
+    if "error" in res:
+        status = 404 if res.get("error") == "NOT_FOUND" else 400
+        return jsonify(res), status
     return jsonify(res)
 
 

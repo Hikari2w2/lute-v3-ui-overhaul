@@ -59,7 +59,9 @@
     speakerSmClean: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>',
     branch: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M6 21V9a9 9 0 0 0 9 9"></path></svg>',
     branchSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M6 21V9a9 9 0 0 0 9 9"></path></svg>',
-    waveSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"></path><path d="M6 8v8"></path><path d="M10 4v16"></path><path d="M14 7v10"></path><path d="M18 9v6"></path><path d="M22 12h0"></path></svg>'
+    waveSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"></path><path d="M6 8v8"></path><path d="M10 4v16"></path><path d="M14 7v10"></path><path d="M18 9v6"></path><path d="M22 12h0"></path></svg>',
+    upload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>',
+    moveToParent: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg>'
   };
 
   function escapeHtml(str) {
@@ -514,32 +516,46 @@
   function normalizeSenseItem(raw) {
     if (!raw || typeof raw !== "object") return null;
     const normAi = hasMeaningfulAi(raw.ai) ? raw.ai : null;
+    const lid = raw.lang_id != null ? Number(raw.lang_id) : 0;
+    const img = cleanZws(raw.image || "");
+    const imgUrl = raw.image_url || (img && lid > 0 ? ("/userimages/" + lid + "/" + img) : null);
+    const owner = raw.owner === "parent" ? "parent" : "child";
+    const termTxt = cleanZws(raw.term || "");
     return {
       id: raw.id != null ? Number(raw.id) : null,
-      term: cleanZws(raw.term || ""),
+      term: termTxt,
       context_hash: raw.context_hash || "",
-      lang_id: raw.lang_id != null ? Number(raw.lang_id) : 0,
+      lang_id: lid,
       ai: normAi,
       translation: cleanZws(raw.user_translation != null ? raw.user_translation : (raw.translation || "")),
       context_sentence: cleanZws(raw.context_sentence || ""),
+      image: img,
+      image_url: imgUrl,
+      owner: owner,
+      owner_term: cleanZws(raw.owner_term || termTxt),
       loading: Boolean(raw.loading),
       error: cleanZws(raw.error || "")
     };
   }
 
-  function fetchTermSenses(term, sentence, langId) {
+  function fetchTermSenses(term, sentence, langId, opts) {
     const cleanTerm = cleanZws(term);
     if (!cleanTerm) return Promise.resolve({ senses: [], match_index: -1, error: null });
     const lid = parseInt(langId, 10) || getBookLangId();
+    const o = opts || {};
+    const body = {
+      term: cleanTerm,
+      sentence: cleanZws(sentence),
+      lang_id: lid
+    };
+    if (o.parentTerm) body.parent_term = cleanZws(o.parentTerm);
+    if (o.childLegacyImage != null) body.child_legacy_image = cleanZws(o.childLegacyImage);
+    if (o.parentLegacyImage != null) body.parent_legacy_image = cleanZws(o.parentLegacyImage);
     return fetchWithTimeout("/ai/api/senses", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        term: cleanTerm,
-        sentence: cleanZws(sentence),
-        lang_id: lid
-      })
+      body: JSON.stringify(body)
     }, 12000)
       .then(function (r) {
         if (!r.ok) {
@@ -570,17 +586,24 @@
     const lid = parseInt(langId, 10) || getBookLangId();
     const lname = String(langName || getBookLangName());
     const skipAi = Boolean(opts && opts.skipAi);
+    const bodyObj = {
+      term: cleanTerm,
+      sentence: cleanZws(sentence),
+      lang_id: lid,
+      language_name: lname,
+      skip_ai: skipAi
+    };
+    if (opts && opts.userTranslation != null) {
+      bodyObj.user_translation = cleanZws(opts.userTranslation);
+    }
+    if (opts && opts.image !== undefined) {
+      bodyObj.image = opts.image === null ? null : cleanZws(opts.image);
+    }
     return fetchWithTimeout("/ai/api/senses/create", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        term: cleanTerm,
-        sentence: cleanZws(sentence),
-        lang_id: lid,
-        language_name: lname,
-        skip_ai: skipAi
-      })
+      body: JSON.stringify(bodyObj)
     }, skipAi ? 8000 : 12000)
       .then(function (r) {
         return r.text().then(function (txt) {
@@ -658,15 +681,46 @@
     });
   }
 
-  function patchSenseTranslationApi(senseId, translation) {
-    if (!senseId) return Promise.resolve(null);
+  function patchSenseApi(senseId, fields) {
+    if (!senseId || !fields || typeof fields !== "object") return Promise.resolve(null);
+    const body = {};
+    if (Object.prototype.hasOwnProperty.call(fields, "user_translation")) {
+      body.user_translation = cleanZws(fields.user_translation);
+    }
+    if (Object.prototype.hasOwnProperty.call(fields, "image")) {
+      body.image = cleanZws(fields.image);
+    }
+    if (Object.keys(body).length === 0) return Promise.resolve(null);
     return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)), {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_translation: cleanZws(translation) })
+      body: JSON.stringify(body)
     })
       .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+
+  function patchSenseTranslationApi(senseId, translation) {
+    return patchSenseApi(senseId, { user_translation: translation });
+  }
+
+  function moveSenseToTermApi(senseId, targetTerm, langId) {
+    if (!senseId || !targetTerm) return Promise.resolve(null);
+    return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)) + "/move", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target_term: cleanZws(targetTerm),
+        lang_id: parseInt(langId, 10) || getBookLangId()
+      })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || d.error || !d.sense) return null;
+        return normalizeSenseItem(d.sense);
+      })
       .catch(function () { return null; });
   }
 
@@ -696,24 +750,158 @@
       .catch(function () { return null; });
   }
 
-  function buildMirroredTranslation(pages, fallbackTranslation) {
-    if (!Array.isArray(pages) || pages.length === 0) {
-      return cleanZws(fallbackTranslation || "");
-    }
-    return pages
-      .map(function (p) { return cleanZws(p && p.translation); })
-      .filter(Boolean)
-      .join("\n");
+  function saveTermSensePref(term, langId, senseId) {
+    const cleanTerm = cleanZws(term);
+    const sid = parseInt(senseId, 10) || 0;
+    if (!cleanTerm || sid <= 0) return;
+    const lid = parseInt(langId, 10) || getBookLangId();
+    try {
+      fetch("/ai/api/senses/pref", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ term: cleanTerm, lang_id: lid, sense_id: sid }),
+        keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
   }
 
-  function applyLegacyFallbackToPages(pages, legacyWoTranslation) {
-    if (!Array.isArray(pages) || pages.length === 0) return;
-    const legacy = cleanZws(legacyWoTranslation || "");
-    if (!legacy) return;
-    const anyHasTrans = pages.some(function (p) { return Boolean(cleanZws(p && p.translation)); });
-    if (!anyHasTrans) {
-      pages[0].translation = legacy;
+  function sortPagesHybrid(list) {
+    if (!Array.isArray(list)) return [];
+    const parents = [];
+    const children = [];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p) continue;
+      if (p.owner === "parent") parents.push(p);
+      else children.push(p);
     }
+    const cmpId = function (a, b) {
+      const ai = a && a.id != null ? Number(a.id) : Infinity;
+      const bi = b && b.id != null ? Number(b.id) : Infinity;
+      return ai - bi;
+    };
+    parents.sort(cmpId);
+    children.sort(cmpId);
+    return parents.concat(children);
+  }
+
+  function buildMirroredOwnerData(list, owner, fallbackTranslation, fallbackImage) {
+    const targetOwner = owner === "parent" ? "parent" : "child";
+    if (!Array.isArray(list) || list.length === 0) {
+      return {
+        translation: targetOwner === "child" ? cleanZws(fallbackTranslation || "") : "",
+        image: targetOwner === "child" ? cleanZws(fallbackImage || "") : ""
+      };
+    }
+    const owned = list.filter(function (p) { return p && (p.owner || "child") === targetOwner; });
+    const translation = owned
+      .map(function (p) { return cleanZws(p.translation); })
+      .filter(Boolean)
+      .join("\n");
+    let image = "";
+    for (let i = 0; i < owned.length; i++) {
+      const img = cleanZws(owned[i].image || "");
+      if (img) {
+        image = img;
+        break;
+      }
+    }
+    return { translation: translation, image: image };
+  }
+
+  function buildMirroredTranslation(list, fallbackTranslation) {
+    return buildMirroredOwnerData(list, "child", fallbackTranslation, "").translation;
+  }
+
+  function applyLegacyFallbackToPages(list, childLegacyTrans, parentLegacyTrans) {
+    if (!Array.isArray(list) || list.length === 0) return;
+    const applyFor = function (owner, rawLegacy) {
+      const legacy = cleanZws(rawLegacy || "");
+      if (!legacy) return;
+      const owned = list.filter(function (p) { return p && (p.owner || "child") === owner; });
+      if (owned.length === 0) return;
+      const anyHas = owned.some(function (p) { return Boolean(cleanZws(p.translation)); });
+      if (!anyHas) {
+        owned[0].translation = legacy;
+        owned[0].legacySeeded = true;
+      }
+    };
+    applyFor("child", childLegacyTrans);
+    applyFor("parent", parentLegacyTrans);
+  }
+
+  function buildVirtualLegacyPage(owner, ownerTerm, langId, sentence, translation, image, imageUrl) {
+    const cleanOwnerTerm = cleanZws(ownerTerm || "");
+    const cleanTrans = cleanZws(translation || "");
+    const cleanImg = cleanZws(image || "");
+    const lid = parseInt(langId, 10) || getBookLangId();
+    const cleanImgUrl = imageUrl || (cleanImg && lid > 0 ? ("/userimages/" + lid + "/" + cleanImg) : null);
+    return {
+      id: null,
+      term: cleanOwnerTerm,
+      context_hash: "",
+      lang_id: lid,
+      ai: null,
+      translation: cleanTrans,
+      context_sentence: cleanZws(sentence || ""),
+      image: cleanImg,
+      image_url: cleanImgUrl,
+      owner: owner === "parent" ? "parent" : "child",
+      owner_term: cleanOwnerTerm,
+      loading: false,
+      error: "",
+      isVirtual: true,
+      legacySeeded: Boolean(cleanTrans)
+    };
+  }
+
+  function ensurePagePersisted(page, fallbackSentence, langName) {
+    if (!page) return Promise.resolve(null);
+    const targetTerm = cleanZws(page.owner_term || page.term || "");
+    const trans = cleanZws(page.translation || "");
+    const img = cleanZws(page.image || "");
+    if (!page.id) {
+      return createTermSenseDetailed(
+        targetTerm,
+        page.context_sentence || fallbackSentence || "",
+        page.lang_id,
+        langName,
+        { skipAi: true, userTranslation: trans, image: img }
+      ).then(function (cres) {
+        if (cres && cres.sense && cres.sense.id) {
+          page.id = cres.sense.id;
+          page.context_hash = cres.sense.context_hash;
+          page.context_sentence = cres.sense.context_sentence;
+          page.isVirtual = false;
+          page.legacySeeded = false;
+          return page;
+        }
+        return null;
+      });
+    }
+    if (page.legacySeeded) {
+      return patchSenseApi(page.id, { user_translation: trans, image: img }).then(function () {
+        page.legacySeeded = false;
+        return page;
+      });
+    }
+    return Promise.resolve(page);
+  }
+
+  function persistUnpersistedPriorPages(pageList, excludePage, fallbackSentence, langName) {
+    if (!Array.isArray(pageList) || pageList.length === 0) return Promise.resolve();
+    const toPersist = pageList.filter(function (p) {
+      if (!p || p === excludePage) return false;
+      if (!p.id) return Boolean(cleanZws(p.translation) || cleanZws(p.image));
+      return Boolean(p.legacySeeded && cleanZws(p.translation));
+    });
+    if (toPersist.length === 0) return Promise.resolve();
+    return toPersist.reduce(function (chain, p) {
+      return chain.then(function () {
+        return ensurePagePersisted(p, fallbackSentence, langName);
+      });
+    }, Promise.resolve());
   }
 
   function syncSwipeViewportHeight(viewportEl, activeIdx, animate) {
@@ -1101,7 +1289,7 @@
         if (field) {
           if (field.tagName === "SELECT" || document.activeElement === field) return;
         }
-        strip = tgt.closest(".lqt-suggest-line, .lmc-meanings-grid, .lmc-synonyms-line, .lmc-meta-scroll-row, .lmc-drawer-chips") || null;
+        strip = tgt.closest(".lqt-suggest-line, .lqt-trans-row, .lmc-meanings-grid, .lmc-synonyms-line, .lmc-meta-scroll-row, .lmc-drawer-chips") || null;
       }
       dragging = true;
       locked = null;
@@ -1129,7 +1317,7 @@
     }, true);
   }
 
-  function updateDomWordsAfterSave(termId, status, forceRefreshPage) {
+  function updateDomWordsAfterSave(termId, status, forceRefreshPage, affectedTermIds) {
     if (forceRefreshPage) {
       const bookIdEl = document.getElementById("book_id");
       const pageNumEl = document.getElementById("page_num");
@@ -1150,17 +1338,29 @@
         return;
       }
     }
-    if (termId && status !== undefined && status !== null) {
+    const idSet = [];
+    if (Array.isArray(affectedTermIds)) {
+      for (let k = 0; k < affectedTermIds.length; k++) {
+        const aid = Number(affectedTermIds[k]);
+        if (aid > 0 && idSet.indexOf(aid) === -1) idSet.push(aid);
+      }
+    }
+    if (termId && Number(termId) > 0 && idSet.indexOf(Number(termId)) === -1) {
+      idSet.push(Number(termId));
+    }
+    if (idSet.length > 0 && status !== undefined && status !== null) {
       const cls = "status" + String(status);
-      const nodes = document.querySelectorAll('#thetext span.word[data-wid="' + termId + '"]');
-      for (let i = 0; i < nodes.length; i++) {
-        const el = nodes[i];
-        const prev = el.getAttribute("data-status-class");
-        if (prev) el.classList.remove(prev);
-        el.classList.remove("status0", "status1", "status2", "status3", "status4", "status5", "status98", "status99");
-        el.setAttribute("data-status-class", cls);
-        const showHl = typeof window._show_highlights === "function" ? window._show_highlights() : true;
-        if (showHl) el.classList.add(cls);
+      const showHl = typeof window._show_highlights === "function" ? window._show_highlights() : true;
+      for (let j = 0; j < idSet.length; j++) {
+        const nodes = document.querySelectorAll('#thetext span.word[data-wid="' + idSet[j] + '"]');
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          const prev = el.getAttribute("data-status-class");
+          if (prev) el.classList.remove(prev);
+          el.classList.remove("status0", "status1", "status2", "status3", "status4", "status5", "status98", "status99");
+          el.setAttribute("data-status-class", cls);
+          if (showHl) el.classList.add(cls);
+        }
       }
     }
     if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
@@ -1308,6 +1508,7 @@
     let promptBackPushed = false;
     let deleteBarOpen = false;
     let deleteBackPushed = false;
+    let pendingConfirm = null;
     let activeTab = "term"; // 'term' | 'images' | 'sentences'
     let activeDrawer = null; // 'tags' | 'parent' | 'pron' | null
     let drawerBackPushed = false;
@@ -1315,7 +1516,8 @@
     let showingParent = false;
     let showingParentIdx = 0;
     let editingTitle = false;
-    let isDirty = false;
+    const DIRTY_FIELD_KEYS = ["status", "translation", "romanization", "tags", "parents", "sync_status", "text", "image"];
+    let dirtyFields = Object.create(null);
     let isSaving = false;
     let aiLoading = false;
     let reqSeq = 0;
@@ -1399,6 +1601,12 @@
       return pages[activePageIdx];
     }
 
+    function persistActiveSensePref() {
+      if (!state || !state.text) return;
+      const p = getActivePage();
+      if (p && p.id) saveTermSensePref(state.text, state.lang_id, p.id);
+    }
+
     function syncActivePageToState() {
       const p = getActivePage();
       if (!p) {
@@ -1410,8 +1618,16 @@
       aiLoading = Boolean(p.loading);
       if (state) {
         state.translation = p.translation || "";
-        if (aiData && aiData.part_of_speech && !hasTagCI(state.tags, aiData.part_of_speech)) {
+        const parentTags = (state.parent_data && Array.isArray(state.parent_data.tags)) ? state.parent_data.tags : [];
+        if (
+          aiData &&
+          aiData.part_of_speech &&
+          !hasTagCI(state.tags, aiData.part_of_speech) &&
+          !hasTagCI(parentTags, aiData.part_of_speech)
+        ) {
           state.pendingPosTag = String(aiData.part_of_speech).trim().slice(0, 20);
+        } else if (state.pendingPosTag && (hasTagCI(state.tags, state.pendingPosTag) || hasTagCI(parentTags, state.pendingPosTag))) {
+          state.pendingPosTag = "";
         }
         if (aiData) applyAiAutoFill(aiData);
       }
@@ -1549,6 +1765,7 @@
       const inferredDir = dirHint != null ? dirHint : (clamped > activePageIdx ? 1 : -1);
       haptic(8);
       activePageIdx = clamped;
+      persistActiveSensePref();
       showingIpa = false;
       showingParent = false;
       showingParentIdx = 0;
@@ -1561,6 +1778,11 @@
       }
       syncLmcSenseTracks(true);
       syncHeaderSensePill(true);
+      renderNavTabs(false);
+      if (cardEl) {
+        const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+        if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+      }
       animateSenseDots(cardEl ? cardEl.querySelector(".lute-mob-status-capsule .lmc-sense-dots") : null, activePageIdx, true);
       if (activeTab === "images" && !fromDrag) {
         triggerNonTermSenseFeedback("Sense " + (activePageIdx + 1) + "/" + pages.length, inferredDir);
@@ -2148,8 +2370,16 @@
       }
     }
 
-    function markDirty() {
-      isDirty = true;
+    function markDirty(field) {
+      if (Array.isArray(field)) {
+        for (let i = 0; i < field.length; i++) {
+          if (field[i]) dirtyFields[field[i]] = true;
+        }
+      } else if (typeof field === "string" && field) {
+        dirtyFields[field] = true;
+      } else {
+        dirtyFields._any = true;
+      }
       if (cardEl) {
         cardEl.classList.add("is-dirty");
         const fab = cardEl.querySelector(".lmc-save-fab");
@@ -2161,7 +2391,7 @@
     }
 
     function clearDirty() {
-      isDirty = false;
+      dirtyFields = Object.create(null);
       if (cardEl) {
         cardEl.classList.remove("is-dirty");
         const fab = cardEl.querySelector(".lmc-save-fab");
@@ -2620,7 +2850,9 @@
         b.classList.toggle("is-active", active);
         b.setAttribute("aria-selected", active ? "true" : "false");
         if (t === "images") {
-          b.classList.toggle("has-dot", Boolean(state && state.image_url));
+          const ap = getActivePage();
+          const hasImg = Boolean(ap ? ap.image_url : (state && state.image_url));
+          b.classList.toggle("has-dot", hasImg);
         }
         if (t === "sentences") {
           const badge = b.querySelector(".lmc-nav-badge");
@@ -2737,28 +2969,68 @@
       }
     }
 
+    function autoGrowTranslationInput(ta, skipViewportSync) {
+      if (!ta) return;
+      ta.style.height = "auto";
+      const nextH = Math.min(Math.max(ta.scrollHeight || 44, 44), 160);
+      ta.style.height = nextH + "px";
+      if (!skipViewportSync) {
+        const vp = cardEl ? cardEl.querySelector(".lmc-editor-sense-viewport") : null;
+        if (vp) syncSwipeViewportHeight(vp, activePageIdx, false);
+      }
+    }
+
     function toggleTranslationToken(rawVal) {
       if (!state) return;
       const val = cleanZws(rawVal);
       if (!val) return;
       const lower = val.toLowerCase();
-      const parts = String(state.translation || "").split(/[;\n]+/).map(function (s) { return cleanZws(s); }).filter(Boolean);
-      const next = [];
+      const rawLines = String(state.translation || "").split("\n");
+      const nextLines = [];
       let removed = false;
-      for (let i = 0; i < parts.length; i++) {
-        if (parts[i].toLowerCase() === lower) {
-          removed = true;
-        } else {
-          next.push(parts[i]);
+      for (let li = 0; li < rawLines.length; li++) {
+        const lineTokens = rawLines[li]
+          .split(";")
+          .map(function (s) { return cleanZws(s); })
+          .filter(Boolean);
+        const kept = [];
+        for (let ti = 0; ti < lineTokens.length; ti++) {
+          if (lineTokens[ti].toLowerCase() === lower) {
+            removed = true;
+          } else {
+            kept.push(lineTokens[ti]);
+          }
+        }
+        if (kept.length > 0) {
+          nextLines.push(kept.join("; "));
         }
       }
-      if (!removed) next.push(val);
-      state.translation = next.join("; ");
+      if (!removed) {
+        if (nextLines.length === 0) {
+          nextLines.push(val);
+        } else {
+          nextLines[nextLines.length - 1] = nextLines[nextLines.length - 1] + "; " + val;
+        }
+      }
+      state.translation = nextLines.join("\n");
       const activeP = getActivePage();
-      if (activeP) activeP.translation = state.translation;
-      markDirty();
+      if (activeP) {
+        activeP.translation = state.translation;
+        if (activeP.owner === "parent") {
+          state.parentSenseDirty = true;
+        } else {
+          state.childStubEdited = true;
+          state.childTranslationDirty = true;
+        }
+      } else {
+        state.childTranslationDirty = true;
+      }
+      markDirty("translation");
       const ta = cardEl ? cardEl.querySelector(".lmc-sense-slide.is-active-slide .lmc-translation-input") : null;
-      if (ta) ta.value = state.translation;
+      if (ta) {
+        ta.value = state.translation;
+        autoGrowTranslationInput(ta);
+      }
       syncToggleChipStates();
     }
 
@@ -2935,9 +3207,15 @@
       syncHeaderSensePill(false);
     }
 
+    function getInheritedTags() {
+      if (!state || !state.parent_data || !Array.isArray(state.parent_data.tags)) return [];
+      return state.parent_data.tags.slice();
+    }
+
     function getEffectiveTags() {
       const list = Array.isArray(state.tags) ? state.tags.slice() : [];
-      if (state.pendingPosTag && !hasTagCI(list, state.pendingPosTag)) {
+      const inherited = getInheritedTags();
+      if (state.pendingPosTag && !hasTagCI(list, state.pendingPosTag) && !hasTagCI(inherited, state.pendingPosTag)) {
         list.push(state.pendingPosTag);
       }
       return list;
@@ -2945,6 +3223,7 @@
 
     function renderMetaBlockHtml() {
       if (!state) return "";
+      const inheritedTags = getInheritedTags();
       const tags = getEffectiveTags();
       const effParents = getEffectiveParents();
       const parentCount = effParents.length;
@@ -2958,7 +3237,12 @@
 
       let html = '<div class="lmc-meta-block">';
       html += '  <div class="lmc-meta-scroll-row">';
+      for (let it = 0; it < inheritedTags.length; it++) {
+        const itag = inheritedTags[it];
+        html += '    <span class="lmc-tag-pill is-inherited" title="Inherited from parent"><span class="lmc-tag-origin-arrow">↳</span><span>' + escapeHtml(itag) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-inherited-tag" data-tag="' + escapeHtml(itag) + '" aria-label="Remove parent tag">×</button></span>';
+      }
       for (let i = 0; i < tags.length; i++) {
+        if (hasTagCI(inheritedTags, tags[i])) continue;
         html += '    <span class="lmc-tag-pill"><span>' + escapeHtml(tags[i]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-tag" data-tag="' + escapeHtml(tags[i]) + '" aria-label="Remove tag">×</button></span>';
       }
       html += '    <button type="button" class="lmc-tag-plus-btn' + (activeDrawer === "tags" ? " is-active" : "") + '" data-lmc-action="toggle-drawer" data-drawer="tags" aria-label="Add tag">' + ICONS.tagPlus + "</button>";
@@ -2981,7 +3265,7 @@
             html += '    <div class="lmc-drawer-chips">';
             for (let t = 0; t < allTags.length; t++) {
               const tg = allTags[t];
-              if (hasTagCI(tags, tg)) continue;
+              if (hasTagCI(tags, tg) || hasTagCI(inheritedTags, tg)) continue;
               html += '      <button type="button" class="lmc-quick-chip" data-lmc-action="quick-add-tag" data-tag="' + escapeHtml(tg) + '">+ ' + escapeHtml(tg) + "</button>";
             }
             html += "    </div>";
@@ -3038,8 +3322,9 @@
         html += '      <div class="lmc-editor-card">';
         html += '        <div class="lmc-trans-row">';
         html += '          <textarea class="lmc-translation-input" rows="2" placeholder="Translation..."' + (isAct ? "" : ' tabindex="-1"') + ">" + escapeHtml(spTrans || "") + "</textarea>";
-        if (state.image_url) {
-          html += '        <img class="lmc-thumb" src="' + escapeHtml(state.image_url) + '" data-lmc-action="zoom-image" alt="Term image">';
+        const spImgUrl = sp.image_url || (pages.length === 0 ? state.image_url : null);
+        if (spImgUrl) {
+          html += '        <img class="lmc-thumb" src="' + escapeHtml(spImgUrl) + '" data-lmc-action="zoom-image" data-img-url="' + escapeHtml(spImgUrl) + '" alt="Term image">';
         }
         html += "        </div>";
         if (aiTranslations.length > 0) {
@@ -3069,6 +3354,10 @@
       }
 
       col.innerHTML = html;
+      const tas = col.querySelectorAll(".lmc-translation-input");
+      for (let ti = 0; ti < tas.length; ti++) {
+        autoGrowTranslationInput(tas[ti], true);
+      }
       const vp = col.querySelector(".lmc-editor-sense-viewport");
       if (vp) syncSwipeViewportHeight(vp, safeIdx, false);
     }
@@ -3094,11 +3383,27 @@
         const slideTokens = String(spTrans || "").split(/[;\n]+/).map(function (s) { return cleanZws(s).toLowerCase(); }).filter(Boolean);
         const isAct = pi === safeIdx;
 
+        const isInherited = sp.owner === "parent";
+        const originLabel = isInherited ? cleanZws(sp.owner_term || (state.parent_data && state.parent_data.text) || "") : "";
+        const canMoveToParent = !isInherited && Boolean(sp.id) && Boolean(state.parent_data && state.parent_data.text);
+        const moveTargetText = canMoveToParent ? cleanZws(state.parent_data.text) : "";
+        const moveShortLabel = moveTargetText.length > 16 ? moveTargetText.slice(0, 16) + "…" : moveTargetText;
+
         html += '    <div class="lmc-sense-slide' + (isAct ? " is-active-slide" : "") + '"' + (isAct ? ' aria-hidden="false"' : ' aria-hidden="true" inert') + ">";
         html += '      <div class="lmc-dict-card">';
         html += '        <div class="lmc-dict-hdr">';
-        html += '          <span class="lmc-dict-title">Definition</span>';
-        html += '          <button type="button" class="lmc-add-sense-btn" data-lmc-action="add-sense" aria-label="Add new sense" title="Add new sense"' + (anyLoading ? " disabled" : "") + ">" + ICONS.plus + "</button>";
+        html += '          <span class="lmc-dict-title-wrap">';
+        html += '            <span class="lmc-dict-title">Definition</span>';
+        if (isInherited && originLabel) {
+          html += '            <span class="lmc-parent-origin-badge" title="Inherited from parent">↳ ' + escapeHtml(originLabel) + "</span>";
+        }
+        html += "          </span>";
+        html += '          <span class="lmc-dict-hdr-actions">';
+        if (canMoveToParent) {
+          html += '            <button type="button" class="lmc-move-parent-btn" data-lmc-action="move-sense-to-parent" data-page-idx="' + pi + '" title="Move this sense to ' + escapeHtml(moveTargetText) + '">' + ICONS.moveToParent + "<span>Move to " + escapeHtml(moveShortLabel) + "</span></button>";
+        }
+        html += '            <button type="button" class="lmc-add-sense-btn" data-lmc-action="add-sense" aria-label="Add new sense" title="Add new sense"' + (anyLoading ? " disabled" : "") + ">" + ICONS.plus + "</button>";
+        html += "          </span>";
         html += "        </div>";
         if (spLoading) {
           html += '        <div class="lqt-shimmer lqt-shimmer-def"></div>';
@@ -3146,6 +3451,32 @@
       if (vp) syncSwipeViewportHeight(vp, safeIdx, false);
     }
 
+    function renderCurrentImageSlotHtml() {
+      if (!state) return "";
+      const ap = getActivePage();
+      const curImgUrl = ap ? ap.image_url : state.image_url;
+      const isParent = Boolean(ap && ap.owner === "parent");
+      const pLabel = isParent ? cleanZws(ap.owner_term || (state.parent_data && state.parent_data.text) || "") : "";
+      let html = "";
+      if (curImgUrl) {
+        html += '<div class="lmc-img-current-card">';
+        html += '  <div class="lmc-img-current-left">';
+        html += '    <img src="' + escapeHtml(curImgUrl) + '" class="lmc-img-curr-thumb" data-lmc-action="zoom-image" data-img-url="' + escapeHtml(curImgUrl) + '" alt="Current image">';
+        html += '    <div class="lmc-img-curr-meta">';
+        html += '      <span class="lmc-img-curr-label">Current Image</span>';
+        if (isParent && pLabel) {
+          html += '      <span class="lmc-parent-origin-badge">↳ ' + escapeHtml(pLabel) + "</span>";
+        }
+        html += "    </div>";
+        html += "  </div>";
+        html += '  <button type="button" class="lmc-circle-btn is-danger is-sm" data-lmc-action="remove-image" aria-label="Remove image">' + ICONS.trashSm + "</button>";
+        html += "</div>";
+      } else if (isParent && pLabel) {
+        html += '<div class="lmc-img-parent-banner"><span class="lmc-parent-origin-badge">↳ ' + escapeHtml(pLabel) + '</span><span>Images picked here will update the parent sense.</span></div>';
+      }
+      return html;
+    }
+
     function renderImagesPanel() {
       if (!cardEl || !state) return;
       const panel = cardEl.querySelector(".lmc-images-panel");
@@ -3157,18 +3488,12 @@
 
       html += '<form class="lmc-img-search-row" data-lmc-form="search-images" action="javascript:void(0)">';
       html += '  <input type="search" class="lmc-rm-input" data-role="bing-query" placeholder="Search images..." enterkeyhint="search" autocomplete="off" value="' + escapeHtml(defaultQ) + '">';
+      html += '  <button type="button" class="lmc-circle-btn lmc-img-upload-btn" data-lmc-action="trigger-upload-image" aria-label="Upload from gallery" title="Upload from gallery">' + ICONS.upload + "</button>";
+      html += '  <input type="file" accept="image/*" class="lmc-img-upload-input" data-role="manual-image-upload" style="display:none;">';
       html += '  <button type="submit" class="lmc-circle-btn is-contrast lmc-img-search-btn" data-lmc-action="search-images" aria-label="Search images">' + ICONS.search + "</button>";
       html += "</form>";
 
-      if (state.image_url) {
-        html += '<div class="lmc-img-current-card">';
-        html += '  <div class="lmc-img-current-left">';
-        html += '    <img src="' + escapeHtml(state.image_url) + '" class="lmc-img-curr-thumb" data-lmc-action="zoom-image" alt="Current image">';
-        html += '    <span class="lmc-img-curr-label">Current Image</span>';
-        html += "  </div>";
-        html += '  <button type="button" class="lmc-circle-btn is-danger is-sm" data-lmc-action="remove-image" aria-label="Remove image">' + ICONS.trashSm + "</button>";
-        html += "</div>";
-      }
+      html += '<div class="lmc-img-current-slot">' + renderCurrentImageSlotHtml() + "</div>";
 
       if (bingLoading) {
         html += '<div class="lmc-bing-loading">Searching…</div>';
@@ -3564,11 +3889,24 @@
         });
     }
 
-    function setDeleteBarOpen(flag) {
+    function setDeleteBarOpen(flag, opts) {
       if (!cardEl) return;
+      const o = opts || {};
       deleteBarOpen = Boolean(flag);
       const pop = cardEl.querySelector("#exp-delete-popover");
-      if (pop) pop.classList.toggle("is-open", deleteBarOpen);
+      if (pop) {
+        const msgEl = pop.querySelector(".lmc-delete-msg");
+        const okEl = pop.querySelector(".lmc-del-confirm");
+        if (deleteBarOpen) {
+          if (o.message && msgEl) msgEl.textContent = o.message;
+          else if (msgEl) msgEl.textContent = "Delete term?";
+          if (o.confirmLabel && okEl) okEl.textContent = o.confirmLabel;
+          else if (okEl) okEl.textContent = "Delete";
+        } else {
+          pendingConfirm = null;
+        }
+        pop.classList.toggle("is-open", deleteBarOpen);
+      }
       if (deleteBarOpen) {
         if (!deleteBackPushed && window.LuteMobileBackNav) {
           deleteBackPushed = true;
@@ -3581,6 +3919,11 @@
         deleteBackPushed = false;
         window.LuteMobileBackNav.popManual("mobile-card-delete-confirm");
       }
+    }
+
+    function openConfirmPopover(message, confirmLabel, onConfirm) {
+      pendingConfirm = { onConfirm: onConfirm };
+      setDeleteBarOpen(true, { message: message, confirmLabel: confirmLabel || "Delete" });
     }
 
     function scrollDrawerIntoView() {
@@ -3672,8 +4015,18 @@
         return;
       }
       const activeP = getActivePage();
-      if (activeP) activeP.translation = state.translation;
-      markDirty();
+      if (activeP) {
+        activeP.translation = state.translation;
+        if (activeP.owner === "parent") {
+          state.parentSenseDirty = true;
+        } else {
+          state.childStubEdited = true;
+          state.childTranslationDirty = true;
+        }
+      } else {
+        state.childTranslationDirty = true;
+      }
+      markDirty("translation");
       renderEditorCol();
       showToast("Added");
     }
@@ -3691,6 +4044,10 @@
         ai: null,
         translation: "",
         context_sentence: state.sentence || "",
+        image: "",
+        image_url: null,
+        owner: "child",
+        owner_term: state.text,
         loading: true,
         error: ""
       };
@@ -3761,6 +4118,11 @@
               renderSentencesPanel();
               renderStatusCapsule();
             }
+            const fbIdx = Math.max(0, Math.min(prevIdx, pages.length - 1));
+            const fbPage = pages[fbIdx];
+            if (fbPage && fbPage.id) {
+              saveTermSensePref(termText, langId, fbPage.id);
+            }
           }
         });
       }
@@ -3771,8 +4133,12 @@
       const langId = state.lang_id;
       const langName = state.language_name;
 
-      // Step 1: Persist the new sense row in ai_cache.db immediately (skip_ai: true)
-      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
+      // Step 1: Ensure any prior unpersisted legacy pages are saved first (preserves ID order),
+      // then persist the new sense row in ai_cache.db immediately (skip_ai: true, image: "")
+      persistUnpersistedPriorPages(pages, placeholder, sentText, langName).then(function () {
+        if (createToken.cancelled) return null;
+        return createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true, image: "" });
+      }).then(function (cres) {
         if (createToken.cancelled) {
           if (cres && cres.sense && cres.sense.id) {
             deleteTermSenseApi(cres.sense.id);
@@ -3797,6 +4163,9 @@
         placeholder.context_hash = cres.sense.context_hash;
         placeholder.context_sentence = cres.sense.context_sentence;
         createToken.createdSense = placeholder;
+        if (isOpen && mySeq === reqSeq && pages[activePageIdx] === placeholder) {
+          saveTermSensePref(termText, langId, placeholder.id);
+        }
 
         // Step 2: Populate AI definition asynchronously without discarding the row on failure
         regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
@@ -3833,79 +4202,209 @@
       });
     }
 
-    function syncMirrorToLuteDb() {
-      if (!state || !state.id) return Promise.resolve(null);
-      const mirrored = buildMirroredTranslation(pages, state.translation);
+    function syncOwnerMirrorToLuteDb(owner) {
+      if (!state) return Promise.resolve(null);
+      const targetOwner = owner === "parent" ? "parent" : "child";
+      const isParent = targetOwner === "parent";
+      const targetId = isParent ? (state.parent_data && state.parent_data.id) : state.id;
+      const mirror = buildMirroredOwnerData(
+        pages,
+        targetOwner,
+        isParent ? "" : state.translation,
+        isParent ? "" : state.image
+      );
+      if (!isParent) {
+        state.image = mirror.image;
+        state.image_url = mirror.image ? ("/userimages/" + state.lang_id + "/" + mirror.image) : null;
+      } else if (state.parent_data) {
+        state.parent_data.translation = mirror.translation;
+        state.parent_data.image = mirror.image;
+        state.parent_data.image_url = mirror.image ? ("/userimages/" + state.lang_id + "/" + mirror.image) : null;
+      }
+      if (!targetId) return Promise.resolve(null);
+      const payload = {
+        term_id: targetId,
+        translation: mirror.translation,
+        image: mirror.image
+      };
+      if (!isParent) {
+        payload.lang_id = state.lang_id;
+        payload.text = state.text;
+      }
       return fetch("/read/quick_term_update", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          term_id: state.id,
-          lang_id: state.lang_id,
-          text: state.text,
-          translation: mirrored
-        })
+        body: JSON.stringify(payload)
       })
         .then(parseFetchResponse)
         .then(function (resp) {
           if (resp.ok && resp.data && resp.data.ok) {
-            invalidateTermCaches(state.id);
+            invalidateTermCaches();
           }
           return resp;
         })
         .catch(function () { return null; });
     }
 
-    function deleteCurrentSensePage() {
+    function syncMirrorToLuteDb() {
+      return syncOwnerMirrorToLuteDb("child");
+    }
+
+    function applyImageToActiveSense(filename, url) {
+      if (!state) return Promise.resolve();
+      const cleanFile = cleanZws(filename || "");
+      const cleanUrl = cleanFile ? (url || ("/userimages/" + state.lang_id + "/" + cleanFile)) : null;
+      let targetPage = getActivePage();
+      const ensurePromise = (!targetPage && cleanFile)
+        ? createTermSenseDetailed(state.text, state.sentence, state.lang_id, state.language_name, {
+            skipAi: true,
+            userTranslation: cleanZws(state.translation || ""),
+            image: cleanFile
+          }).then(function (cres) {
+            if (cres && cres.sense) {
+              targetPage = cres.sense;
+              pages.push(targetPage);
+              activePageIdx = pages.length - 1;
+            }
+          })
+        : (targetPage && !targetPage.id)
+          ? createTermSenseDetailed(
+              targetPage.owner === "parent"
+                ? cleanZws(targetPage.owner_term || (state.parent_data && state.parent_data.text) || targetPage.term)
+                : state.text,
+              targetPage.context_sentence || state.sentence,
+              state.lang_id,
+              state.language_name,
+              {
+                skipAi: true,
+                userTranslation: cleanZws(targetPage.translation || ""),
+                image: cleanFile
+              }
+            ).then(function (cres) {
+              if (cres && cres.sense && cres.sense.id) {
+                targetPage.id = cres.sense.id;
+                targetPage.context_hash = cres.sense.context_hash;
+                targetPage.context_sentence = cres.sense.context_sentence;
+                targetPage.isVirtual = false;
+                targetPage.legacySeeded = false;
+              }
+            })
+          : Promise.resolve();
+
+      return ensurePromise.then(function () {
+        if (!state) return;
+        const ap = targetPage || getActivePage();
+        const owner = ap && ap.owner === "parent" ? "parent" : "child";
+        if (ap) {
+          ap.image = cleanFile;
+          ap.image_url = cleanUrl;
+          if (owner === "child") {
+            state.childStubEdited = true;
+            state.childImageDirty = true;
+          } else {
+            state.parentSenseDirty = true;
+          }
+        } else {
+          state.image = cleanFile;
+          state.image_url = cleanUrl;
+          state.childImageDirty = true;
+        }
+        const patchP = (ap && ap.id) ? patchSenseApi(ap.id, { image: cleanFile }) : Promise.resolve(null);
+        return patchP.then(function () {
+          return syncOwnerMirrorToLuteDb(owner);
+        }).then(function () {
+          invalidateTermCaches();
+          if (!state.id && owner === "child") markDirty("image");
+          renderNavTabs(false);
+          renderEditorCol();
+          if (cardEl) {
+            const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+            if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+          }
+          if (owner === "parent" && state.parent_data && state.parent_data.text) {
+            showToast((cleanFile ? "Updated image on \"" : "Removed image from \"") + state.parent_data.text + "\"");
+          } else {
+            showToast(cleanFile ? "Image ready" : "Image removed");
+          }
+        });
+      });
+    }
+
+    function deleteCurrentSensePage(opts) {
       if (!state || !Array.isArray(pages) || pages.length < 2) return;
+      const o = opts || {};
       const delIdx = activePageIdx;
       const targetPage = pages[delIdx];
       if (!targetPage) return;
+      const targetOwner = targetPage.owner === "parent" ? "parent" : "child";
+      const parentLabel = targetOwner === "parent"
+        ? cleanZws(targetPage.owner_term || (state.parent_data && state.parent_data.text) || "parent")
+        : "";
+
+      if (targetOwner === "parent" && !o.confirmed) {
+        openConfirmPopover('Delete sense from "' + parentLabel + '"?', "Delete", function () {
+          deleteCurrentSensePage({ confirmed: true });
+        });
+        return;
+      }
 
       pages.splice(delIdx, 1);
       activePageIdx = Math.max(0, Math.min(delIdx, pages.length - 1));
+      persistActiveSensePref();
       showingIpa = false;
       showingParent = false;
       showingParentIdx = 0;
       syncActivePageToState();
+      renderNavTabs(false);
       renderHeader();
       renderEditorCol();
       renderDictCol();
       renderStatusCapsule();
+      if (cardEl) {
+        const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+        if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+      }
       if (activeTab === "sentences") renderSentencesPanel();
 
       if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
       undoSenseData = null;
 
       const doSync = function (snapshot) {
-        undoSenseData = snapshot ? { snapshot: snapshot, prevIdx: delIdx } : null;
-        syncMirrorToLuteDb();
-        showToast("Sense deleted", 4000, snapshot ? {
+        undoSenseData = snapshot ? { snapshot: snapshot, prevIdx: delIdx, owner: targetOwner, ownerTerm: targetPage.owner_term } : null;
+        invalidateTermCaches();
+        syncOwnerMirrorToLuteDb(targetOwner);
+        const delMsg = targetOwner === "parent"
+          ? ('Deleted sense from "' + parentLabel + '"')
+          : "Sense deleted";
+        showToast(delMsg, 4000, snapshot ? {
           label: "Undo",
           onAction: function () {
             if (!undoSenseData || !undoSenseData.snapshot) return;
-            const snap = undoSenseData.snapshot;
+            const ud = undoSenseData;
             undoSenseData = null;
-            restoreTermSenseApi(snap).then(function (restored) {
+            restoreTermSenseApi(ud.snapshot).then(function (restored) {
               if (!restored || !isOpen) return;
-              // Re-insert in chronological id ASC order
-              let insertAt = pages.length;
-              for (let i = 0; i < pages.length; i++) {
-                if (pages[i].id && restored.id && pages[i].id > restored.id) {
-                  insertAt = i;
-                  break;
-                }
-              }
-              pages.splice(insertAt, 0, restored);
-              activePageIdx = insertAt;
+              restored.owner = ud.owner || "child";
+              restored.owner_term = ud.ownerTerm || restored.term;
+              pages.push(restored);
+              pages = sortPagesHybrid(pages);
+              const insertAt = pages.indexOf(restored);
+              activePageIdx = insertAt >= 0 ? insertAt : 0;
+              persistActiveSensePref();
               syncActivePageToState();
+              renderNavTabs(false);
               renderHeader();
               renderEditorCol();
               renderDictCol();
               renderStatusCapsule();
+              if (cardEl) {
+                const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+                if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+              }
               if (activeTab === "sentences") renderSentencesPanel();
-              syncMirrorToLuteDb();
+              invalidateTermCaches();
+              syncOwnerMirrorToLuteDb(restored.owner);
             });
           }
         } : null);
@@ -3925,7 +4424,8 @@
       const idx = (typeof targetIdx === "number" && !isNaN(targetIdx) && pages[targetIdx]) ? targetIdx : activePageIdx;
       const curPage = pages[idx] || getActivePage();
       const mySeq = reqSeq;
-      const termText = state.text;
+      const isParentSense = Boolean(curPage && curPage.owner === "parent");
+      const termText = isParentSense ? cleanZws(curPage.owner_term || curPage.term || state.text) : state.text;
       const sentText = state.sentence || (curPage && curPage.context_sentence) || "";
       const langId = state.lang_id;
       const langName = state.language_name;
@@ -3941,6 +4441,7 @@
           pageObj.context_hash = rres.sense.context_hash;
           pageObj.context_sentence = rres.sense.context_sentence;
           pageObj.error = "";
+          if (isParentSense) showToast('Updated sense on "' + termText + '"');
         } else {
           pageObj.error = (rres && rres.error) || "Couldn't load AI definition";
         }
@@ -3978,6 +4479,10 @@
         ai: null,
         translation: state.translation || "",
         context_sentence: sentText,
+        image: state.image || "",
+        image_url: state.image_url || null,
+        owner: "child",
+        owner_term: state.text,
         loading: true,
         error: ""
       };
@@ -3991,7 +4496,11 @@
       aiLoading = true;
       renderDictCol();
       renderSentencesPanel();
-      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
+      createTermSenseDetailed(termText, sentText, langId, langName, {
+        skipAi: true,
+        userTranslation: cleanZws(targetPage.translation || ""),
+        image: cleanZws(targetPage.image || "")
+      }).then(function (cres) {
         if (!isOpen || mySeq !== reqSeq) return;
         if (!cres || !cres.sense || !cres.sense.id) {
           applyRegenResult(targetPage, { sense: null, error: (cres && cres.error) || "Couldn't create sense" });
@@ -4000,6 +4509,8 @@
         targetPage.id = cres.sense.id;
         targetPage.context_hash = cres.sense.context_hash;
         targetPage.context_sentence = cres.sense.context_sentence;
+        targetPage.isVirtual = false;
+        targetPage.legacySeeded = false;
         regenTermSenseDetailed(targetPage.id, termText, sentText, langName).then(function (rres) {
           applyRegenResult(targetPage, rres);
         });
@@ -4015,30 +4526,71 @@
       if (capSave) capSave.classList.add("is-saving");
 
       const activeP = getActivePage();
-      if (activeP) activeP.translation = cleanZws(state.translation);
+      if (activeP && dirtyFields.translation) activeP.translation = cleanZws(state.translation);
 
       const patchPromises = [];
       for (let i = 0; i < pages.length; i++) {
-        if (pages[i] && pages[i].id) {
-          patchPromises.push(patchSenseTranslationApi(pages[i].id, pages[i].translation));
+        const p = pages[i];
+        if (!p) continue;
+        if (p.owner === "parent" && state.parentSenseDirty) {
+          if (p.id) {
+            patchPromises.push(patchSenseApi(p.id, { user_translation: p.translation }));
+            p.legacySeeded = false;
+          } else {
+            patchPromises.push(ensurePagePersisted(p, state.sentence, state.language_name));
+          }
+        } else if ((p.owner || "child") === "child") {
+          if (p.id && state.childTranslationDirty) {
+            patchPromises.push(patchSenseApi(p.id, { user_translation: p.translation }));
+            p.legacySeeded = false;
+          } else if (!p.id && (state.childTranslationDirty || state.childImageDirty)) {
+            patchPromises.push(ensurePagePersisted(p, state.sentence, state.language_name));
+          }
         }
+      }
+      if (state.parent_data && state.parent_data.id && state.parentSenseDirty) {
+        const parentMirror = buildMirroredOwnerData(pages, "parent", "", "");
+        state.parent_data.translation = parentMirror.translation;
+        state.parent_data.image = parentMirror.image;
+        state.parent_data.image_url = parentMirror.image ? ("/userimages/" + state.lang_id + "/" + parentMirror.image) : null;
+        patchPromises.push(
+          fetch("/read/quick_term_update", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              term_id: state.parent_data.id,
+              translation: parentMirror.translation,
+              image: parentMirror.image
+            })
+          }).catch(function () { return null; })
+        );
       }
 
       const finalTags = getEffectiveTags();
       const finalParents = getEffectiveParents();
-      const mirroredTranslation = buildMirroredTranslation(pages, state.translation);
+      const childMirror = buildMirroredOwnerData(pages, "child", state.translation, state.image);
+      const hasChildPages = Array.isArray(pages) && pages.some(function (p) { return p && (p.owner || "child") === "child"; });
+      const canMirrorChild = hasChildPages || pages.length === 0;
+      const shouldSendChildTranslation = Boolean((state.childTranslationDirty || (!state.id && cleanZws(state.translation))) && canMirrorChild);
+      const shouldSendChildImage = Boolean((state.childImageDirty || (!state.id && cleanZws(state.image))) && canMirrorChild);
       const payload = {
         term_id: state.id || undefined,
         lang_id: state.lang_id,
         text: state.text,
         status: state.status || 1,
-        translation: mirroredTranslation,
+        status_user_changed: Boolean(state.statusUserChanged),
         romanization: getEffectiveRomanization(),
         tags: finalTags,
         parents: finalParents,
-        sync_status: Boolean(state.sync_status && finalParents.length === 1),
-        image: state.image || ""
+        sync_status: Boolean(state.sync_status && finalParents.length === 1)
       };
+      if (shouldSendChildTranslation) {
+        payload.translation = childMirror.translation;
+      }
+      if (shouldSendChildImage) {
+        payload.image = childMirror.image;
+      }
       const wasNewMulti = !state.id;
 
       Promise.all(patchPromises).then(function () {
@@ -4061,9 +4613,8 @@
             return;
           }
           clearDirty();
-          invalidateTermCaches(res.term_id);
           invalidateTermCaches();
-          updateDomWordsAfterSave(res.term_id, res.status, wasNewMulti);
+          updateDomWordsAfterSave(res.term_id, res.status, wasNewMulti, res.affected_term_ids);
           close({ resume: true });
         })
         .catch(function (err) {
@@ -4127,14 +4678,25 @@
       if (tgt.classList.contains("lmc-translation-input")) {
         state.translation = tgt.value;
         const activeP = getActivePage();
-        if (activeP) activeP.translation = tgt.value;
+        if (activeP) {
+          activeP.translation = tgt.value;
+          if (activeP.owner === "parent") {
+            state.parentSenseDirty = true;
+          } else {
+            state.childStubEdited = true;
+            state.childTranslationDirty = true;
+          }
+        } else {
+          state.childTranslationDirty = true;
+        }
+        autoGrowTranslationInput(tgt);
         syncToggleChipStates();
-        markDirty();
+        markDirty("translation");
       } else if (tgt.matches('[data-role="romanization"]')) {
         state.romanization = tgt.value;
         state.pendingIpa = "";
         state.ipaDismissed = !cleanZws(tgt.value);
-        markDirty();
+        markDirty("romanization");
       } else if (tgt.matches('[data-role="parent-search"]')) {
         const q = cleanZws(tgt.value);
         if (parentSearchTimer) clearTimeout(parentSearchTimer);
@@ -4160,7 +4722,7 @@
         bingQuery = tgt.value;
       } else if (tgt.classList.contains("lmc-term-edit-input")) {
         state.text = tgt.value;
-        markDirty();
+        markDirty("text");
       }
     }
 
@@ -4169,7 +4731,31 @@
       const tgt = e.target;
       if (tgt.matches('[data-role="sync-status"]')) {
         state.sync_status = tgt.checked;
-        markDirty();
+        markDirty("sync_status");
+      } else if (tgt.matches('[data-role="manual-image-upload"]')) {
+        const file = tgt.files && tgt.files[0];
+        if (!file) return;
+        const ap = getActivePage();
+        const targetText = (ap && ap.owner === "parent") ? (ap.owner_term || ap.term || state.text) : (state.text || "term");
+        const fd = new FormData();
+        fd.append("manual_image_file", file);
+        fd.append("text", targetText);
+        fd.append("langid", String(state.lang_id));
+        tgt.value = "";
+        showToast("Uploading image…", 1800);
+        fetch("/bing/manual_image_post", { method: "POST", credentials: "same-origin", body: fd })
+          .then(parseFetchResponse)
+          .then(function (resp) {
+            const res = resp.data;
+            if (!resp.ok || !res || !res.filename) {
+              showToast("Upload failed (" + resp.status + "): " + (resp.errorText || "No filename"), 2800);
+              return;
+            }
+            applyImageToActiveSense(res.filename, res.url);
+          })
+          .catch(function (err) {
+            showToast("Upload error: " + (err && err.message ? err.message : "request failed"), 2800);
+          });
       } else if (tgt.matches('[data-ai-field="model_select"]')) {
         const customInp = cardEl && cardEl.querySelector('[data-ai-field="custom_model"]');
         if (customInp) customInp.style.display = tgt.value === "custom" ? "block" : "none";
@@ -4199,7 +4785,7 @@
         e.stopPropagation();
         state.text = cleanZws(e.target.value) || state.text;
         editingTitle = false;
-        markDirty();
+        markDirty("text");
         renderHeader();
       } else if (e.key === "Enter" && e.target.matches('[data-role="new-tag"]')) {
         e.preventDefault();
@@ -4207,7 +4793,7 @@
         const v = cleanZws(e.target.value).slice(0, 20);
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
-          markDirty();
+          markDirty("tags");
           renderEditorCol();
           renderDictCol();
         }
@@ -4291,7 +4877,16 @@
         return;
       }
       if (action === "cancel-delete") { setDeleteBarOpen(false); return; }
-      if (action === "confirm-delete") { performDelete(); return; }
+      if (action === "confirm-delete") {
+        if (pendingConfirm && typeof pendingConfirm.onConfirm === "function") {
+          const fn = pendingConfirm.onConfirm;
+          setDeleteBarOpen(false);
+          fn();
+        } else {
+          performDelete();
+        }
+        return;
+      }
       if (action === "go-page") { goToPage(parseInt(btn.getAttribute("data-page-idx"), 10)); return; }
       if (action === "next-page") {
         if (Array.isArray(pages) && pages.length > 1) {
@@ -4377,7 +4972,8 @@
         return;
       }
       if (action === "zoom-image") {
-        openLightbox(state.image_url);
+        const ap = getActivePage();
+        openLightbox(btn.getAttribute("data-img-url") || (ap && ap.image_url) || state.image_url);
         return;
       }
       if (action === "copy-def") {
@@ -4394,13 +4990,82 @@
         setDrawer(btn.getAttribute("data-drawer"));
         return;
       }
+      if (action === "remove-inherited-tag") {
+        const rawTag = cleanZws(btn.getAttribute("data-tag") || "");
+        if (!rawTag || !state.parent_data || !state.parent_data.id) return;
+        const pId = state.parent_data.id;
+        const pName = cleanZws(state.parent_data.text || "parent");
+        openConfirmPopover('Remove tag "' + rawTag + '" from "' + pName + '"?', "Remove", function () {
+          fetch("/read/quick_term_update", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ term_id: pId, remove_tags: [rawTag] })
+          })
+            .then(parseFetchResponse)
+            .then(function (resp) {
+              if (!resp.ok || !resp.data || !resp.data.ok) {
+                showToast("Failed to remove parent tag", 2400);
+                return;
+              }
+              if (state && state.parent_data && state.parent_data.id === pId) {
+                state.parent_data.tags = Array.isArray(resp.data.tags) ? resp.data.tags : [];
+              }
+              invalidateTermCaches();
+              renderEditorCol();
+              renderDictCol();
+              showToast('Removed tag from "' + pName + '"');
+            })
+            .catch(function () { showToast("Network error", 2400); });
+        });
+        return;
+      }
+      if (action === "move-sense-to-parent") {
+        const pi = parseInt(btn.getAttribute("data-page-idx"), 10);
+        const pageObj = pages[isNaN(pi) ? activePageIdx : pi];
+        if (!pageObj || !pageObj.id || pageObj.owner === "parent" || !state.parent_data || !state.parent_data.text) return;
+        const targetParent = cleanZws(state.parent_data.text);
+        btn.disabled = true;
+        moveSenseToTermApi(pageObj.id, targetParent, state.lang_id).then(function (moved) {
+          if (!moved || !isOpen) {
+            btn.disabled = false;
+            showToast("Couldn't move sense", 2400);
+            return;
+          }
+          pageObj.owner = "parent";
+          pageObj.owner_term = targetParent;
+          pageObj.term = moved.term || targetParent;
+          pages = sortPagesHybrid(pages);
+          activePageIdx = Math.max(0, pages.indexOf(pageObj));
+          persistActiveSensePref();
+          syncActivePageToState();
+          Promise.all([
+            syncOwnerMirrorToLuteDb("child"),
+            syncOwnerMirrorToLuteDb("parent")
+          ]).then(function () {
+            invalidateTermCaches();
+          });
+          renderNavTabs(false);
+          renderHeader();
+          renderEditorCol();
+          renderDictCol();
+          renderStatusCapsule();
+          if (cardEl) {
+            const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+            if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+          }
+          if (activeTab === "sentences") renderSentencesPanel();
+          showToast('Moved to "' + targetParent + '"');
+        });
+        return;
+      }
       if (action === "remove-tag") {
         const rm = (btn.getAttribute("data-tag") || "").toLowerCase();
         state.tags = state.tags.filter(function (t) { return t.toLowerCase() !== rm; });
         if (state.pendingPosTag && state.pendingPosTag.toLowerCase() === rm) {
           state.pendingPosTag = "";
         }
-        markDirty();
+        markDirty("tags");
         renderEditorCol();
         renderDictCol();
         return;
@@ -4410,7 +5075,7 @@
         const v = inp ? cleanZws(inp.value).slice(0, 20) : "";
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
-          markDirty();
+          markDirty("tags");
           renderEditorCol();
           renderDictCol();
         }
@@ -4420,7 +5085,7 @@
         const v = cleanZws(btn.getAttribute("data-tag")).slice(0, 20);
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
-          markDirty();
+          markDirty("tags");
           renderEditorCol();
           renderDictCol();
         }
@@ -4439,16 +5104,84 @@
           if (state.parents.length === 1) {
             state.sync_status = true;
             const ps = parseInt(btn.getAttribute("data-pstatus"), 10);
-            if (!isNaN(ps) && ps > 0) {
+            if (!isNaN(ps) && ps > 0 && !state.statusUserChanged) {
               state.status = ps;
               renderStatusCapsule();
             }
+            const mySeq = reqSeq;
+            const childText = state.text;
+            const childSent = state.sentence;
+            const lid = state.lang_id;
+            fetchTermLookupJson({ langId: lid, text: p, force: true }).then(function (pd) {
+              if (!isOpen || mySeq !== reqSeq || !state || !pd || !pd.id) return;
+              state.parent_data = {
+                id: pd.id,
+                text: pd.text,
+                status: pd.status,
+                translation: pd.translation,
+                romanization: pd.romanization,
+                tags: Array.isArray(pd.tags) ? pd.tags.slice() : [],
+                image: pd.image || "",
+                image_url: pd.image_url || null
+              };
+              if (pd.status > 0 && !state.statusUserChanged) {
+                state.status = pd.status;
+                renderStatusCapsule();
+              }
+              fetchTermSenses(childText, childSent, lid, {
+                parentTerm: pd.text,
+                childLegacyImage: state.image || "",
+                parentLegacyImage: pd.image || ""
+              }).then(function (sres) {
+                if (!isOpen || mySeq !== reqSeq || !state) return;
+                const combined = (sres && Array.isArray(sres.senses)) ? sres.senses : [];
+                let parentSenses = combined.filter(function (s) { return s.owner === "parent"; });
+                if (parentSenses.length === 0 && (cleanZws(pd.translation) || cleanZws(pd.image))) {
+                  parentSenses = [buildVirtualLegacyPage("parent", pd.text, lid, childSent, pd.translation, pd.image, pd.image_url)];
+                }
+                if (parentSenses.length > 0) {
+                  // 6A: discard untouched empty child stub when inheriting parent senses
+                  const isSingleEmptyStub =
+                    pages.length === 1 &&
+                    pages[0].owner !== "parent" &&
+                    !cleanZws(pages[0].translation) &&
+                    !cleanZws(pages[0].image) &&
+                    !state.childStubEdited;
+                  if (isSingleEmptyStub) {
+                    const stub = pages[0];
+                    if (stub && stub.id) {
+                      deleteTermSenseApi(stub.id);
+                    }
+                    pages = sortPagesHybrid(parentSenses);
+                  } else {
+                    const ownExisting = pages.filter(function (s) { return s && s.owner !== "parent"; });
+                    pages = sortPagesHybrid(parentSenses.concat(ownExisting));
+                  }
+                  activePageIdx = 0;
+                  applyLegacyFallbackToPages(pages, state.legacyTranslation, state.parent_data.translation);
+                  syncActivePageToState();
+                }
+                renderNavTabs(false);
+                renderHeader();
+                renderEditorCol();
+                renderDictCol();
+                renderStatusCapsule();
+                if (cardEl) {
+                  const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+                  if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+                }
+                if (activeTab === "sentences") renderSentencesPanel();
+                showToast('Inherited from "' + pd.text + '"');
+              });
+            });
+          } else {
+            state.parent_data = null;
           }
-          markDirty();
+          markDirty("parents");
           renderHeader();
           renderEditorCol();
           renderDictCol();
-          showToast("Parent added");
+          if (state.parents.length !== 1) showToast("Parent added");
         }
         return;
       }
@@ -4459,22 +5192,34 @@
           state.pendingParent = "";
           state.parentDismissed = true;
         }
-        if (getEffectiveParents().length !== 1) state.sync_status = false;
+        if (getEffectiveParents().length !== 1) {
+          state.sync_status = false;
+          state.parent_data = null;
+          pages = pages.filter(function (s) { return s && s.owner !== "parent"; });
+          if (activePageIdx >= pages.length) activePageIdx = Math.max(0, pages.length - 1);
+          syncActivePageToState();
+        }
         showingParent = false;
         showingParentIdx = 0;
-        markDirty();
+        markDirty("parents");
+        renderNavTabs(false);
         renderHeader();
         renderEditorCol();
         renderDictCol();
+        renderStatusCapsule();
+        if (cardEl) {
+          const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+          if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+        }
+        return;
+      }
+      if (action === "trigger-upload-image") {
+        const fileInp = cardEl && cardEl.querySelector('[data-role="manual-image-upload"]');
+        if (fileInp) fileInp.click();
         return;
       }
       if (action === "remove-image") {
-        state.image = "";
-        state.image_url = null;
-        markDirty();
-        renderNavTabs();
-        renderEditorCol();
-        renderImagesPanel();
+        applyImageToActiveSense("", null);
         return;
       }
       if (action === "search-images") {
@@ -4486,11 +5231,13 @@
         const src = btn.getAttribute("data-src");
         const thumb = btn.getAttribute("data-thumb") || "";
         if (!src || !state) return;
+        const ap = getActivePage();
+        const targetText = (ap && ap.owner === "parent") ? (ap.owner_term || ap.term || state.text) : (state.text || "term");
         btn.classList.add("is-loading");
         const fd = new FormData();
         fd.append("src", src);
         if (thumb) fd.append("fallback_src", thumb);
-        fd.append("text", state.text || "term");
+        fd.append("text", targetText);
         fd.append("langid", String(state.lang_id));
         fetch("/bing/save", { method: "POST", credentials: "same-origin", body: fd })
           .then(parseFetchResponse)
@@ -4502,13 +5249,7 @@
               showToast("Image save failed (" + resp.status + "): " + detail, 2800);
               return;
             }
-            state.image = res.filename;
-            state.image_url = res.url || ("/userimages/" + state.lang_id + "/" + res.filename);
-            markDirty();
-            renderNavTabs();
-            renderEditorCol();
-            renderImagesPanel();
-            showToast("Image ready");
+            applyImageToActiveSense(res.filename, res.url);
           })
           .catch(function (err) {
             btn.classList.remove("is-loading");
@@ -4520,7 +5261,8 @@
         const ns = parseInt(btn.getAttribute("data-status"), 10);
         if (isNaN(ns)) return;
         state.status = ns;
-        markDirty();
+        state.statusUserChanged = true;
+        markDirty("status");
         renderStatusCapsule();
         return;
       }
@@ -4570,6 +5312,7 @@
         tags: Array.isArray(payload.termData?.tags) ? payload.termData.tags.slice() : [],
         all_tags: Array.isArray(payload.termData?.all_tags) ? payload.termData.all_tags.slice() : [],
         parents: Array.isArray(payload.termData?.parents) ? payload.termData.parents.slice() : [],
+        parent_data: payload.termData?.parent_data || null,
         sync_status: Boolean(payload.termData?.sync_status),
         image: payload.termData?.image || "",
         image_url: payload.termData?.image_url || null,
@@ -4579,14 +5322,19 @@
         pendingParent: "",
         parentDismissed: false,
         pendingIpa: "",
-        ipaDismissed: false
+        ipaDismissed: false,
+        statusUserChanged: false,
+        parentSenseDirty: false,
+        childStubEdited: false,
+        childTranslationDirty: false,
+        childImageDirty: false
       };
 
       const hasPassedPages = Array.isArray(payload.pages) && payload.pages.length > 0;
       if (hasPassedPages) {
         pages = payload.pages.map(function (p) { return Object.assign({}, p); });
         activePageIdx = Math.max(0, Math.min(pages.length - 1, Number(payload.activePageIdx) || 0));
-        applyLegacyFallbackToPages(pages, state.legacyTranslation);
+        applyLegacyFallbackToPages(pages, state.legacyTranslation, state.parent_data ? state.parent_data.translation : "");
         syncActivePageToState();
       } else {
         pages = [];
@@ -4678,28 +5426,33 @@
         });
       }
 
-      // Refresh full lookup JSON if needed (guarantees all_tags, image_url, sync_status)
+      // Refresh full lookup JSON if needed (guarantees all_tags, image_url, sync_status, parent_data)
       fetchTermLookupJson({ termId: state.id, langId: state.lang_id, text: state.text, force: !payload.termData }).then(function (d) {
         if (!isOpen || mySeq !== reqSeq || !d) return;
         state.id = d.id;
-        state.text = d.text || state.text;
+        if (!dirtyFields.text) state.text = d.text || state.text;
         state.lang_id = d.lang_id || state.lang_id;
         state.language_name = d.language_name || state.language_name;
-        if (d.status > 0) state.status = d.status;
-        if (!isDirty) {
-          state.legacyTranslation = cleanZws(d.translation || "");
+        if (d.status > 0 && !dirtyFields.status && !state.statusUserChanged) state.status = d.status;
+        if (!dirtyFields.parents) {
+          state.parents = Array.isArray(d.parents) ? d.parents.slice() : [];
+          state.parent_data = d.parent_data || null;
+        }
+        if (!dirtyFields.sync_status) state.sync_status = Boolean(d.sync_status);
+        if (!dirtyFields.tags) state.tags = Array.isArray(d.tags) ? d.tags.slice() : [];
+        if (!dirtyFields.romanization) state.romanization = d.romanization || "";
+        if (!dirtyFields.image) {
+          state.image = d.image || "";
+          state.image_url = d.image_url || null;
+        }
+        state.legacyTranslation = cleanZws(d.translation || "");
+        if (!dirtyFields.translation) {
           if (pages.length > 0) {
-            applyLegacyFallbackToPages(pages, state.legacyTranslation);
+            applyLegacyFallbackToPages(pages, state.legacyTranslation, state.parent_data ? state.parent_data.translation : "");
             syncActivePageToState();
           } else {
             state.translation = d.translation || "";
           }
-          state.romanization = d.romanization || "";
-          state.tags = Array.isArray(d.tags) ? d.tags.slice() : [];
-          state.parents = Array.isArray(d.parents) ? d.parents.slice() : [];
-          state.sync_status = Boolean(d.sync_status);
-          state.image = d.image || "";
-          state.image_url = d.image_url || null;
         }
         if (Array.isArray(d.parents) && d.parents.length > 0) state.pendingParent = "";
         if (cleanZws(d.romanization)) state.pendingIpa = "";
@@ -4708,27 +5461,108 @@
         state.all_tags = Array.isArray(d.all_tags) ? d.all_tags.slice() : [];
         renderNavTabs();
         renderHeader();
-        renderEditorCol();
+        if (!isEditorTranslationFocused()) renderEditorCol();
         renderDictCol();
         renderImagesPanel();
         renderStatusCapsule();
-      });
 
-      // Fetch senses list if not passed from Mini Tooltip
-      if (!hasPassedPages) {
-        fetchTermSenses(state.text, state.sentence, state.lang_id).then(function (res) {
-          if (!isOpen || mySeq !== reqSeq) return;
-          if (res && Array.isArray(res.senses) && res.senses.length > 0) {
-            pages = res.senses;
-            activePageIdx = res.match_index >= 0 ? res.match_index : 0;
-            applyLegacyFallbackToPages(pages, state.legacyTranslation);
-            syncActivePageToState();
-            renderHeader();
-            renderEditorCol();
-            renderDictCol();
-            renderStatusCapsule();
-            if (activeTab === "sentences") renderSentencesPanel();
-          } else {
+        if (!hasPassedPages) {
+          fetchTermSenses(state.text, state.sentence, state.lang_id, {
+            parentTerm: (d.parent_data && d.parent_data.text) || "",
+            childLegacyImage: d.image || "",
+            parentLegacyImage: (d.parent_data && d.parent_data.image) || ""
+          }).then(function (res) {
+            if (!isOpen || mySeq !== reqSeq) return;
+            if (res && Array.isArray(res.senses) && res.senses.length > 0) {
+              pages = res.senses;
+              activePageIdx = res.match_index >= 0 ? res.match_index : 0;
+              applyLegacyFallbackToPages(pages, state.legacyTranslation, state.parent_data ? state.parent_data.translation : "");
+              syncActivePageToState();
+              renderNavTabs(false);
+              renderHeader();
+              if (!isEditorTranslationFocused()) renderEditorCol();
+              renderDictCol();
+              renderStatusCapsule();
+              if (cardEl) {
+                const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+                if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+              }
+              if (activeTab === "sentences") renderSentencesPanel();
+              return;
+            }
+            if (res && res.error) {
+              pages = [{
+                id: null,
+                term: state.text,
+                context_hash: "",
+                lang_id: state.lang_id,
+                ai: null,
+                translation: state.legacyTranslation || "",
+                context_sentence: state.sentence || "",
+                image: state.image || "",
+                image_url: state.image_url || null,
+                owner: "child",
+                owner_term: state.text,
+                loading: false,
+                error: res.error
+              }];
+              activePageIdx = 0;
+              aiLoading = false;
+              syncActivePageToState();
+              renderHeader();
+              if (!isEditorTranslationFocused()) renderEditorCol();
+              renderDictCol();
+              renderSentencesPanel();
+              renderStatusCapsule();
+              return;
+            }
+            const realStatus = Number(d.status || 0);
+            const pData = state.parent_data;
+            const hasParentLegacy = Boolean(pData && (cleanZws(pData.translation) || cleanZws(pData.image)));
+            if (hasParentLegacy) {
+              const vPages = [
+                buildVirtualLegacyPage("parent", pData.text, state.lang_id, state.sentence, pData.translation, pData.image, pData.image_url)
+              ];
+              if (realStatus > 0 && (cleanZws(state.legacyTranslation) || cleanZws(state.image))) {
+                vPages.push(
+                  buildVirtualLegacyPage("child", state.text, state.lang_id, state.sentence, state.legacyTranslation, state.image, state.image_url)
+                );
+              }
+              pages = vPages;
+              activePageIdx = 0;
+              aiLoading = false;
+              syncActivePageToState();
+              renderNavTabs(false);
+              renderHeader();
+              if (!isEditorTranslationFocused()) renderEditorCol();
+              renderDictCol();
+              renderStatusCapsule();
+              if (cardEl) {
+                const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+                if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+              }
+              if (activeTab === "sentences") renderSentencesPanel();
+              return;
+            }
+            if (realStatus > 0 && cleanZws(state.legacyTranslation)) {
+              pages = [
+                buildVirtualLegacyPage("child", state.text, state.lang_id, state.sentence, state.legacyTranslation, state.image, state.image_url)
+              ];
+              activePageIdx = 0;
+              aiLoading = false;
+              syncActivePageToState();
+              renderNavTabs(false);
+              renderHeader();
+              if (!isEditorTranslationFocused()) renderEditorCol();
+              renderDictCol();
+              renderStatusCapsule();
+              if (cardEl) {
+                const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+                if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+              }
+              if (activeTab === "sentences") renderSentencesPanel();
+              return;
+            }
             const placeholder = {
               id: null,
               term: state.text,
@@ -4737,6 +5571,10 @@
               ai: null,
               translation: state.legacyTranslation || "",
               context_sentence: state.sentence || "",
+              image: state.image || "",
+              image_url: state.image_url || null,
+              owner: "child",
+              owner_term: state.text,
               loading: true,
               error: ""
             };
@@ -4749,7 +5587,11 @@
             const initSent = state.sentence;
             const initLangId = state.lang_id;
             const initLangName = state.language_name;
-            createTermSenseDetailed(initTerm, initSent, initLangId, initLangName, { skipAi: true }).then(function (cres) {
+            createTermSenseDetailed(initTerm, initSent, initLangId, initLangName, {
+              skipAi: true,
+              userTranslation: placeholder.translation,
+              image: placeholder.image
+            }).then(function (cres) {
               if (!isOpen || mySeq !== reqSeq) return;
               if (!cres || !cres.sense || !cres.sense.id) {
                 placeholder.loading = false;
@@ -4790,9 +5632,9 @@
                 renderSentencesPanel();
               });
             });
-          }
-        });
-      }
+          });
+        }
+      });
 
       // Preload sentences count
       fetch("/read/term_sentences_json?lang_id=" + encodeURIComponent(String(state.lang_id)) + "&text=" + encodeURIComponent(state.text), { credentials: "same-origin" })
@@ -5108,12 +5950,19 @@
       return pages[activePageIdx];
     }
 
+    function persistActiveSensePref() {
+      if (!currentTerm || !currentTerm.text) return;
+      const p = getActivePage();
+      if (p && p.id) saveTermSensePref(currentTerm.text, currentTerm.lang_id, p.id);
+    }
+
     function goToPage(idx) {
       if (!Array.isArray(pages) || pages.length === 0) return;
       const clamped = Math.max(0, Math.min(pages.length - 1, Number(idx) || 0));
       if (clamped === activePageIdx) return;
       haptic(8);
       activePageIdx = clamped;
+      persistActiveSensePref();
       showingIpa = false;
       showingParent = false;
       showingParentIdx = 0;
@@ -5183,6 +6032,10 @@
         ai: null,
         translation: "",
         context_sentence: sentText,
+        image: "",
+        image_url: null,
+        owner: "child",
+        owner_term: termText,
         loading: true,
         error: ""
       };
@@ -5222,11 +6075,20 @@
             aiLoading = Boolean(p && p.loading);
             renderInteractive(false);
           }
+          const fbIdx = Math.max(0, Math.min(prevIdx, pages.length - 1));
+          const fbPage = pages[fbIdx];
+          if (fbPage && fbPage.id) {
+            saveTermSensePref(termText, langId, fbPage.id);
+          }
         });
       }
 
-      // Step 1: Persist the new sense row in ai_cache.db immediately (skip_ai: true)
-      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
+      // Step 1: Ensure any prior unpersisted legacy pages are saved first (preserves ID order),
+      // then persist the new sense row in ai_cache.db immediately (skip_ai: true, image: "")
+      persistUnpersistedPriorPages(pages, placeholder, sentText, langName).then(function () {
+        if (createToken.cancelled) return null;
+        return createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true, image: "" });
+      }).then(function (cres) {
         if (createToken.cancelled) {
           if (cres && cres.sense && cres.sense.id) {
             deleteTermSenseApi(cres.sense.id);
@@ -5249,6 +6111,9 @@
         placeholder.context_hash = cres.sense.context_hash;
         placeholder.context_sentence = cres.sense.context_sentence;
         createToken.createdSense = placeholder;
+        if (isOpen && mode === "touch" && myReq === activeRequestId && pages[activePageIdx] === placeholder) {
+          saveTermSensePref(termText, langId, placeholder.id);
+        }
 
         // Step 2: Populate AI definition asynchronously without discarding the row on failure
         regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
@@ -5542,8 +6407,9 @@
       const savedTrans = page ? cleanZws(page.translation) : cleanZws(t.translation);
       const aiTranslations = (ai && Array.isArray(ai.translations)) ? ai.translations.slice(0, 3) : [];
       const briefDef = (ai && ai.contextual_meaning) ? cleanZws(ai.contextual_meaning) : "";
+      const inheritedTags = (t.parent_data && Array.isArray(t.parent_data.tags)) ? t.parent_data.tags : [];
       const tags = Array.isArray(t.tags) ? t.tags.slice() : [];
-      if (pendingPosTag && !hasTagCI(tags, pendingPosTag)) {
+      if (pendingPosTag && !hasTagCI(tags, pendingPosTag) && !hasTagCI(inheritedTags, pendingPosTag)) {
         tags.push(pendingPosTag);
       }
 
@@ -5581,7 +6447,11 @@
       html += "</div>";
 
       let tagsInlineHtml = "";
+      for (let it = 0; it < inheritedTags.length; it++) {
+        tagsInlineHtml += '<span class="lqt-tag-pill is-inherited">↳ ' + escapeHtml(inheritedTags[it]) + "</span>";
+      }
       for (let j = 0; j < tags.length; j++) {
+        if (hasTagCI(inheritedTags, tags[j])) continue;
         tagsInlineHtml += '<span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
       }
 
@@ -5602,13 +6472,28 @@
         const spTrans = cleanZws(sp.translation);
         const spAiTrans = (spAi && Array.isArray(spAi.translations)) ? spAi.translations.slice(0, 3) : [];
         const spBriefDef = (spAi && spAi.contextual_meaning) ? cleanZws(spAi.contextual_meaning) : "";
+        const spImgUrl = sp.image_url || (pages.length === 0 ? t.image_url : null);
+        const spInherited = sp.owner === "parent";
+        const spOrigin = spInherited ? cleanZws(sp.owner_term || (t.parent_data && t.parent_data.text) || "") : "";
+        const parentBadgeHtml = (spInherited && spOrigin)
+          ? ('<span class="lqt-parent-origin-badge">↳ ' + escapeHtml(spOrigin) + "</span>")
+          : "";
+        const metaBadgesHtml = parentBadgeHtml + tagsInlineHtml;
 
         html += '  <div class="lqt-sense-slide">';
         if (spTrans) {
-          html += '    <div class="lqt-trans-row">';
-          html += '      <div class="lqt-translation">' + escapeHtml(spTrans).replace(/\n/g, " · ") + "</div>";
-          if (tagsInlineHtml) html += tagsInlineHtml;
-          html += "    </div>";
+          const isMultilineTrans = spTrans.indexOf("\n") !== -1 || spTrans.length > 42;
+          if (isMultilineTrans) {
+            if (metaBadgesHtml) {
+              html += '    <div class="lqt-meta-row">' + metaBadgesHtml + "</div>";
+            }
+            html += '    <div class="lqt-translation is-multiline">' + escapeHtml(spTrans) + "</div>";
+          } else {
+            html += '    <div class="lqt-trans-row">';
+            html += '      <div class="lqt-translation">' + escapeHtml(spTrans) + "</div>";
+            if (metaBadgesHtml) html += metaBadgesHtml;
+            html += "    </div>";
+          }
         } else if (spAiTrans.length > 0 && !spLoading) {
           html += '    <div class="lqt-suggest-line">';
           for (let i = 0; i < spAiTrans.length; i++) {
@@ -5618,28 +6503,37 @@
             html += '        <span>' + escapeHtml(sug) + '</span><span class="lqt-tc-badge">+</span>';
             html += "      </button>";
           }
-          if (tagsInlineHtml) html += tagsInlineHtml;
+          if (metaBadgesHtml) html += metaBadgesHtml;
           html += "    </div>";
         } else if (spLoading) {
           html += '    <div class="lqt-shimmer lqt-shimmer-line"></div>';
-        } else if (tagsInlineHtml) {
-          html += '    <div class="lqt-trans-row">' + tagsInlineHtml + "</div>";
+        } else if (metaBadgesHtml) {
+          html += '    <div class="lqt-trans-row">' + metaBadgesHtml + "</div>";
         }
 
-        // Brief definition + Thumbnail (or clear Error + Retry state)
-        if (!spLoading && !spBriefDef && spAiTrans.length === 0 && (spError || !spAi)) {
+        // Brief definition + Thumbnail (or clear Error + Retry / on-demand Generate AI state)
+        if (!spLoading && !spBriefDef && spAiTrans.length === 0 && spError) {
           html += '    <div class="lqt-def-row">';
           html += '      <div class="lqt-def-col">';
           html += '        <div class="lqt-error-box">';
-          html += '          <span class="lqt-error-msg">' + escapeHtml(spError || "Couldn't load AI definition") + "</span>";
+          html += '          <span class="lqt-error-msg">' + escapeHtml(spError) + "</span>";
           html += '          <button type="button" class="lqt-retry-btn" data-lqt-action="retry-ai">' + ICONS.refresh + "<span>Retry</span></button>";
           html += "        </div>";
           html += "      </div>";
-          if (t.image_url) {
-            html += '      <img class="lqt-thumb" src="' + escapeHtml(t.image_url) + '" data-lqt-action="zoom-image" alt="Term image">';
+          if (spImgUrl) {
+            html += '      <img class="lqt-thumb" src="' + escapeHtml(spImgUrl) + '" data-lqt-action="zoom-image" data-img-url="' + escapeHtml(spImgUrl) + '" alt="Term image">';
           }
           html += "    </div>";
-        } else if (spBriefDef || t.image_url || spLoading) {
+        } else if (!spLoading && !spAi && !spError) {
+          html += '    <div class="lqt-def-row">';
+          html += '      <div class="lqt-def-col">';
+          html += '        <button type="button" class="lqt-gen-ai-btn" data-lqt-action="retry-ai">Generate AI</button>';
+          html += "      </div>";
+          if (spImgUrl) {
+            html += '      <img class="lqt-thumb" src="' + escapeHtml(spImgUrl) + '" data-lqt-action="zoom-image" data-img-url="' + escapeHtml(spImgUrl) + '" alt="Term image">';
+          }
+          html += "    </div>";
+        } else if (spBriefDef || spImgUrl || spLoading) {
           html += '    <div class="lqt-def-row">';
           html += '      <div class="lqt-def-col">';
           if (spBriefDef && !spLoading) {
@@ -5649,8 +6543,8 @@
             html += '        <div class="lqt-shimmer lqt-shimmer-def short"></div>';
           }
           html += "      </div>";
-          if (t.image_url) {
-            html += '      <img class="lqt-thumb" src="' + escapeHtml(t.image_url) + '" data-lqt-action="zoom-image" alt="Term image">';
+          if (spImgUrl) {
+            html += '      <img class="lqt-thumb" src="' + escapeHtml(spImgUrl) + '" data-lqt-action="zoom-image" data-img-url="' + escapeHtml(spImgUrl) + '" alt="Term image">';
           }
           html += "    </div>";
         }
@@ -5684,23 +6578,45 @@
       }
     }
 
-    function loadInteractiveSenses(myReq, cleanText, sentence, lid, lname) {
-      fetchTermSenses(cleanText, sentence, lid).then(function (res) {
+    function loadInteractiveSenses(myReq, cleanText, sentence, lid, lname, termSnapshot) {
+      const tSnap = termSnapshot || currentTerm || {};
+      const parentData = tSnap.parent_data || null;
+      const senseOpts = {
+        parentTerm: (parentData && parentData.text) || "",
+        childLegacyImage: tSnap.image || "",
+        parentLegacyImage: (parentData && parentData.image) || ""
+      };
+      fetchTermSenses(cleanText, sentence, lid, senseOpts).then(function (res) {
         if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
         if (res && Array.isArray(res.senses) && res.senses.length > 0) {
           pages = res.senses;
           activePageIdx = res.match_index >= 0 ? res.match_index : 0;
-          applyLegacyFallbackToPages(pages, currentTerm ? currentTerm.translation : "");
+          applyLegacyFallbackToPages(
+            pages,
+            currentTerm ? currentTerm.translation : "",
+            (currentTerm && currentTerm.parent_data) ? currentTerm.parent_data.translation : ""
+          );
           sensesLoaded = true;
           aiLoading = false;
           const activeP = getActivePage();
           currentAi = activeP ? activeP.ai : null;
-          if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+          const pTags = (currentTerm && currentTerm.parent_data && Array.isArray(currentTerm.parent_data.tags)) ? currentTerm.parent_data.tags : [];
+          if (
+            currentAi &&
+            currentAi.part_of_speech &&
+            currentTerm &&
+            !hasTagCI(currentTerm.tags, currentAi.part_of_speech) &&
+            !hasTagCI(pTags, currentAi.part_of_speech)
+          ) {
             pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
           }
           renderInteractive(false);
           return;
         }
+        const childTrans = cleanZws(currentTerm ? currentTerm.translation : (tSnap.translation || ""));
+        const childImg = cleanZws(tSnap.image || (currentTerm && currentTerm.image) || "");
+        const childImgUrl = tSnap.image_url || (currentTerm && currentTerm.image_url) || (childImg && lid > 0 ? ("/userimages/" + lid + "/" + childImg) : null);
+        const termStatus = Number(tSnap.status != null ? tSnap.status : (currentTerm && currentTerm.status != null ? currentTerm.status : 0));
         if (res && res.error) {
           aiLoading = false;
           pages = [{
@@ -5709,13 +6625,42 @@
             context_hash: "",
             lang_id: lid,
             ai: null,
-            translation: cleanZws(currentTerm ? currentTerm.translation : ""),
+            translation: childTrans,
             context_sentence: sentence,
+            image: childImg,
+            image_url: childImgUrl,
+            owner: "child",
+            owner_term: cleanText,
             loading: false,
             error: res.error
           }];
           activePageIdx = 0;
           sensesLoaded = true;
+          currentAi = null;
+          renderInteractive(false);
+          return;
+        }
+        const hasParentLegacy = Boolean(parentData && (cleanZws(parentData.translation) || cleanZws(parentData.image)));
+        if (hasParentLegacy) {
+          const vPages = [
+            buildVirtualLegacyPage("parent", parentData.text, lid, sentence, parentData.translation, parentData.image, parentData.image_url)
+          ];
+          if (termStatus > 0 && (childTrans || childImg)) {
+            vPages.push(buildVirtualLegacyPage("child", cleanText, lid, sentence, childTrans, childImg, childImgUrl));
+          }
+          pages = vPages;
+          activePageIdx = 0;
+          sensesLoaded = true;
+          aiLoading = false;
+          currentAi = null;
+          renderInteractive(false);
+          return;
+        }
+        if (termStatus > 0 && childTrans) {
+          pages = [buildVirtualLegacyPage("child", cleanText, lid, sentence, childTrans, childImg, childImgUrl)];
+          activePageIdx = 0;
+          sensesLoaded = true;
+          aiLoading = false;
           currentAi = null;
           renderInteractive(false);
           return;
@@ -5727,8 +6672,12 @@
           context_hash: "",
           lang_id: lid,
           ai: null,
-          translation: cleanZws(currentTerm ? currentTerm.translation : ""),
+          translation: childTrans,
           context_sentence: sentence,
+          image: childImg,
+          image_url: childImgUrl,
+          owner: "child",
+          owner_term: cleanText,
           loading: true,
           error: ""
         };
@@ -5736,7 +6685,11 @@
         activePageIdx = 0;
         sensesLoaded = true;
         renderInteractive(false);
-        createTermSenseDetailed(cleanText, sentence, lid, lname, { skipAi: true }).then(function (cres) {
+        createTermSenseDetailed(cleanText, sentence, lid, lname, {
+          skipAi: true,
+          userTranslation: placeholder.translation,
+          image: childImg
+        }).then(function (cres) {
           if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
           if (!cres || !cres.sense || !cres.sense.id) {
             aiLoading = false;
@@ -5839,23 +6792,28 @@
         playTtsAudio(cleanText, lname, tipEl.querySelector(".lqt-audio-btn"));
       }
 
-      // Parallel fetch 1: term_lookup_json
+      // Fetch term_lookup_json first so parent_data is known before querying senses (avoids calling Gemini when parent has senses)
       fetchTermLookupJson({ termId: opts.termId, langId: lid, text: cleanText, force: !cachedTerm }).then(function (d) {
-        if (myReq !== activeRequestId || !isOpen || mode !== "touch" || !d) return;
-        currentTerm = Object.assign({}, d);
-        if (pages.length > 0) {
-          applyLegacyFallbackToPages(pages, currentTerm.translation);
+        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+        if (d) {
+          currentTerm = Object.assign({}, d);
+          if (pages.length > 0) {
+            applyLegacyFallbackToPages(
+              pages,
+              currentTerm.translation,
+              currentTerm.parent_data ? currentTerm.parent_data.translation : ""
+            );
+          }
+          const pTags = (currentTerm.parent_data && Array.isArray(currentTerm.parent_data.tags)) ? currentTerm.parent_data.tags : [];
+          if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech) && !hasTagCI(pTags, currentAi.part_of_speech)) {
+            pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+          } else if (hasTagCI(currentTerm.tags, pendingPosTag) || hasTagCI(pTags, pendingPosTag)) {
+            pendingPosTag = "";
+          }
+          renderInteractive(false);
         }
-        if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-          pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-        } else if (hasTagCI(currentTerm.tags, pendingPosTag)) {
-          pendingPosTag = "";
-        }
-        renderInteractive(false);
+        loadInteractiveSenses(myReq, cleanText, activeSentence, lid, lname, currentTerm);
       });
-
-      // Parallel fetch 2: Multi-sense lookup from ai_cache.db (with timeout & error state)
-      loadInteractiveSenses(myReq, cleanText, activeSentence, lid, lname);
     }
 
     function handleMobileWordTap(wordEl) {
@@ -6100,7 +7058,7 @@
             renderInteractive(false);
             regenTermSenseDetailed(
               curPage.id,
-              cleanZws(currentTerm.text),
+              curPage.owner === "parent" ? cleanZws(curPage.owner_term || curPage.term || currentTerm.text) : cleanZws(currentTerm.text),
               activeSentence || curPage.context_sentence,
               currentTerm.language_name || getBookLangName()
             ).then(function (rres) {
@@ -6126,6 +7084,60 @@
             });
             return;
           }
+          if (curPage && !curPage.id) {
+            const targetTerm = curPage.owner === "parent"
+              ? cleanZws(curPage.owner_term || curPage.term || currentTerm.text)
+              : cleanZws(currentTerm.text);
+            const targetSent = activeSentence || curPage.context_sentence || "";
+            const targetLid = curPage.lang_id || currentTerm.lang_id || getBookLangId();
+            const targetLname = currentTerm.language_name || getBookLangName();
+            curPage.loading = true;
+            curPage.error = "";
+            aiLoading = true;
+            renderInteractive(false);
+            createTermSenseDetailed(targetTerm, targetSent, targetLid, targetLname, {
+              skipAi: true,
+              userTranslation: cleanZws(curPage.translation || ""),
+              image: cleanZws(curPage.image || "")
+            }).then(function (cres) {
+              if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+              if (!cres || !cres.sense || !cres.sense.id) {
+                curPage.loading = false;
+                aiLoading = pages.some(function (p) { return p && p.loading; });
+                curPage.error = (cres && cres.error) || "Couldn't load AI definition";
+                if (pages[activePageIdx] === curPage) currentAi = null;
+                renderInteractive(false);
+                return;
+              }
+              curPage.id = cres.sense.id;
+              curPage.context_hash = cres.sense.context_hash;
+              curPage.context_sentence = cres.sense.context_sentence;
+              curPage.isVirtual = false;
+              curPage.legacySeeded = false;
+              regenTermSenseDetailed(curPage.id, targetTerm, targetSent, targetLname).then(function (rres) {
+                if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+                curPage.loading = false;
+                aiLoading = pages.some(function (p) { return p && p.loading; });
+                if (rres && rres.sense) {
+                  curPage.ai = rres.sense.ai;
+                  curPage.context_hash = rres.sense.context_hash;
+                  curPage.context_sentence = rres.sense.context_sentence;
+                  curPage.error = "";
+                  if (pages[activePageIdx] === curPage) {
+                    currentAi = curPage.ai || null;
+                    if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+                      pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+                    }
+                  }
+                } else {
+                  curPage.error = (rres && rres.error) || "Couldn't load AI definition";
+                  if (pages[activePageIdx] === curPage) currentAi = null;
+                }
+                renderInteractive(false);
+              });
+            });
+            return;
+          }
           const newReq = ++fetchSeq;
           activeRequestId = newReq;
           aiLoading = true;
@@ -6148,7 +7160,9 @@
           return;
         }
         if (action === "zoom-image") {
-          if (currentTerm && currentTerm.image_url) openLightbox(currentTerm.image_url);
+          const ap = getActivePage();
+          const src = btn.getAttribute("data-img-url") || (ap && ap.image_url) || (currentTerm && currentTerm.image_url);
+          if (src) openLightbox(src);
           return;
         }
         if (action === "add-trans" && currentTerm) {
@@ -6156,9 +7170,47 @@
           if (!trans) return;
           btn.disabled = true;
           const activeP = getActivePage();
+          const langName = currentTerm.language_name || getBookLangName();
+          const priorPersist = persistUnpersistedPriorPages(pages, activeP, activeSentence, langName);
           if (activeP) {
             activeP.translation = trans;
-            if (activeP.id) patchSenseTranslationApi(activeP.id, trans);
+            priorPersist.then(function () {
+              if (activeP.id) {
+                activeP.legacySeeded = false;
+                return patchSenseTranslationApi(activeP.id, trans);
+              }
+              const activeOwnerTerm = activeP.owner === "parent"
+                ? cleanZws(activeP.owner_term || activeP.term || (currentTerm && currentTerm.text))
+                : cleanZws(currentTerm && currentTerm.text);
+              return createTermSenseDetailed(
+                activeOwnerTerm,
+                activeSentence || activeP.context_sentence || "",
+                activeP.lang_id || (currentTerm && currentTerm.lang_id) || getBookLangId(),
+                langName,
+                { skipAi: true, userTranslation: trans, image: cleanZws(activeP.image || "") }
+              ).then(function (cres) {
+                if (cres && cres.sense && cres.sense.id) {
+                  activeP.id = cres.sense.id;
+                  activeP.context_hash = cres.sense.context_hash;
+                  activeP.context_sentence = cres.sense.context_sentence;
+                  activeP.isVirtual = false;
+                  activeP.legacySeeded = false;
+                }
+              });
+            });
+          }
+          const isParentSense = Boolean(activeP && activeP.owner === "parent");
+          if (isParentSense && currentTerm.parent_data && currentTerm.parent_data.id) {
+            const pMirror = buildMirroredOwnerData(pages, "parent", "", "");
+            sendQuickUpdate({
+              term_id: currentTerm.parent_data.id,
+              translation: pMirror.translation,
+              image: pMirror.image
+            }).then(function () {
+              invalidateTermCaches();
+              renderInteractive(false);
+            });
+            return;
           }
           const mirrored = buildMirroredTranslation(pages, trans);
           const payload = {
@@ -6178,8 +7230,8 @@
             currentTerm.translation = res.translation;
             currentTerm.tags = res.tags;
             pendingPosTag = "";
-            invalidateTermCaches(res.term_id);
-            updateDomWordsAfterSave(res.term_id, res.status, Boolean(res.created));
+            invalidateTermCaches();
+            updateDomWordsAfterSave(res.term_id, res.status, Boolean(res.created), res.affected_term_ids);
             renderInteractive(false);
           });
           return;
@@ -6194,7 +7246,8 @@
             text: currentTerm.text,
             status: ns
           };
-          if (pendingPosTag && !hasTagCI(currentTerm.tags, pendingPosTag)) {
+          const pTags = (currentTerm.parent_data && Array.isArray(currentTerm.parent_data.tags)) ? currentTerm.parent_data.tags : [];
+          if (pendingPosTag && !hasTagCI(currentTerm.tags, pendingPosTag) && !hasTagCI(pTags, pendingPosTag)) {
             payload.add_tags = [pendingPosTag];
           }
           const activeP = getActivePage();
@@ -6202,18 +7255,52 @@
           const pageTrans = activeP ? cleanZws(activeP.translation) : cleanZws(currentTerm.translation);
           if (ns >= 1 && ns <= 5 && !pageTrans && pageAi && Array.isArray(pageAi.translations) && pageAi.translations[0]) {
             const autoTrans = cleanZws(pageAi.translations[0]);
+            const langName = currentTerm.language_name || getBookLangName();
+            const priorPersist = persistUnpersistedPriorPages(pages, activeP, activeSentence, langName);
             if (activeP) {
               activeP.translation = autoTrans;
-              if (activeP.id) patchSenseTranslationApi(activeP.id, autoTrans);
+              priorPersist.then(function () {
+                if (activeP.id) {
+                  activeP.legacySeeded = false;
+                  return patchSenseTranslationApi(activeP.id, autoTrans);
+                }
+                const activeOwnerTerm = activeP.owner === "parent"
+                  ? cleanZws(activeP.owner_term || activeP.term || (currentTerm && currentTerm.text))
+                  : cleanZws(currentTerm && currentTerm.text);
+                return createTermSenseDetailed(
+                  activeOwnerTerm,
+                  activeSentence || activeP.context_sentence || "",
+                  activeP.lang_id || (currentTerm && currentTerm.lang_id) || getBookLangId(),
+                  langName,
+                  { skipAi: true, userTranslation: autoTrans, image: cleanZws(activeP.image || "") }
+                ).then(function (cres) {
+                  if (cres && cres.sense && cres.sense.id) {
+                    activeP.id = cres.sense.id;
+                    activeP.context_hash = cres.sense.context_hash;
+                    activeP.context_sentence = cres.sense.context_sentence;
+                    activeP.isVirtual = false;
+                    activeP.legacySeeded = false;
+                  }
+                });
+              });
             }
-            payload.translation = buildMirroredTranslation(pages, autoTrans);
+            if (activeP && activeP.owner === "parent" && currentTerm.parent_data && currentTerm.parent_data.id) {
+              const pMirror = buildMirroredOwnerData(pages, "parent", "", "");
+              sendQuickUpdate({
+                term_id: currentTerm.parent_data.id,
+                translation: pMirror.translation,
+                image: pMirror.image
+              });
+            } else {
+              payload.translation = buildMirroredTranslation(pages, autoTrans);
+            }
           }
           sendQuickUpdate(payload).then(function (res) {
             const finalId = (res && res.ok) ? res.term_id : currentTerm.id;
             const finalSt = (res && res.ok) ? res.status : ns;
             const created = Boolean(res && res.created);
-            invalidateTermCaches(finalId);
-            updateDomWordsAfterSave(finalId, finalSt, created);
+            invalidateTermCaches();
+            updateDomWordsAfterSave(finalId, finalSt, created, res && res.affected_term_ids);
             hide({ resume: true });
           });
         }
