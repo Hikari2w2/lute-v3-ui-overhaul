@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Reading &quot;{{ html_title }}&quot;{% endblock %}
-{% block body_class %}{% if has_media %}has-media-book{% endif %}{% endblock %}
+{% block body_class %}{% if has_media %}has-media-book{% elif book.audio_filename %}has-classic-audio{% endif %}{% endblock %}
 
 {% block body %}
 
-<script type="text/javascript" src="{{ url_for('static', filename='js/player.js') }}" charset="utf-8" defer></script>
+<script type="text/javascript" src="/static/js/never_cache/player.js" charset="utf-8" defer></script>
 <script type="text/javascript" src="/static/js/never_cache/resize.js" charset="utf-8" defer></script>
 <script type="text/javascript" src="{{ url_for('static', filename='js/text-options.js') }}" charset="utf-8" defer></script>
 <script type="text/javascript" src="{{ url_for('static', filename='js/dict-tabs.js') }}" charset="utf-8"></script>
@@ -50,7 +50,7 @@
             <span class="hamburger"></span>
             <span class="hamburger"></span>
           </div>
-	  <a href="/" class="reading-home-link" aria-label="Home" title="Home">
+	  <a href="/" class="reading-home-link" aria-label="Home" title="Home" onclick="if (window.LuteMobileBackNav && typeof window.LuteMobileBackNav.clearForNavigation === 'function') window.LuteMobileBackNav.clearForNavigation();">
 		<img
 		  src="{{ url_for('static', filename='img/lute.png') }}"
 		  class="lutelogo_small"
@@ -74,6 +74,9 @@
               <!-- </div> -->
             </div>
             <div id="page_indicator">{{ page_num }}/{{ page_count }}</div>
+            <button type="button" id="reading-mob-menu-btn" class="reading-mob-menu-btn" onclick="toggleMenu()" aria-label="Book menu" title="Book menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+            </button>
           </div>
           </div>
           <div class="read-slide-container">
@@ -940,7 +943,7 @@
     const tgt = event.target;
     if (tgt.closest("#ai-global-settings-modal"))
       return;
-    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn") && !tgt.closest("#media-mob-menu-btn"))
+    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn") && !tgt.closest("#media-mob-menu-btn") && !tgt.closest("#reading-mob-menu-btn"))
       closeMenu();
     if (mediaTablet.matches && !document.body.classList.contains("media-fullscreen-active")) {
       if (window.LuteGlassPopup && !window.LuteGlassPopup.canCloseFromClickAway()) {

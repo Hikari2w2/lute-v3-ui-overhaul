@@ -11,6 +11,8 @@ const currentTimeElement = document.querySelector(
 const playbackRateIncButton = document.getElementById("playback-rate-increase");
 const playbackRateDecButton = document.getElementById("playback-rate-decrease");
 const playbackRateIndicator = document.getElementById("playback-rate-indicator");
+const playbackRateContainer = document.getElementById("playback-rate-container");
+const mobileSpeedBtn = document.getElementById("audio-mob-speed-btn");
 const rewindButton = document.querySelector("#rewind-btn");
 const ffButton = document.querySelector("#ff-btn");
 const rewindAmountOption = document.querySelector("#rewind-option");
@@ -32,15 +34,113 @@ let playerSticky = localStorage.getItem("player-sticky") ?? 0;
 // make player sticky on the bottom if option is set OR window width is tablet width
 if (playerSticky != 0 || mediaTablet.matches) readPaneContainer.classList.add("sticky-player");
 
+const AUDIO_MOB_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
+const AUDIO_MOB_ICONS = {
+  play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>',
+  pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  rewind: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  ff: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+  bookmarkOff: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  bookmarkOn: '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  gear: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  prevBkm: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="19 20 9 12 19 4 19 20"/></svg>',
+  nextBkm: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="18" y1="5" x2="18" y2="19"/></svg>',
+  restart: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
+  volOn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+  volMute: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+};
+
+function setMobSvg(btn, svgMarkup) {
+  if (!btn) return;
+  let span = btn.querySelector(".audio-mob-svg");
+  if (!span) {
+    span = document.createElement("span");
+    span.className = "audio-mob-svg";
+    span.setAttribute("aria-hidden", "true");
+    btn.appendChild(span);
+  }
+  span.innerHTML = svgMarkup;
+}
+
+function triggerAudioPop(el) {
+  if (!el) return;
+  el.classList.remove("is-popping");
+  void el.offsetWidth;
+  el.classList.add("is-popping");
+  if (el._audioPopTimer) clearTimeout(el._audioPopTimer);
+  el._audioPopTimer = setTimeout(function () {
+    el.classList.remove("is-popping");
+    el._audioPopTimer = null;
+  }, 240);
+}
+
+function syncPlayVisual(isPlaying) {
+  if (!playBtn) return;
+  playBtn.style.backgroundImage = isPlaying
+    ? 'url("/static/icn/pause.svg")'
+    : 'url("/static/icn/play.svg")';
+  playBtn.classList.toggle("is-playing", Boolean(isPlaying));
+  playBtn.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
+  setMobSvg(playBtn, isPlaying ? AUDIO_MOB_ICONS.pause : AUDIO_MOB_ICONS.play);
+}
+
+function syncVolumeIcon() {
+  if (!audioExtraPanel || !volumeLine) return;
+  const iconEl = audioExtraPanel.querySelector(".audio-extra-vol-icon");
+  if (iconEl) {
+    iconEl.innerHTML = Number(volumeLine.value) === 0
+      ? AUDIO_MOB_ICONS.volMute
+      : AUDIO_MOB_ICONS.volOn;
+  }
+}
+
+if (playBtn) {
+  setMobSvg(playBtn, AUDIO_MOB_ICONS.play);
+  playBtn.setAttribute("aria-label", "Play");
+}
+if (rewindButton) {
+  setMobSvg(rewindButton, AUDIO_MOB_ICONS.rewind);
+  rewindButton.setAttribute("aria-label", "Rewind");
+}
+if (ffButton) {
+  setMobSvg(ffButton, AUDIO_MOB_ICONS.ff);
+  ffButton.setAttribute("aria-label", "Forward");
+}
+if (bookmarkSaveDeleteBtn) {
+  setMobSvg(bookmarkSaveDeleteBtn, AUDIO_MOB_ICONS.bookmarkOff);
+  bookmarkSaveDeleteBtn.setAttribute("aria-label", "Toggle bookmark");
+}
+if (audioSettingsToggle) {
+  setMobSvg(audioSettingsToggle, AUDIO_MOB_ICONS.gear);
+  audioSettingsToggle.setAttribute("aria-label", "Audio settings");
+  audioSettingsToggle.setAttribute("aria-expanded", "false");
+}
+if (bookmarkPrevBtn) {
+  setMobSvg(bookmarkPrevBtn, AUDIO_MOB_ICONS.prevBkm);
+  bookmarkPrevBtn.setAttribute("aria-label", "Previous bookmark");
+}
+if (skipbackButton) {
+  setMobSvg(skipbackButton, AUDIO_MOB_ICONS.restart);
+  skipbackButton.setAttribute("aria-label", "Restart audio");
+}
+if (bookmarkNextBtn) {
+  setMobSvg(bookmarkNextBtn, AUDIO_MOB_ICONS.nextBkm);
+  bookmarkNextBtn.setAttribute("aria-label", "Next bookmark");
+}
+
 let jumpTimeBy = Number(rewindAmountOption.value);
 
 player.onloadedmetadata = function () {
   durationElement.textContent = timeToDisplayString(player.duration);
   timeline.max = player.duration;
+  if (player.duration > 0) {
+    timeline.style.backgroundSize = `${timeToPercent(timeline.value)}% 100%`;
+  }
   for (let b of bookmarksArray) {
     addBookmarkMarker(b);
   }
-  playBtn.style.backgroundImage = 'url("/static/icn/play.svg")';
+  syncPlayVisual(false);
   changeVolume();
   resetPlaybackRate();
 };
@@ -75,11 +175,12 @@ function timeToPercent(t) {
 playBtn.addEventListener("click", function () {
   if ((player.duration ?? 0) == 0 || isNaN(player.duration))
     return;
+  triggerAudioPop(playBtn);
   togglePlayPause();
 });
 
 player.addEventListener("pause", function () {
-  playBtn.style.backgroundImage = 'url("/static/icn/play.svg")';
+  syncPlayVisual(false);
 });
 
 // Listening for form opened event created by lute/templates/term/_form.html.
@@ -90,7 +191,7 @@ window.addEventListener("message", function(event) {
 });
 
 player.addEventListener("play", function () {
-  playBtn.style.backgroundImage = 'url("/static/icn/pause.svg")';
+  syncPlayVisual(true);
 });
 
 player.addEventListener("timeupdate", function () {
@@ -157,6 +258,7 @@ function start_player_post_loop() {
 function changeVolume() {
   player.volume = volumeLine.value / 100;
   volumeLine.style.backgroundSize = `${volumeLine.value}% 100%`;
+  syncVolumeIcon();
 }
 
 volumeLine.addEventListener("input", changeVolume);
@@ -171,20 +273,49 @@ rewindAmountOption.addEventListener("change", function () {
 });
 
 ffButton.addEventListener("click", function () {
+  triggerAudioPop(ffButton);
   player.currentTime = player.currentTime + jumpTimeBy;
 });
 
 rewindButton.addEventListener("click", function () {
+  triggerAudioPop(rewindButton);
   player.currentTime = player.currentTime - jumpTimeBy;
 });
 
 skipbackButton.addEventListener("click", function () {
+  triggerAudioPop(skipbackButton);
   player.currentTime = 0;
 });
 
 /* ****************************
  Playback rate.
  */
+function formatPlaybackRate(r) {
+  const rounded = Math.round(r * 100) / 100;
+  if (Math.abs(rounded * 10 - Math.round(rounded * 10)) < 0.001) {
+    return rounded.toFixed(1);
+  }
+  return rounded.toFixed(2);
+}
+
+function syncPlaybackRateUI(rate) {
+  const label = formatPlaybackRate(rate);
+  if (playbackRateIndicator) playbackRateIndicator.textContent = label;
+  if (mobileSpeedBtn) {
+    mobileSpeedBtn.textContent = label + "x";
+    mobileSpeedBtn.classList.toggle("is-active", Math.abs(rate - 1.0) > 0.01);
+  }
+}
+
+function setPlaybackRate(rate) {
+  let r = Number(rate);
+  if (!isFinite(r)) r = 1.0;
+  if (r > 10) r = 10;
+  if (r < 0.1) r = 0.1;
+  player.playbackRate = r;
+  syncPlaybackRateUI(player.playbackRate);
+}
+
 playbackRateIncButton.addEventListener("click", () => {
   setPlaybackRateDelta(0.1);
 });
@@ -194,22 +325,25 @@ playbackRateDecButton.addEventListener("click", () => {
 
 playbackRateIndicator.addEventListener("click", resetPlaybackRate);
 
-function setPlaybackRateDelta(delta) {
-  let r = player.playbackRate;
-  r += delta;
-  if (r > 10)
-    r = 10;
-  if (r < 0.1)
-    r = 0.1;
+if (mobileSpeedBtn) {
+  mobileSpeedBtn.addEventListener("click", function () {
+    const cur = player.playbackRate || 1.0;
+    let idx = AUDIO_MOB_SPEEDS.findIndex((s) => s > cur + 0.01);
+    if (idx === -1) idx = 0;
+    setPlaybackRate(AUDIO_MOB_SPEEDS[idx]);
+    triggerAudioPop(mobileSpeedBtn);
+  });
+}
 
-  player.playbackRate = r;
-  playbackRateIndicator.textContent = player.playbackRate.toFixed(1);
+function setPlaybackRateDelta(delta) {
+  setPlaybackRate(Math.round((player.playbackRate + delta) * 100) / 100);
 }
 
 function resetPlaybackRate() {
-  player.playbackRate = 1.0;
-  playbackRateIndicator.textContent = "1.0";
+  setPlaybackRate(1.0);
 }
+
+syncPlaybackRateUI(player.playbackRate || 1.0);
 
 /* ****************************
  * Toggle player sticky.
@@ -274,6 +408,7 @@ bookmarkSaveDeleteBtn.addEventListener("click", function () {
   // Note that for the time, we use the timeline.value, which has
   // step=0.1 and so is quantized to 0.1 of a second.  Should be good
   // enough.
+  triggerAudioPop(bookmarkSaveDeleteBtn);
   const t = Number(timeline.value);
 
   if (bookmarksArray.includes(t)) deleteBookmark(t);
@@ -330,10 +465,17 @@ function deleteBookmark(t) {
 }
 
 function toggleBookmarkIcon(state) {
-  let url = 'url("/static/icn/bookmark-on.svg")';
-  if (state == "off") url = 'url("/static/icn/bookmark-off.svg")';
+  const isOn = state !== "off";
+  const url = isOn
+    ? 'url("/static/icn/bookmark-on.svg")'
+    : 'url("/static/icn/bookmark-off.svg")';
 
   bookmarkSaveDeleteBtn.style.backgroundImage = url;
+  bookmarkSaveDeleteBtn.classList.toggle("is-bookmarked", isOn);
+  setMobSvg(
+    bookmarkSaveDeleteBtn,
+    isOn ? AUDIO_MOB_ICONS.bookmarkOn : AUDIO_MOB_ICONS.bookmarkOff
+  );
 }
 
 
@@ -342,10 +484,12 @@ function toggleBookmarkIcon(state) {
  */
 
 bookmarkPrevBtn.addEventListener("click", function () {
+  triggerAudioPop(bookmarkPrevBtn);
   jumpToBookmark("prev");
 });
 
 bookmarkNextBtn.addEventListener("click", function () {
+  triggerAudioPop(bookmarkNextBtn);
   jumpToBookmark("next");
 });
 
@@ -412,52 +556,150 @@ const resizeObserver = new ResizeObserver(([change]) => {
 
 resizeObserver.observe(readPaneLeft);
 
-// Mobile audio drawer for seek options and volume
-if (audioSettingsToggle && audioExtraPanel) {
+// Mobile audio settings popover (<= 980px) with safe node restoration for PC (> 980px)
+const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
+
+if (audioSettingsToggle && audioExtraPanel && playerContainer) {
+  const origBookmarkJumpParent = bookmarkPrevBtn ? bookmarkPrevBtn.parentElement : null;
+  const origControlsParent = skipbackButton ? skipbackButton.parentElement : null;
   const origRewindParent = rewindAmountOption ? rewindAmountOption.parentElement : null;
   const origVolumeParent = volumeLine ? volumeLine.parentElement : null;
 
+  function setAudioSettingsOpen(open) {
+    const isOpen = playerContainer.classList.contains("audio-settings-open");
+    const next = Boolean(open);
+    if (isOpen === next) return;
+    playerContainer.classList.toggle("audio-settings-open", next);
+    audioSettingsToggle.classList.toggle("is-active", next);
+    audioSettingsToggle.setAttribute("aria-expanded", next ? "true" : "false");
+    if (window.LuteMobileBackNav) {
+      if (next) {
+        window.LuteMobileBackNav.push("audio-settings", function () {
+          setAudioSettingsOpen(false);
+        });
+      } else {
+        window.LuteMobileBackNav.popManual("audio-settings");
+      }
+    }
+  }
+
   function syncAudioExtraPanel() {
-    const isMobile = window.matchMedia("(max-width: 768px)").matches;
-    if (isMobile) {
-      if (!audioExtraPanel.contains(rewindAmountOption) && rewindAmountOption) {
+    if (mobileAudioMQ.matches) {
+      if (audioExtraPanel.dataset.mobMounted !== "1") {
         audioExtraPanel.innerHTML = `
-          <div class="audio-extra-item audio-extra-seek">
-            <span class="audio-extra-label">Seek:</span>
+          <div class="audio-extra-row audio-extra-nav">
+            <span class="audio-extra-label">Bookmarks</span>
+            <div class="audio-extra-nav-group"></div>
           </div>
-          <div class="audio-extra-item audio-extra-volume">
-            <span class="audio-extra-icon" title="Volume">🔊</span>
+          <div class="audio-extra-row audio-extra-speed">
+            <span class="audio-extra-label">Speed</span>
+          </div>
+          <div class="audio-extra-row audio-extra-seek">
+            <span class="audio-extra-label">Seek</span>
+          </div>
+          <div class="audio-extra-row audio-extra-volume">
+            <span class="audio-extra-label audio-extra-vol-label">
+              <span class="audio-extra-vol-icon" aria-hidden="true"></span>
+              <span>Volume</span>
+            </span>
           </div>
         `;
-        const seekContainer = audioExtraPanel.querySelector(".audio-extra-seek");
-        const volContainer = audioExtraPanel.querySelector(".audio-extra-volume");
-        if (seekContainer && rewindAmountOption) seekContainer.appendChild(rewindAmountOption);
-        if (volContainer && volumeLine) volContainer.appendChild(volumeLine);
+        const navGroup = audioExtraPanel.querySelector(".audio-extra-nav-group");
+        const speedRow = audioExtraPanel.querySelector(".audio-extra-speed");
+        const seekRow = audioExtraPanel.querySelector(".audio-extra-seek");
+        const volRow = audioExtraPanel.querySelector(".audio-extra-volume");
+        if (navGroup) {
+          if (bookmarkPrevBtn) navGroup.appendChild(bookmarkPrevBtn);
+          if (skipbackButton) navGroup.appendChild(skipbackButton);
+          if (bookmarkNextBtn) navGroup.appendChild(bookmarkNextBtn);
+        }
+        if (speedRow && playbackRateContainer) speedRow.appendChild(playbackRateContainer);
+        if (seekRow && rewindAmountOption) seekRow.appendChild(rewindAmountOption);
+        if (volRow && volumeLine) volRow.appendChild(volumeLine);
+        audioExtraPanel.dataset.mobMounted = "1";
+        syncVolumeIcon();
+        changeVolume();
       }
-    } else {
-      if (audioExtraPanel.contains(rewindAmountOption) && origRewindParent) {
+    } else if (audioExtraPanel.dataset.mobMounted === "1") {
+      if (origBookmarkJumpParent) {
+        if (bookmarkPrevBtn) origBookmarkJumpParent.appendChild(bookmarkPrevBtn);
+        if (bookmarkNextBtn) origBookmarkJumpParent.appendChild(bookmarkNextBtn);
+      }
+      if (origControlsParent) {
+        if (skipbackButton) origControlsParent.insertBefore(skipbackButton, origControlsParent.firstChild);
+        if (playbackRateContainer) origControlsParent.insertBefore(playbackRateContainer, mobileSpeedBtn || null);
+      }
+      if (origRewindParent && rewindAmountOption) {
         origRewindParent.appendChild(rewindAmountOption);
       }
-      if (audioExtraPanel.contains(volumeLine) && origVolumeParent) {
+      if (origVolumeParent && volumeLine) {
         origVolumeParent.insertBefore(volumeLine, origVolumeParent.firstChild);
       }
       audioExtraPanel.innerHTML = "";
-      playerContainer.classList.remove("audio-settings-open");
+      delete audioExtraPanel.dataset.mobMounted;
+      setAudioSettingsOpen(false);
     }
   }
 
   syncAudioExtraPanel();
-  window.addEventListener("resize", syncAudioExtraPanel);
+  if (typeof mobileAudioMQ.addEventListener === "function") {
+    mobileAudioMQ.addEventListener("change", syncAudioExtraPanel);
+  }
+  window.addEventListener("resize", syncAudioExtraPanel, { passive: true });
 
-  audioSettingsToggle.addEventListener("click", function(e) {
+  audioSettingsToggle.addEventListener("click", function (e) {
     e.preventDefault();
     e.stopPropagation();
-    playerContainer.classList.toggle("audio-settings-open");
+    triggerAudioPop(audioSettingsToggle);
+    setAudioSettingsOpen(!playerContainer.classList.contains("audio-settings-open"));
   });
 
-  document.addEventListener("click", function(e) {
+  document.addEventListener("click", function (e) {
     if (!e.target.closest(".audio-player-container")) {
-      playerContainer.classList.remove("audio-settings-open");
+      setAudioSettingsOpen(false);
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && playerContainer.classList.contains("audio-settings-open")) {
+      setAudioSettingsOpen(false);
     }
   });
 }
+
+// Track floating classic audio dock height for mobile text & lookup clearance
+(function wireAudioDockHeightObserver() {
+  if (!playerContainer) return;
+
+  function syncAudioDockHeight() {
+    if (mobileAudioMQ.matches && !document.body.classList.contains("has-media-book")) {
+      const disp = window.getComputedStyle(playerContainer).display;
+      const h = disp !== "none" ? Math.ceil(playerContainer.getBoundingClientRect().height) : 0;
+      if (h > 0) {
+        document.documentElement.style.setProperty("--audio-mob-dock-h", h + "px");
+      } else {
+        document.documentElement.style.removeProperty("--audio-mob-dock-h");
+      }
+    } else {
+      document.documentElement.style.removeProperty("--audio-mob-dock-h");
+    }
+  }
+
+  syncAudioDockHeight();
+  document.addEventListener("DOMContentLoaded", function () {
+    syncAudioDockHeight();
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(syncAudioDockHeight);
+    }
+  });
+  window.addEventListener("resize", syncAudioDockHeight, { passive: true });
+  if (window.ResizeObserver) {
+    new ResizeObserver(syncAudioDockHeight).observe(playerContainer);
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(syncAudioDockHeight).observe(playerContainer, {
+      attributes: true,
+      attributeFilter: ["style", "class"]
+    });
+  }
+})();
