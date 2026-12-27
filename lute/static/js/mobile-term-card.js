@@ -1,8 +1,12 @@
 (function () {
   "use strict";
 
-  const SHOW_IPA_KEY = "lute_mobile_show_ipa";
+  const SLIDE_GAP_PX = 20;
   const BING_SEARCH_PARAMS = "q=[LUTE]&form=HDRSC2&first=1&tsc=ImageHoverTitle";
+
+  function slideOffsetCss(idx) {
+    return idx === 0 ? "0px" : ("calc(" + (-idx * 100) + "% - " + (idx * SLIDE_GAP_PX) + "px)");
+  }
 
   const STATUS_DEFS = [
     {
@@ -71,24 +75,12 @@
     return String(str || "").replace(/\u200b/g, "").trim();
   }
 
-  function isShortForIpa(text) {
-    const clean = cleanZws(text);
-    if (!clean || clean.length > 24) return false;
-    const wc = clean.split(/\s+/).filter(Boolean).length;
-    return wc >= 1 && wc <= 2;
-  }
-
-  function isShowIpaEnabled() {
+  function haptic(ms) {
     try {
-      return window.localStorage.getItem(SHOW_IPA_KEY) !== "0";
-    } catch (e) {
-      return true;
-    }
-  }
-
-  function setShowIpaEnabled(flag) {
-    try {
-      window.localStorage.setItem(SHOW_IPA_KEY, flag ? "1" : "0");
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (navigator && typeof navigator.vibrate === "function") {
+        navigator.vibrate(ms || 8);
+      }
     } catch (e) {}
   }
 
@@ -284,8 +276,66 @@
     applySelectionBorder(activeSelectionOrders);
   }
 
-  // Shared audio player for TTS
+  // Shared audio player for TTS + gesture-safe autoplay cache
   let sharedAudio = null;
+  let activeAudioTerm = "";
+  const AUTOPLAY_LS_PREFIX = "lute_ai_autoplay_";
+  const autoplayByLang = Object.create(null);
+
+  function getCachedAutoplay(langName) {
+    const lang = String(langName || getBookLangName()).trim();
+    if (!lang) return false;
+    const key = lang.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(autoplayByLang, key)) {
+      return Boolean(autoplayByLang[key]);
+    }
+    try {
+      const raw = localStorage.getItem(AUTOPLAY_LS_PREFIX + key);
+      if (raw === "true" || raw === "1") {
+        autoplayByLang[key] = true;
+        return true;
+      }
+      if (raw === "false" || raw === "0") {
+        autoplayByLang[key] = false;
+        return false;
+      }
+    } catch (e) {}
+    const defVal = key === "french";
+    autoplayByLang[key] = defVal;
+    return defVal;
+  }
+
+  function setCachedAutoplay(langName, enabled) {
+    const lang = String(langName || getBookLangName()).trim();
+    if (!lang) return;
+    const key = lang.toLowerCase();
+    const flag = Boolean(enabled);
+    autoplayByLang[key] = flag;
+    try {
+      localStorage.setItem(AUTOPLAY_LS_PREFIX + key, flag ? "true" : "false");
+    } catch (e) {}
+  }
+
+  function preloadAutoplaySetting(langName) {
+    const lang = String(langName || getBookLangName()).trim();
+    if (!lang) return;
+    fetch("/ai/api/settings?lang=" + encodeURIComponent(lang), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        if (typeof d.audio_autoplay_current === "boolean") {
+          setCachedAutoplay(lang, d.audio_autoplay_current);
+        }
+      })
+      .catch(function () {});
+  }
+
+  function isAudioActivelyPlaying(term) {
+    if (!sharedAudio || sharedAudio.paused || sharedAudio.ended) return false;
+    if (!term) return true;
+    return cleanZws(term).toLowerCase() === activeAudioTerm;
+  }
+
   function stopAudio() {
     if (sharedAudio) {
       try {
@@ -294,6 +344,7 @@
       } catch (e) {}
       sharedAudio = null;
     }
+    activeAudioTerm = "";
     const btns = document.querySelectorAll(".lqt-audio-btn.is-playing, .lmc-audio-btn.is-playing, .lmc-sent-audio-btn.is-playing");
     for (let i = 0; i < btns.length; i++) btns[i].classList.remove("is-playing");
   }
@@ -302,14 +353,68 @@
     const clean = cleanZws(text);
     if (!clean) return;
     stopAudio();
+    activeAudioTerm = clean.toLowerCase();
     if (btnEl) btnEl.classList.add("is-playing");
     const url = "/ai/api/audio?term=" + encodeURIComponent(clean) + "&lang=" + encodeURIComponent(langName || getBookLangName());
     const a = new Audio(url);
     sharedAudio = a;
-    a.onended = function () { if (btnEl) btnEl.classList.remove("is-playing"); };
-    a.onerror = function () { if (btnEl) btnEl.classList.remove("is-playing"); };
-    a.play().catch(function () { if (btnEl) btnEl.classList.remove("is-playing"); });
+    const clearPlaying = function () {
+      if (sharedAudio === a) {
+        sharedAudio = null;
+        activeAudioTerm = "";
+      }
+      const btns = document.querySelectorAll(".lqt-audio-btn.is-playing, .lmc-audio-btn.is-playing, .lmc-sent-audio-btn.is-playing");
+      for (let i = 0; i < btns.length; i++) btns[i].classList.remove("is-playing");
+    };
+    a.onended = clearPlaying;
+    a.onerror = clearPlaying;
+    const p = a.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(clearPlaying);
+    }
   }
+
+  function fetchWithTimeout(url, options, timeoutMs) {
+    const ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : 12000;
+    if (typeof AbortController === "undefined") {
+      return fetch(url, options);
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () {
+      try { ctrl.abort(); } catch (e) {}
+    }, ms);
+    const merged = Object.assign({}, options || {}, { signal: ctrl.signal });
+    return fetch(url, merged).then(
+      function (res) { clearTimeout(timer); return res; },
+      function (err) { clearTimeout(timer); throw err; }
+    );
+  }
+
+  function isAbortError(err) {
+    return Boolean(err && (err.name === "AbortError" || String(err.message || "").toLowerCase().indexOf("abort") !== -1));
+  }
+
+  function formatAiErrorMessage(code, rawMsg, status) {
+    if (code === "NO_API_KEY") return "Gemini API key missing";
+    if (code === "timeout") return "AI request timed out";
+    if (status === 429) return "AI rate limit reached";
+    if (rawMsg && String(rawMsg).trim()) return String(rawMsg).trim().slice(0, 80);
+    return "Couldn't load AI definition";
+  }
+
+  // Preload autoplay setting once for the current book language
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      preloadAutoplaySetting(getBookLangName());
+    }, { once: true });
+  } else {
+    preloadAutoplaySetting(getBookLangName());
+  }
+  window.addEventListener("message", function (e) {
+    if (e && e.data && e.data.type === "ai_settings_saved") {
+      preloadAutoplaySetting(getBookLangName());
+    }
+  });
 
   // Shared caches
   let htmlHoverCache = Object.create(null);
@@ -325,13 +430,18 @@
     return String(langId || getBookLangId()) + "|" + cleanZws(text).toLowerCase();
   }
 
-  function invalidateTermCaches(termId) {
+  function invalidateTermCaches(termId, langId, text) {
     if (termId) {
       delete htmlHoverCache[String(termId)];
       delete termLookupCache["id:" + String(termId)];
+      if (text) {
+        delete termLookupCache[termCacheKey(null, langId, text)];
+        delete aiCache[aiCacheKey(langId, text)];
+      }
     } else {
       htmlHoverCache = Object.create(null);
       termLookupCache = Object.create(null);
+      aiCache = Object.create(null);
     }
   }
 
@@ -389,25 +499,39 @@
       .catch(function () { return null; });
   }
 
+  function hasMeaningfulAi(ai) {
+    if (!ai || typeof ai !== "object") return false;
+    if (cleanZws(ai.contextual_meaning || "")) return true;
+    const arrKeys = ["translations", "synonyms", "examples"];
+    for (let i = 0; i < arrKeys.length; i++) {
+      const v = ai[arrKeys[i]];
+      if (Array.isArray(v) && v.some(function (x) { return Boolean(cleanZws(x)); })) return true;
+    }
+    if (cleanZws(ai.notes || "")) return true;
+    return false;
+  }
+
   function normalizeSenseItem(raw) {
     if (!raw || typeof raw !== "object") return null;
+    const normAi = hasMeaningfulAi(raw.ai) ? raw.ai : null;
     return {
       id: raw.id != null ? Number(raw.id) : null,
       term: cleanZws(raw.term || ""),
       context_hash: raw.context_hash || "",
       lang_id: raw.lang_id != null ? Number(raw.lang_id) : 0,
-      ai: raw.ai && typeof raw.ai === "object" ? raw.ai : null,
+      ai: normAi,
       translation: cleanZws(raw.user_translation != null ? raw.user_translation : (raw.translation || "")),
       context_sentence: cleanZws(raw.context_sentence || ""),
-      loading: Boolean(raw.loading)
+      loading: Boolean(raw.loading),
+      error: cleanZws(raw.error || "")
     };
   }
 
   function fetchTermSenses(term, sentence, langId) {
     const cleanTerm = cleanZws(term);
-    if (!cleanTerm) return Promise.resolve({ senses: [], match_index: -1 });
+    if (!cleanTerm) return Promise.resolve({ senses: [], match_index: -1, error: null });
     const lid = parseInt(langId, 10) || getBookLangId();
-    return fetch("/ai/api/senses", {
+    return fetchWithTimeout("/ai/api/senses", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -416,25 +540,37 @@
         sentence: cleanZws(sentence),
         lang_id: lid
       })
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !Array.isArray(d.senses)) return { senses: [], match_index: -1 };
-        const senses = d.senses.map(normalizeSenseItem).filter(Boolean);
-        return {
-          senses: senses,
-          match_index: typeof d.match_index === "number" ? d.match_index : -1
-        };
+    }, 12000)
+      .then(function (r) {
+        if (!r.ok) {
+          return { senses: [], match_index: -1, error: formatAiErrorMessage("", "", r.status) };
+        }
+        return r.json().then(function (d) {
+          if (!d || !Array.isArray(d.senses)) return { senses: [], match_index: -1, error: null };
+          const senses = d.senses.map(normalizeSenseItem).filter(Boolean);
+          return {
+            senses: senses,
+            match_index: typeof d.match_index === "number" ? d.match_index : -1,
+            error: null
+          };
+        });
       })
-      .catch(function () { return { senses: [], match_index: -1 }; });
+      .catch(function (err) {
+        return {
+          senses: [],
+          match_index: -1,
+          error: isAbortError(err) ? formatAiErrorMessage("timeout") : "Couldn't load AI definition"
+        };
+      });
   }
 
-  function createTermSenseApi(term, sentence, langId, langName) {
+  function createTermSenseDetailed(term, sentence, langId, langName, opts) {
     const cleanTerm = cleanZws(term);
-    if (!cleanTerm) return Promise.resolve(null);
+    if (!cleanTerm) return Promise.resolve({ sense: null, aiError: "PARAM_ERROR", error: "No term provided", errorCode: "PARAM_ERROR" });
     const lid = parseInt(langId, 10) || getBookLangId();
     const lname = String(langName || getBookLangName());
-    return fetch("/ai/api/senses/create", {
+    const skipAi = Boolean(opts && opts.skipAi);
+    return fetchWithTimeout("/ai/api/senses/create", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -442,20 +578,49 @@
         term: cleanTerm,
         sentence: cleanZws(sentence),
         lang_id: lid,
-        language_name: lname
+        language_name: lname,
+        skip_ai: skipAi
       })
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || d.error || !d.sense) return null;
-        return normalizeSenseItem(d.sense);
+    }, skipAi ? 8000 : 12000)
+      .then(function (r) {
+        return r.text().then(function (txt) {
+          let d = null;
+          try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
+          if (r.ok && d && d.sense) {
+            const aiErr = d.ai_error || null;
+            const aiErrMsg = aiErr ? formatAiErrorMessage(aiErr, d.ai_error_message, r.status) : null;
+            return {
+              sense: normalizeSenseItem(d.sense),
+              aiError: aiErr,
+              error: aiErrMsg,
+              errorCode: aiErr
+            };
+          }
+          const code = (d && d.error) || "";
+          const msg = formatAiErrorMessage(code, d && d.message, r.status);
+          return { sense: null, aiError: code || "error", error: msg, errorCode: code };
+        });
       })
-      .catch(function () { return null; });
+      .catch(function (err) {
+        const isTimeout = isAbortError(err);
+        return {
+          sense: null,
+          aiError: isTimeout ? "timeout" : "network",
+          error: formatAiErrorMessage(isTimeout ? "timeout" : "", "", 0),
+          errorCode: isTimeout ? "timeout" : "network"
+        };
+      });
   }
 
-  function regenTermSenseApi(senseId, term, sentence, langName) {
-    if (!senseId) return Promise.resolve(null);
-    return fetch("/ai/api/senses/" + encodeURIComponent(String(senseId)) + "/regen", {
+  function createTermSenseApi(term, sentence, langId, langName) {
+    return createTermSenseDetailed(term, sentence, langId, langName).then(function (res) {
+      return res && res.sense ? res.sense : null;
+    });
+  }
+
+  function regenTermSenseDetailed(senseId, term, sentence, langName) {
+    if (!senseId) return Promise.resolve({ sense: null, error: "Invalid sense id", errorCode: "PARAM_ERROR" });
+    return fetchWithTimeout("/ai/api/senses/" + encodeURIComponent(String(senseId)) + "/regen", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -464,13 +629,33 @@
         sentence: cleanZws(sentence),
         language_name: String(langName || getBookLangName())
       })
-    })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || d.error || !d.sense) return null;
-        return normalizeSenseItem(d.sense);
+    }, 20000)
+      .then(function (r) {
+        return r.text().then(function (txt) {
+          let d = null;
+          try { d = txt ? JSON.parse(txt) : null; } catch (e) { d = null; }
+          if (!r.ok || !d || d.error || !d.sense) {
+            const code = (d && d.error) || "";
+            const msg = formatAiErrorMessage(code, d && d.message, r.status);
+            return { sense: null, error: msg, errorCode: code };
+          }
+          return { sense: normalizeSenseItem(d.sense), error: null, errorCode: null };
+        });
       })
-      .catch(function () { return null; });
+      .catch(function (err) {
+        const isTimeout = isAbortError(err);
+        return {
+          sense: null,
+          error: formatAiErrorMessage(isTimeout ? "timeout" : "", "", 0),
+          errorCode: isTimeout ? "timeout" : "network"
+        };
+      });
+  }
+
+  function regenTermSenseApi(senseId, term, sentence, langName) {
+    return regenTermSenseDetailed(senseId, term, sentence, langName).then(function (res) {
+      return res && res.sense ? res.sense : null;
+    });
   }
 
   function patchSenseTranslationApi(senseId, translation) {
@@ -533,6 +718,11 @@
 
   function syncSwipeViewportHeight(viewportEl, activeIdx, animate) {
     if (!viewportEl) return;
+    if (viewportEl.offsetWidth === 0) {
+      viewportEl.style.transition = "";
+      viewportEl.style.height = "";
+      return;
+    }
     const slides = viewportEl.querySelectorAll(".lqt-sense-slide, .lmc-sense-slide");
     if (!slides || slides.length <= 1) {
       viewportEl.style.transition = "";
@@ -542,7 +732,7 @@
     const idx = Math.max(0, Math.min(slides.length - 1, Number(activeIdx) || 0));
     const slide = slides[idx];
     const h = slide ? Math.ceil(slide.offsetHeight) : 0;
-    if (h <= 0) return;
+    if (h < 0) return;
     if (!animate) {
       viewportEl.style.transition = "none";
       viewportEl.style.height = h + "px";
@@ -551,6 +741,58 @@
     } else {
       viewportEl.style.transition = "height 260ms cubic-bezier(0.22, 1, 0.36, 1)";
       viewportEl.style.height = h + "px";
+    }
+  }
+
+  function renderMagneticEdgeHtml(extraClass) {
+    return (
+      '<div class="lute-mag-edge' + (extraClass ? " " + extraClass : "") + '" aria-hidden="true">' +
+      '  <div class="lute-mag-glow"></div>' +
+      '  <div class="lute-mag-pill">' +
+      '    <span class="lute-mag-icon">' + ICONS.plus + "</span>" +
+      "  </div>" +
+      "</div>"
+    );
+  }
+
+  function updateMagneticEdge(edgeEl, progress, armed) {
+    if (!edgeEl) return;
+    const p = Math.max(0, Math.min(1, Number(progress) || 0));
+    const glow = edgeEl.querySelector(".lute-mag-glow");
+    const pill = edgeEl.querySelector(".lute-mag-pill");
+    edgeEl.classList.toggle("is-visible", p > 0.02);
+    edgeEl.classList.toggle("is-armed", Boolean(armed));
+    if (glow) {
+      glow.style.opacity = String(Math.min(1, p * 1.15).toFixed(2));
+      glow.style.transform = "scaleX(" + (0.45 + p * 0.78).toFixed(2) + ") scaleY(" + (0.85 + p * 0.18).toFixed(2) + ")";
+    }
+    if (pill) {
+      if (armed) {
+        pill.style.opacity = "1";
+        pill.style.transform = "translate3d(-12px, -50%, 0) scale(1)";
+      } else {
+        const shiftX = 8 - p * 14;
+        const scaleX = 0.85 + p * 0.65;
+        const scaleY = 0.62 + p * 0.62;
+        pill.style.opacity = String(Math.min(1, Math.max(0.22, p * 1.25)).toFixed(2));
+        pill.style.transform =
+          "translate3d(" + shiftX.toFixed(1) + "px, -50%, 0) scaleX(" + scaleX.toFixed(2) + ") scaleY(" + scaleY.toFixed(2) + ")";
+      }
+    }
+  }
+
+  function resetMagneticEdge(edgeEl) {
+    if (!edgeEl) return;
+    edgeEl.classList.remove("is-visible", "is-armed");
+    const glow = edgeEl.querySelector(".lute-mag-glow");
+    const pill = edgeEl.querySelector(".lute-mag-pill");
+    if (glow) {
+      glow.style.opacity = "";
+      glow.style.transform = "";
+    }
+    if (pill) {
+      pill.style.opacity = "";
+      pill.style.transform = "";
     }
   }
 
@@ -594,6 +836,42 @@
     let suppressClickUntil = 0;
     let overscrollArmed = false;
     let snapResetTimer = null;
+    let activeStrip = null;
+    let startedOnField = null;
+
+    function canStripScroll(stripEl, dx) {
+      if (!stripEl) return false;
+      const maxScroll = stripEl.scrollWidth - stripEl.clientWidth;
+      if (maxScroll <= 2) return false;
+      if (dx < 0) return stripEl.scrollLeft < maxScroll - 2;
+      if (dx > 0) return stripEl.scrollLeft > 2;
+      return false;
+    }
+
+    function onTouchMove(ev) {
+      if (!dragging || !ev.touches || ev.touches.length !== 1) return;
+      const dx = ev.touches[0].clientX - startX;
+      const dy = ev.touches[0].clientY - startY;
+      if (locked === "h") {
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      if (locked === null && (Math.abs(dx) >= 5 || Math.abs(dy) >= 5)) {
+        if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+          if (canStripScroll(activeStrip, dx)) {
+            locked = "v";
+            cleanup(false);
+            return;
+          }
+          locked = "h";
+          if (ev.cancelable) ev.preventDefault();
+        } else if (Math.abs(dy) >= 7) {
+          locked = "v";
+          cleanup(false);
+          return;
+        }
+      }
+    }
 
     function getTrack() {
       return typeof opts.getTrack === "function" ? opts.getTrack() : containerEl;
@@ -611,9 +889,16 @@
       overscrollArmed = false;
       const ind = getIndicator();
       if (ind) {
-        ind.classList.remove("is-visible", "is-armed");
-        ind.style.opacity = "";
-        ind.style.transform = "";
+        if (ind.classList && ind.classList.contains("lute-mag-edge")) {
+          resetMagneticEdge(ind);
+        } else {
+          ind.classList.remove("is-visible", "is-armed");
+          ind.style.opacity = "";
+          ind.style.transform = "";
+        }
+      }
+      if (typeof opts.onOverscrollReset === "function") {
+        opts.onOverscrollReset();
       }
     }
 
@@ -622,12 +907,19 @@
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (locked === null) {
-        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+          if (canStripScroll(activeStrip, dx)) {
+            locked = "v";
+            cleanup(false);
+            return;
+          }
           locked = "h";
-        } else {
+        } else if (Math.abs(dy) >= 7) {
           locked = "v";
           cleanup(false);
+          return;
+        } else {
           return;
         }
       }
@@ -648,24 +940,32 @@
       const atRightEdge = idx >= Math.max(0, count - 1) && dx < 0;
 
       if (atRightEdge && allowCreate) {
-        // Elastic resistance while pulling left at the last sense to reveal '+'
+        // Elastic resistance while pulling left at the last sense to reveal magnetic edge '+'
         const pull = Math.abs(dx);
-        const damped = Math.min(76, pull * 0.44);
+        const damped = Math.min(80, pull * 0.44);
         effDx = -damped;
         const armThreshold = 46;
         const progress = Math.min(1, damped / armThreshold);
         const armed = damped >= armThreshold;
         const ind = getIndicator();
         if (ind) {
-          ind.classList.add("is-visible");
-          ind.style.opacity = String(Math.min(1, Math.max(0.15, progress * 1.15)).toFixed(2));
-          const shiftX = Math.max(0, 18 - progress * 18);
-          const scale = armed ? 1.12 : (0.72 + progress * 0.28);
-          ind.style.transform = "translate3d(" + shiftX.toFixed(1) + "px, -50%, 0) scale(" + scale.toFixed(2) + ")";
-          if (armed !== overscrollArmed) {
-            ind.classList.toggle("is-armed", armed);
+          if (ind.classList && ind.classList.contains("lute-mag-edge")) {
+            updateMagneticEdge(ind, progress, armed);
+          } else {
+            ind.classList.add("is-visible");
+            ind.style.opacity = String(Math.min(1, Math.max(0.15, progress * 1.15)).toFixed(2));
+            const shiftX = Math.max(0, 18 - progress * 18);
+            const scale = armed ? 1.12 : (0.72 + progress * 0.28);
+            ind.style.transform = "translate3d(" + shiftX.toFixed(1) + "px, -50%, 0) scale(" + scale.toFixed(2) + ")";
+            if (armed !== overscrollArmed) {
+              ind.classList.toggle("is-armed", armed);
+            }
           }
         }
+        if (typeof opts.onOverscrollProgress === "function") {
+          opts.onOverscrollProgress(progress, armed, idx);
+        }
+        if (armed && !overscrollArmed) haptic(8);
         overscrollArmed = armed;
       } else {
         if (overscrollArmed || getIndicator()) {
@@ -684,8 +984,8 @@
           track.style.transition = "none";
           track.style.transform = "translate3d(" + effDx.toFixed(1) + "px, 0, 0)";
         } else {
-          const w = containerEl.offsetWidth || 280;
-          const basePx = -idx * w;
+          const step = (containerEl.offsetWidth || 280) + SLIDE_GAP_PX;
+          const basePx = -idx * step;
           track.style.transition = "none";
           track.style.transform = "translate3d(" + (basePx + effDx).toFixed(1) + "px, 0, 0)";
         }
@@ -694,11 +994,18 @@
 
     function cleanup(commit) {
       const wasArmed = overscrollArmed;
+      const wasField = startedOnField;
       dragging = false;
       activePointerId = null;
+      activeStrip = null;
+      startedOnField = null;
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
       window.removeEventListener("pointercancel", onCancel, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      if (locked === "h" && Math.abs(lastDx) > 8 && wasField && document.activeElement === wasField) {
+        try { wasField.blur(); } catch (e) {}
+      }
       resetIndicator();
 
       const track = getTrack();
@@ -709,8 +1016,9 @@
         suppressClickUntil = Date.now() + 180;
         if (track && !fullPage) {
           track.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
-          track.style.transform = "translate3d(" + (-idx * 100) + "%, 0, 0)";
+          track.style.transform = "translate3d(" + slideOffsetCss(idx) + ", 0, 0)";
         }
+        haptic(14);
         opts.onOverscrollCreate();
         return;
       }
@@ -727,7 +1035,7 @@
             }, 250);
           } else if (count >= 1) {
             track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
-            track.style.transform = "translate3d(" + (-idx * 100) + "%, 0, 0)";
+            track.style.transform = "translate3d(" + slideOffsetCss(idx) + ", 0, 0)";
           }
         }
         return;
@@ -762,7 +1070,7 @@
 
       if (track && count >= 1) {
         track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
-        track.style.transform = "translate3d(" + (-nextIdx * 100) + "%, 0, 0)";
+        track.style.transform = "translate3d(" + slideOffsetCss(nextIdx) + ", 0, 0)";
       }
       if (nextIdx !== idx && typeof opts.onChange === "function") {
         opts.onChange(nextIdx, nextIdx > idx ? 1 : -1);
@@ -786,14 +1094,20 @@
       const allowCreate = !fullPage && canCreate();
       if (count <= 1 && !allowCreate) return;
       const tgt = e.target;
+      let field = null;
+      let strip = null;
       if (tgt && tgt.closest) {
-        if (tgt.closest("input, textarea, select")) return;
-        const hStrip = tgt.closest(".lqt-suggest-line, .lmc-synonyms-line, .lmc-meta-scroll-row");
-        if (hStrip && hStrip.scrollWidth > hStrip.clientWidth + 4) return;
+        field = tgt.closest("input, textarea, select");
+        if (field) {
+          if (field.tagName === "SELECT" || document.activeElement === field) return;
+        }
+        strip = tgt.closest(".lqt-suggest-line, .lmc-meanings-grid, .lmc-synonyms-line, .lmc-meta-scroll-row, .lmc-drawer-chips") || null;
       }
       dragging = true;
       locked = null;
       overscrollArmed = false;
+      activeStrip = strip;
+      startedOnField = field || null;
       startX = e.clientX;
       startY = e.clientY;
       lastMoveX = e.clientX;
@@ -804,6 +1118,7 @@
       window.addEventListener("pointermove", onMove, { capture: true, passive: true });
       window.addEventListener("pointerup", onUp, { capture: true, passive: true });
       window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+      window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
     }, { passive: true });
 
     containerEl.addEventListener("click", function (e) {
@@ -896,12 +1211,14 @@
   let lightboxEl = null;
   let lightboxOpen = false;
   let lightboxBackPushed = false;
+  let lightboxCloseTimer = null;
 
   function ensureLightbox() {
     if (lightboxEl) return lightboxEl;
     lightboxEl = document.createElement("div");
     lightboxEl.id = "lute-mobile-lightbox";
     lightboxEl.className = "lute-mobile-lightbox";
+    lightboxEl.style.display = "none";
     lightboxEl.innerHTML = '<img class="lute-lightbox-img" alt="Term image preview">';
     lightboxEl.addEventListener("click", function (e) {
       e.preventDefault();
@@ -914,10 +1231,18 @@
 
   function openLightbox(src) {
     if (!src) return;
+    if (lightboxCloseTimer) {
+      clearTimeout(lightboxCloseTimer);
+      lightboxCloseTimer = null;
+    }
     const el = ensureLightbox();
-    syncFullscreenMount(el);
+    syncCardFullscreenMount(el);
     const img = el.querySelector("img");
     if (img) img.src = src;
+    el.classList.remove("is-closing");
+    el.classList.remove("is-open");
+    el.style.display = "flex";
+    void el.offsetWidth;
     el.classList.add("is-open");
     lightboxOpen = true;
     if (!lightboxBackPushed && window.LuteMobileBackNav) {
@@ -931,15 +1256,36 @@
 
   function closeLightbox() {
     if (!lightboxEl || !lightboxOpen) return;
+    if (lightboxCloseTimer) {
+      clearTimeout(lightboxCloseTimer);
+      lightboxCloseTimer = null;
+    }
     lightboxOpen = false;
-    lightboxEl.classList.remove("is-open");
     if (lightboxBackPushed && window.LuteMobileBackNav) {
       lightboxBackPushed = false;
       window.LuteMobileBackNav.popManual("mobile-lightbox");
     }
-    if (lightboxEl.parentNode !== document.body) {
-      document.body.appendChild(lightboxEl);
+    const el = lightboxEl;
+    el.classList.remove("is-open");
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      el.classList.remove("is-closing");
+      el.style.display = "none";
+      if (el.parentNode !== document.body) {
+        document.body.appendChild(el);
+      }
+      return;
     }
+    el.classList.add("is-closing");
+    lightboxCloseTimer = setTimeout(function () {
+      lightboxCloseTimer = null;
+      if (lightboxOpen) return;
+      el.classList.remove("is-closing");
+      el.style.display = "none";
+      if (el.parentNode !== document.body) {
+        document.body.appendChild(el);
+      }
+    }, 160);
   }
 
   // =========================================================================
@@ -948,6 +1294,7 @@
   window.LuteMobileTermCard = (function () {
     const FS_WIDTH_KEY = "lute_mob_card_fs_width";
     const STD_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"];
+    const TABS = ["term", "images", "sentences"];
 
     let backdropEl = null;
     let cardEl = null;
@@ -982,6 +1329,11 @@
     let activePageIdx = 0;
     let undoSenseData = null;
     let undoTimer = null;
+    let pendingSenseCreate = null;
+    let sensePillPulseTimer = null;
+    let senseFeedbackTimer = null;
+    let panelNudgeTimer = null;
+    let standaloneSettingsMode = false;
     let sentencesData = [];
     let sentencesCount = null;
     let bingImages = [];
@@ -1009,11 +1361,15 @@
       const t = cardEl.querySelector(".lmc-toast");
       if (!t) return;
       if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      const dur = durationMs || (actionOpts && actionOpts.label ? 4000 : 1800);
+      t.classList.remove("is-visible", "has-action");
       if (actionOpts && actionOpts.label && typeof actionOpts.onAction === "function") {
+        t.style.setProperty("--toast-duration", dur + "ms");
         t.classList.add("has-action");
         t.innerHTML =
           '<span class="lmc-toast-msg">' + escapeHtml(msg) + "</span>" +
-          '<button type="button" class="lmc-toast-action-btn">' + escapeHtml(actionOpts.label) + "</button>";
+          '<button type="button" class="lmc-toast-action-btn">' + escapeHtml(actionOpts.label) + "</button>" +
+          '<span class="lute-toast-progress" aria-hidden="true"></span>';
         const btn = t.querySelector(".lmc-toast-action-btn");
         if (btn) {
           btn.addEventListener("click", function (e) {
@@ -1025,14 +1381,15 @@
           });
         }
       } else {
-        t.classList.remove("has-action");
-        t.textContent = msg;
+        t.style.removeProperty("--toast-duration");
+        t.innerHTML = '<span class="lmc-toast-msg">' + escapeHtml(msg) + "</span>";
       }
+      void t.offsetWidth;
       t.classList.add("is-visible");
       toastTimer = setTimeout(function () {
         t.classList.remove("is-visible", "has-action");
         toastTimer = null;
-      }, durationMs || 1800);
+      }, dur);
     }
 
     function getActivePage() {
@@ -1060,49 +1417,155 @@
       }
     }
 
-    let bodySlideTimer = null;
+    function syncSenseSlideStates(rootEl, idx) {
+      if (!rootEl) return;
+      const slides = rootEl.querySelectorAll(".lmc-sense-slide");
+      for (let i = 0; i < slides.length; i++) {
+        const s = slides[i];
+        const isAct = i === idx;
+        s.classList.toggle("is-active-slide", isAct);
+        if (isAct) {
+          s.removeAttribute("inert");
+          s.setAttribute("aria-hidden", "false");
+        } else {
+          s.setAttribute("inert", "");
+          s.setAttribute("aria-hidden", "true");
+        }
+        s.style.opacity = "";
+      }
+    }
 
-    function goToPage(idx, dirHint) {
+    function isEditorTranslationFocused() {
+      if (!cardEl || !document.activeElement) return false;
+      return Boolean(
+        document.activeElement.classList &&
+        document.activeElement.classList.contains("lmc-translation-input") &&
+        cardEl.contains(document.activeElement)
+      );
+    }
+
+    function syncLmcSenseTracks(animate) {
+      if (!cardEl) return;
+      const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const doAnim = Boolean(animate && !reduceMotion);
+      const safeIdx = Math.max(0, Math.min(Math.max(0, pages.length - 1), activePageIdx));
+      const vps = cardEl.querySelectorAll(".lmc-editor-sense-viewport, .lmc-dict-sense-viewport, .lmc-sentences-sense-viewport");
+      for (let i = 0; i < vps.length; i++) {
+        const vp = vps[i];
+        const track = vp.querySelector(".lmc-sense-track");
+        if (track) {
+          track.style.transition = doAnim ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+          track.style.transform = "translate3d(" + slideOffsetCss(safeIdx) + ", 0, 0)";
+        }
+        syncSenseSlideStates(vp, safeIdx);
+        syncSwipeViewportHeight(vp, safeIdx, doAnim);
+      }
+    }
+
+    function syncHeaderSensePill(shouldPulse) {
+      if (!cardEl) return;
+      const pill = cardEl.querySelector(".lmc-sense-pill");
+      if (!pill) return;
+      const total = Array.isArray(pages) ? pages.length : 0;
+      if (total <= 1) {
+        if (sensePillPulseTimer) { clearTimeout(sensePillPulseTimer); sensePillPulseTimer = null; }
+        pill.classList.add("is-hidden");
+        pill.classList.remove("is-pulsing");
+        pill.style.display = "";
+        pill.textContent = "";
+        return;
+      }
+      const safeIdx = Math.max(0, Math.min(total - 1, activePageIdx));
+      pill.classList.remove("is-hidden");
+      pill.style.display = "";
+      pill.textContent = (safeIdx + 1) + "/" + total;
+      pill.setAttribute("aria-label", "Sense " + (safeIdx + 1) + " of " + total + ". Tap for next.");
+      if (shouldPulse) {
+        if (sensePillPulseTimer) { clearTimeout(sensePillPulseTimer); sensePillPulseTimer = null; }
+        pill.classList.remove("is-pulsing");
+        void pill.offsetWidth;
+        pill.classList.add("is-pulsing");
+        sensePillPulseTimer = setTimeout(function () {
+          sensePillPulseTimer = null;
+          pill.classList.remove("is-pulsing");
+        }, 240);
+      }
+    }
+
+    function clearNonTermSenseFeedback() {
+      if (senseFeedbackTimer) { clearTimeout(senseFeedbackTimer); senseFeedbackTimer = null; }
+      if (panelNudgeTimer) { clearTimeout(panelNudgeTimer); panelNudgeTimer = null; }
+      if (!cardEl) return;
+      const pill = cardEl.querySelector(".lmc-sense-feedback-pill");
+      if (pill) pill.classList.remove("is-visible");
+      const nudged = cardEl.querySelectorAll(".lmc-panel-nudge-left, .lmc-panel-nudge-right");
+      for (let i = 0; i < nudged.length; i++) {
+        nudged[i].classList.remove("lmc-panel-nudge-left", "lmc-panel-nudge-right");
+      }
+    }
+
+    function triggerNonTermSenseFeedback(label, dirHint) {
+      if (!cardEl || isSplitMode() || activeTab === "term") return;
+      const pill = cardEl.querySelector(".lmc-sense-feedback-pill");
+      if (pill) {
+        if (senseFeedbackTimer) { clearTimeout(senseFeedbackTimer); senseFeedbackTimer = null; }
+        pill.textContent = String(label || "");
+        pill.classList.remove("is-visible");
+        void pill.offsetWidth;
+        pill.classList.add("is-visible");
+        senseFeedbackTimer = setTimeout(function () {
+          senseFeedbackTimer = null;
+          pill.classList.remove("is-visible");
+        }, 1400);
+      }
+      const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!reduceMotion && dirHint !== 0) {
+        const panel = cardEl.querySelector('.lmc-tab-panel[data-panel="' + activeTab + '"]');
+        if (panel) {
+          if (panelNudgeTimer) { clearTimeout(panelNudgeTimer); panelNudgeTimer = null; }
+          const cls = (dirHint && dirHint < 0) ? "lmc-panel-nudge-right" : "lmc-panel-nudge-left";
+          panel.classList.remove("lmc-panel-nudge-left", "lmc-panel-nudge-right");
+          void panel.offsetWidth;
+          panel.classList.add(cls);
+          panelNudgeTimer = setTimeout(function () {
+            panelNudgeTimer = null;
+            panel.classList.remove("lmc-panel-nudge-left", "lmc-panel-nudge-right");
+          }, 240);
+        }
+      }
+      const termBtn = cardEl.querySelector('.lmc-nav-circle[data-tab="term"]');
+      if (termBtn && !reduceMotion) {
+        termBtn.classList.remove("is-sense-ping");
+        void termBtn.offsetWidth;
+        termBtn.classList.add("is-sense-ping");
+        setTimeout(function () { termBtn.classList.remove("is-sense-ping"); }, 260);
+      }
+    }
+
+    function goToPage(idx, dirHint, fromDrag) {
       if (!Array.isArray(pages) || pages.length === 0) return;
       const clamped = Math.max(0, Math.min(pages.length - 1, Number(idx) || 0));
       if (clamped === activePageIdx) return;
-      const prevIdx = activePageIdx;
-      const dir = dirHint === -1 || dirHint === 1 ? dirHint : (clamped > prevIdx ? 1 : -1);
+      const inferredDir = dirHint != null ? dirHint : (clamped > activePageIdx ? 1 : -1);
+      haptic(8);
       activePageIdx = clamped;
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       syncActivePageToState();
       renderHeader();
-      renderEditorCol();
-      renderDictCol();
+      const sentVp = cardEl ? cardEl.querySelector(".lmc-sentences-sense-viewport") : null;
+      const sentSlides = sentVp ? sentVp.querySelectorAll(".lmc-sense-slide") : null;
+      if (!sentVp || !sentSlides || sentSlides.length !== pages.length) {
+        renderSentencesPanel();
+      }
+      syncLmcSenseTracks(true);
+      syncHeaderSensePill(true);
       animateSenseDots(cardEl ? cardEl.querySelector(".lute-mob-status-capsule .lmc-sense-dots") : null, activePageIdx, true);
-
-      const bodyEl = cardEl ? cardEl.querySelector(".lmc-body") : null;
-      if (bodyEl) {
-        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (bodySlideTimer) {
-          clearTimeout(bodySlideTimer);
-          bodySlideTimer = null;
-        }
-        if (reduceMotion) {
-          bodyEl.style.transition = "";
-          bodyEl.style.transform = "";
-          bodyEl.style.opacity = "";
-        } else {
-          const offsetPx = dir > 0 ? 44 : -44;
-          bodyEl.style.transition = "none";
-          bodyEl.style.transform = "translate3d(" + offsetPx + "px, 0, 0)";
-          bodyEl.style.opacity = "0.28";
-          void bodyEl.offsetWidth;
-          bodyEl.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out";
-          bodyEl.style.transform = "translate3d(0, 0, 0)";
-          bodyEl.style.opacity = "1";
-          bodySlideTimer = setTimeout(function () {
-            bodySlideTimer = null;
-            bodyEl.style.transition = "";
-            bodyEl.style.transform = "";
-            bodyEl.style.opacity = "";
-          }, 260);
-        }
+      if (activeTab === "images" && !fromDrag) {
+        triggerNonTermSenseFeedback("Sense " + (activePageIdx + 1) + "/" + pages.length, inferredDir);
+      } else if (activeTab === "images" && fromDrag) {
+        triggerNonTermSenseFeedback("Sense " + (activePageIdx + 1) + "/" + pages.length, 0);
       }
     }
 
@@ -1169,6 +1632,18 @@
       return Boolean(cardEl && cardEl.classList.contains("is-fs-split"));
     }
 
+    function syncEditorColMount() {
+      if (!cardEl) return;
+      const editorCol = cardEl.querySelector(".lmc-editor-col");
+      if (!editorCol) return;
+      const target = isSplitMode()
+        ? cardEl.querySelector(".lmc-left-pane")
+        : cardEl.querySelector(".lmc-term-editor-slot");
+      if (target && editorCol.parentNode !== target) {
+        target.appendChild(editorCol);
+      }
+    }
+
     function updateFsSplitMode(force) {
       if (!cardEl || (!isOpen && !force)) return;
       if (!force && (kbSettling || kbActive)) return;
@@ -1180,15 +1655,17 @@
       lastSplitCheckFs = inFs;
       lastSplitCheckWidth = actualW;
       const circlesEl = cardEl.querySelector(".lute-mob-status-capsule .lute-mob-status-circles");
-      const natCapW = circlesEl ? Math.max(284, Math.ceil(circlesEl.scrollWidth + 16)) : 284;
+      const natCapW = circlesEl ? Math.max(298, Math.ceil(circlesEl.scrollWidth + 16)) : 298;
       const minSplitW = (natCapW + 22) * 2;
       const prevSplit = cardEl.classList.contains("is-fs-split");
       const nextSplit = Boolean(inFs && actualW >= minSplitW);
       cardEl.classList.toggle("is-fs-split", nextSplit);
+      syncEditorColMount();
       if (prevSplit !== nextSplit && state) {
         renderEditorCol();
         renderDictCol();
       }
+      syncCapsuleUnifiedShape();
     }
 
     function clearFsKeyboardTimers() {
@@ -1215,7 +1692,7 @@
 
     function scrollFocusedInputIntoPane(targetEl) {
       if (!cardEl || !targetEl || !cardEl.contains(targetEl)) return;
-      const pane = targetEl.closest(".lmc-left-pane, .lmc-right-pane, .lmc-settings-body, .lmc-body");
+      const pane = targetEl.closest(".lmc-tab-panel, .lmc-left-pane, .lmc-right-pane, .lmc-settings-body, .lmc-body");
       if (!pane) return;
       const paneRect = pane.getBoundingClientRect();
       const elRect = targetEl.getBoundingClientRect();
@@ -1402,6 +1879,7 @@
         '<div class="lmc-fs-resize-badge" aria-hidden="true"></div>',
 
         '<div class="lmc-top-chrome">',
+        '<div class="lmc-grab-handle" aria-hidden="true"><span class="lmc-grab-pill"></span></div>',
         '<div class="lmc-header">',
         '  <div class="lmc-nav-circles" role="tablist" aria-label="Term sections">',
         '    <button type="button" class="lmc-circle-btn lmc-nav-circle is-active" data-lmc-action="switch-tab" data-tab="term" role="tab" aria-selected="true" aria-label="Term">' + ICONS.book + "</button>",
@@ -1435,31 +1913,37 @@
 
         '<div class="lmc-term-bar">',
         '  <div class="lmc-term-bar-left">',
-        '    <button type="button" class="lmc-title-btn" data-lmc-action="toggle-ipa"></button>',
+        '    <button type="button" class="lmc-title-btn" data-lmc-action="toggle-parent"></button>',
         '    <input type="text" class="lmc-term-edit-input" style="display:none;" enterkeyhint="done" aria-label="Edit term text">',
         '    <button type="button" class="lmc-circle-btn is-sm lmc-audio-btn" data-lmc-action="audio" aria-label="Play audio">' + ICONS.speakerSmClean + "</button>",
-        '    <button type="button" class="lmc-circle-btn is-sm lmc-parent-btn is-hidden" data-lmc-action="toggle-parent" aria-label="Toggle parent term">' + ICONS.branch + "</button>",
+        '    <button type="button" class="lmc-ipa-btn is-hidden" data-lmc-action="toggle-ipa" aria-label="Toggle IPA pronunciation">IPA</button>',
         "  </div>",
+        '  <button type="button" class="lmc-sense-pill is-hidden" data-lmc-action="next-page" aria-label="Next sense"></button>',
         "</div>",
         "</div>",
 
         '<div class="lmc-content-wrap">',
+        '  <div class="lmc-sense-feedback-pill" aria-live="polite"></div>',
         '  <div class="lmc-body">',
-        '    <div class="lmc-left-pane">',
-        '      <div class="lmc-editor-col"></div>',
-        "    </div>",
+        '    <div class="lmc-left-pane"></div>',
         '    <div class="lmc-right-pane">',
-        '      <div class="lmc-tab-panel is-active" data-panel="term">',
-        '        <div class="lmc-dict-col"></div>',
-        "      </div>",
-        '      <div class="lmc-tab-panel" data-panel="images">',
-        '        <div class="lmc-images-panel"></div>',
-        "      </div>",
-        '      <div class="lmc-tab-panel" data-panel="sentences">',
-        '        <div class="lmc-sentences-panel"></div>',
-        "      </div>",
-        "    </div>",
-        "  </div>",
+        '      <div class="lmc-tabs-viewport">',
+        '        <div class="lmc-tabs-track">',
+        '          <div class="lmc-tab-panel is-active" data-panel="term">',
+        '            <div class="lmc-term-editor-slot"><div class="lmc-editor-col"></div></div>',
+        '            <div class="lmc-dict-col"></div>',
+        '          </div>',
+        '          <div class="lmc-tab-panel" data-panel="images" aria-hidden="true" inert>',
+        '            <div class="lmc-images-panel"></div>',
+        '          </div>',
+        '          <div class="lmc-tab-panel" data-panel="sentences" aria-hidden="true" inert>',
+        '            <div class="lmc-sentences-panel"></div>',
+        '          </div>',
+        '        </div>',
+        '      </div>',
+        '    </div>',
+        '  </div>',
+        '  ' + renderMagneticEdgeHtml("lmc-mag-edge"),
         '  <button type="button" class="lmc-save-fab" data-lmc-action="save" aria-label="Save changes">' + ICONS.floppy + "</button>",
         '  <div class="lute-mob-status-capsule"></div>',
         "</div>",
@@ -1543,16 +2027,6 @@
         "    </div>",
 
         '    <div class="lmc-rm-group">',
-        '      <div class="lmc-rm-label">Display</div>',
-        '      <div class="lmc-rm-subcard">',
-        '        <div class="lmc-rm-row is-inline">',
-        '          <span class="lmc-rm-row-text">Show IPA on short terms</span>',
-        '          <label class="lmc-rm-switch"><input type="checkbox" data-setting="show_ipa"><span class="lmc-rm-slider"></span></label>',
-        "        </div>",
-        "      </div>",
-        "    </div>",
-
-        '    <div class="lmc-rm-group">',
         '      <div class="lmc-rm-label">Storage &amp; Cache</div>',
         '      <div class="lmc-rm-subcard">',
         '        <div class="lmc-rm-row is-inline">',
@@ -1607,18 +2081,26 @@
       document.body.appendChild(cardEl);
 
       attachResizeHandles();
-      const bodySwipeEl = cardEl.querySelector(".lmc-body");
-      if (bodySwipeEl) {
-        attachHorizontalSwipe(bodySwipeEl, {
-          fullPage: true,
+      attachCardDismissDrag();
+      const tabsVp = cardEl.querySelector(".lmc-tabs-viewport");
+      if (tabsVp) {
+        attachHorizontalSwipe(tabsVp, {
+          getTrack: function () { return tabsVp.querySelector(".lmc-tabs-track"); },
           canSwipe: function () {
-            return activeTab === "term" && !popoverOpen && !deleteBarOpen && !aiSettingsOpen && !promptEditorOpen;
+            return isOpen && !popoverOpen && !deleteBarOpen && !aiSettingsOpen && !promptEditorOpen && !editingTitle;
           },
-          getCount: function () { return pages.length; },
-          getIndex: function () { return activePageIdx; },
-          onChange: function (nextIdx, dir) { goToPage(nextIdx, dir); }
+          getCount: function () { return TABS.length; },
+          getIndex: function () {
+            const idx = TABS.indexOf(activeTab);
+            return idx >= 0 ? idx : 0;
+          },
+          onChange: function (nextIdx) {
+            const nextTab = TABS[nextIdx];
+            if (nextTab) switchTab(nextTab, { animate: true });
+          }
         });
       }
+      attachCapsuleSenseSwipe();
       cardEl.addEventListener("click", handleCardClick);
       cardEl.addEventListener("input", handleCardInput);
       cardEl.addEventListener("change", handleCardChange);
@@ -1659,6 +2141,10 @@
       }
       if (window.ResizeObserver) {
         new ResizeObserver(function () { updateFsSplitMode(false); }).observe(cardEl);
+        const capEl = cardEl.querySelector(".lute-mob-status-capsule");
+        if (capEl) {
+          new ResizeObserver(function () { syncCapsuleUnifiedShape(); }).observe(capEl);
+        }
       }
     }
 
@@ -1670,6 +2156,7 @@
         const body = cardEl.querySelector(".lmc-body");
         if (fab) fab.classList.add("is-visible");
         if (body) body.classList.add("has-fab");
+        requestAnimationFrame(syncCapsuleUnifiedShape);
       }
     }
 
@@ -1681,12 +2168,450 @@
         const body = cardEl.querySelector(".lmc-body");
         if (fab) fab.classList.remove("is-visible");
         if (body) body.classList.remove("has-fab");
+        requestAnimationFrame(syncCapsuleUnifiedShape);
       }
     }
 
-    function renderNavTabs() {
+    function attachCardDismissDrag() {
+      if (!cardEl) return;
+      const topChrome = cardEl.querySelector(".lmc-top-chrome");
+      if (!topChrome || topChrome.dataset.luteDismissBound === "1") return;
+      topChrome.dataset.luteDismissBound = "1";
+
+      let dragging = false;
+      let locked = null;
+      let startX = 0;
+      let startY = 0;
+      let lastMoveY = 0;
+      let lastMoveTime = 0;
+      let velocityY = 0;
+      let lastDy = 0;
+      let activePointerId = null;
+      let suppressClickUntil = 0;
+      let snapTimer = null;
+      let dismissThresholdCrossed = false;
+
+      function resetCardDrag(animate) {
+        if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!animate || reduceMotion) {
+          if (cardEl) {
+            cardEl.style.transition = "";
+            cardEl.style.transform = "";
+          }
+          if (backdropEl) {
+            backdropEl.style.transition = "";
+            backdropEl.style.opacity = "";
+          }
+          return;
+        }
+        if (cardEl) {
+          cardEl.style.transition = "transform var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1))";
+          cardEl.style.transform = "translate3d(0, 0, 0)";
+        }
+        if (backdropEl) {
+          backdropEl.style.transition = "opacity 180ms ease";
+          backdropEl.style.opacity = "1";
+        }
+        snapTimer = setTimeout(function () {
+          snapTimer = null;
+          if (cardEl) {
+            cardEl.style.transition = "";
+            cardEl.style.transform = "";
+          }
+          if (backdropEl) {
+            backdropEl.style.transition = "";
+            backdropEl.style.opacity = "";
+          }
+        }, 230);
+      }
+
+      function onMove(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (locked === null) {
+          if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+          if (dy > 0 && dy > Math.abs(dx) * 1.2) {
+            locked = "dismiss";
+            if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+            if (cardEl) cardEl.style.transition = "none";
+            if (backdropEl) backdropEl.style.transition = "none";
+          } else {
+            locked = "other";
+            finish(false);
+            return;
+          }
+        }
+        if (locked !== "dismiss") return;
+        const now = Date.now();
+        const dt = Math.max(1, now - lastMoveTime);
+        velocityY = (ev.clientY - lastMoveY) / dt;
+        lastMoveY = ev.clientY;
+        lastMoveTime = now;
+
+        const effDy = dy < 0 ? Math.max(-14, dy * 0.18) : dy;
+        lastDy = effDy;
+        const cardH = cardEl ? (cardEl.offsetHeight || 520) : 520;
+        const closeDistThreshold = Math.min(60, cardH * 0.12);
+        const armed = effDy >= closeDistThreshold;
+        if (armed && !dismissThresholdCrossed) haptic(8);
+        dismissThresholdCrossed = armed;
+        if (cardEl) {
+          cardEl.style.transform = "translate3d(0, " + effDy.toFixed(1) + "px, 0)";
+        }
+        if (backdropEl) {
+          const op = Math.max(0, 1 - Math.max(0, effDy) / Math.max(240, cardH * 0.65));
+          backdropEl.style.opacity = String(op.toFixed(3));
+        }
+      }
+
+      function finish(commit) {
+        const wasDismiss = locked === "dismiss";
+        dragging = false;
+        activePointerId = null;
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("pointercancel", onCancel, true);
+        if (!wasDismiss) return;
+
+        suppressClickUntil = Date.now() + 200;
+        const cardH = cardEl ? (cardEl.offsetHeight || 520) : 520;
+        const shouldClose = commit && (lastDy >= Math.min(60, cardH * 0.12) || (velocityY > 0.30 && lastDy >= 20));
+        if (shouldClose) {
+          haptic(14);
+          const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (reduceMotion) {
+            close({ resume: true });
+            return;
+          }
+          if (cardEl) {
+            cardEl.style.transition = "transform var(--lute-motion-exit, 145ms) var(--lute-ease-exit, cubic-bezier(0.4, 0, 1, 1))";
+            cardEl.style.transform = "translate3d(0, 100%, 0)";
+          }
+          if (backdropEl) {
+            backdropEl.style.transition = "opacity 145ms ease";
+            backdropEl.style.opacity = "0";
+          }
+          snapTimer = setTimeout(function () {
+            snapTimer = null;
+            close({ resume: true });
+          }, 150);
+        } else {
+          resetCardDrag(true);
+        }
+      }
+
+      function onUp(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        finish(true);
+      }
+
+      function onCancel(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        finish(false);
+      }
+
+      topChrome.addEventListener("pointerdown", function (e) {
+        if (e.button && e.button !== 0) return;
+        if (!isOpen || document.body.classList.contains("media-fullscreen-active")) return;
+        if (popoverOpen || deleteBarOpen || aiSettingsOpen || promptEditorOpen || editingTitle) return;
+        const tgt = e.target;
+        if (tgt && tgt.closest && tgt.closest("input, textarea, select")) return;
+        dragging = true;
+        locked = null;
+        dismissThresholdCrossed = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastMoveY = e.clientY;
+        lastMoveTime = Date.now();
+        velocityY = 0;
+        lastDy = 0;
+        activePointerId = e.pointerId;
+        window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+        window.addEventListener("pointerup", onUp, { capture: true, passive: true });
+        window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+      }, { passive: true });
+
+      topChrome.addEventListener("click", function (e) {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
+
+    function attachCapsuleSenseSwipe() {
+      if (!cardEl) return;
+      const cap = cardEl.querySelector(".lute-mob-status-capsule");
+      if (!cap || cap.dataset.luteCapSwipeBound === "1") return;
+      cap.dataset.luteCapSwipeBound = "1";
+
+      let dragging = false;
+      let locked = null;
+      let startX = 0;
+      let startY = 0;
+      let lastMoveX = 0;
+      let lastMoveTime = 0;
+      let velocityX = 0;
+      let lastDx = 0;
+      let activePointerId = null;
+      let suppressClickUntil = 0;
+      let overscrollArmed = false;
+
+      function onTouchMove(ev) {
+        if (!dragging || !ev.touches || ev.touches.length !== 1) return;
+        const dx = ev.touches[0].clientX - startX;
+        const dy = ev.touches[0].clientY - startY;
+        if (locked === "h") {
+          if (ev.cancelable) ev.preventDefault();
+          return;
+        }
+        if (locked === null && (Math.abs(dx) >= 6 || Math.abs(dy) >= 6)) {
+          if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+            locked = "h";
+            suppressClickUntil = Date.now() + 260;
+            if (ev.cancelable) ev.preventDefault();
+          } else if (Math.abs(dy) >= 8) {
+            locked = "v";
+            finish(false);
+          }
+        }
+      }
+
+      function getEdgeEl() {
+        return cardEl ? cardEl.querySelector(".lmc-mag-edge") : null;
+      }
+
+      function getSenseTracks() {
+        if (!cardEl) return [];
+        return cardEl.querySelectorAll(".lmc-editor-sense-viewport, .lmc-dict-sense-viewport, .lmc-sentences-sense-viewport");
+      }
+
+      function restoreActiveSlideOpacity() {
+        if (!cardEl) return;
+        const slides = cardEl.querySelectorAll(".lmc-sense-slide");
+        for (let i = 0; i < slides.length; i++) {
+          slides[i].style.opacity = "";
+        }
+      }
+
+      function getNonTermActiveInner() {
+        if (!cardEl || isSplitMode() || activeTab === "term") return null;
+        return cardEl.querySelector(activeTab === "images" ? ".lmc-images-panel" : ".lmc-sentences-panel");
+      }
+
+      function applyNonTermDrag(effDx, dimOp) {
+        const el = getNonTermActiveInner();
+        if (!el) return;
+        const clamped = Math.max(-56, Math.min(56, effDx * 0.48));
+        el.style.transition = "none";
+        el.style.transform = "translate3d(" + clamped.toFixed(1) + "px, 0, 0)";
+        el.style.opacity = dimOp < 0.99 ? dimOp.toFixed(2) : "";
+      }
+
+      function resetNonTermDrag(animate) {
+        if (!cardEl) return;
+        const els = cardEl.querySelectorAll(".lmc-images-panel, .lmc-sentences-panel");
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        for (let i = 0; i < els.length; i++) {
+          const el = els[i];
+          el.style.opacity = "";
+          if (!animate || reduceMotion) {
+            el.style.transition = "";
+            el.style.transform = "";
+          } else if (el.style.transform) {
+            el.style.transition = "transform var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1))";
+            el.style.transform = "translate3d(0, 0, 0)";
+            (function (target) {
+              setTimeout(function () {
+                if (target && !dragging) {
+                  target.style.transition = "";
+                  target.style.transform = "";
+                }
+              }, 230);
+            })(el);
+          }
+        }
+      }
+
+      function applyTrackDrag(effDx, baseIdx) {
+        const vps = getSenseTracks();
+        for (let i = 0; i < vps.length; i++) {
+          const vp = vps[i];
+          const track = vp.querySelector(".lmc-sense-track");
+          if (!track) continue;
+          const step = (vp.offsetWidth || 280) + SLIDE_GAP_PX;
+          const basePx = -baseIdx * step;
+          track.style.transition = "none";
+          track.style.transform = "translate3d(" + (basePx + effDx).toFixed(1) + "px, 0, 0)";
+        }
+      }
+
+      function onMove(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (locked === null) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+            locked = "h";
+            suppressClickUntil = Date.now() + 260;
+          } else {
+            locked = "v";
+            finish(false);
+            return;
+          }
+        }
+        if (locked !== "h") return;
+        suppressClickUntil = Date.now() + 260;
+
+        const count = Math.max(1, Array.isArray(pages) ? pages.length : 1);
+        const idx = Math.max(0, Math.min(count - 1, activePageIdx));
+        const allowCreate = Boolean(state && !pages.some(function (p) { return p && p.loading; }));
+
+        const now = Date.now();
+        const dt = Math.max(1, now - lastMoveTime);
+        velocityX = (ev.clientX - lastMoveX) / dt;
+        lastMoveX = ev.clientX;
+        lastMoveTime = now;
+
+        let effDx = dx;
+        let dimOp = 1;
+        const atLeftEdge = idx === 0 && dx > 0;
+        const atRightEdge = idx >= count - 1 && dx < 0;
+        const edgeEl = getEdgeEl();
+
+        if (atRightEdge && allowCreate) {
+          const pull = Math.abs(dx);
+          const damped = Math.min(82, pull * 0.45);
+          effDx = -damped;
+          const armThreshold = 48;
+          const progress = Math.min(1, damped / armThreshold);
+          const armed = damped >= armThreshold;
+          updateMagneticEdge(edgeEl, progress, armed);
+          if (armed && !overscrollArmed) haptic(8);
+          overscrollArmed = armed;
+
+          // Subtle active slide dim only when pull is pronounced
+          dimOp = progress > 0.45 ? Math.max(0.72, 1 - (progress - 0.45) * 0.50) : 1;
+          const activeSlides = cardEl.querySelectorAll(".lmc-sense-slide.is-active-slide");
+          for (let s = 0; s < activeSlides.length; s++) {
+            activeSlides[s].style.opacity = dimOp < 0.99 ? dimOp.toFixed(2) : "";
+          }
+        } else {
+          overscrollArmed = false;
+          resetMagneticEdge(edgeEl);
+          restoreActiveSlideOpacity();
+          if (atLeftEdge || atRightEdge) {
+            effDx = count <= 1 ? 0 : dx * 0.24;
+          }
+        }
+
+        lastDx = effDx;
+        if (isSplitMode() || activeTab === "term" || activeTab === "sentences") {
+          applyTrackDrag(effDx, idx);
+        } else {
+          applyNonTermDrag(effDx, dimOp);
+        }
+      }
+
+      function finish(commit) {
+        const wasLockedH = locked === "h";
+        const wasArmed = overscrollArmed;
+        const releaseDx = lastDx;
+        dragging = false;
+        activePointerId = null;
+        overscrollArmed = false;
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("pointercancel", onCancel, true);
+        window.removeEventListener("touchmove", onTouchMove, true);
+        resetMagneticEdge(getEdgeEl());
+        restoreActiveSlideOpacity();
+        if (!wasLockedH) {
+          resetNonTermDrag(false);
+          return;
+        }
+
+        suppressClickUntil = Date.now() + 220;
+        const count = Math.max(1, Array.isArray(pages) ? pages.length : 1);
+        const idx = Math.max(0, Math.min(count - 1, activePageIdx));
+
+        if (commit && wasArmed) {
+          haptic(14);
+          resetNonTermDrag(true);
+          addNewSensePage({ fromSwipe: true, fromDragDx: releaseDx });
+          return;
+        }
+
+        if (!commit) {
+          syncLmcSenseTracks(true);
+          resetNonTermDrag(true);
+          return;
+        }
+
+        const threshold = 38;
+        const isQuickFlick = Math.abs(velocityX) > 0.30 && Math.abs(lastDx) > 16;
+        let nextIdx = idx;
+        if (count > 1 && (Math.abs(lastDx) > threshold || isQuickFlick)) {
+          if (lastDx < 0 && idx < count - 1) nextIdx = idx + 1;
+          else if (lastDx > 0 && idx > 0) nextIdx = idx - 1;
+        }
+
+        if (nextIdx !== idx) {
+          resetNonTermDrag(true);
+          goToPage(nextIdx, nextIdx > idx ? 1 : -1, true);
+        } else {
+          syncLmcSenseTracks(true);
+          resetNonTermDrag(true);
+        }
+      }
+
+      function onUp(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        finish(true);
+      }
+
+      function onCancel(ev) {
+        if (!dragging || ev.pointerId !== activePointerId) return;
+        finish(false);
+      }
+
+      cap.addEventListener("pointerdown", function (e) {
+        if (e.button && e.button !== 0) return;
+        if (!isOpen || popoverOpen || deleteBarOpen || aiSettingsOpen || promptEditorOpen || editingTitle) return;
+        const canDrag = (Array.isArray(pages) && pages.length > 1) ||
+          Boolean(state && !pages.some(function (p) { return p && p.loading; }));
+        if (!canDrag) return;
+        dragging = true;
+        locked = null;
+        overscrollArmed = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastMoveX = e.clientX;
+        lastMoveTime = Date.now();
+        velocityX = 0;
+        lastDx = 0;
+        activePointerId = e.pointerId;
+        window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+        window.addEventListener("pointerup", onUp, { capture: true, passive: true });
+        window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+        window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+      }, { passive: true });
+
+      cap.addEventListener("click", function (e) {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
+
+    function renderNavTabs(animate) {
       if (!cardEl) return;
       cardEl.setAttribute("data-active-tab", activeTab);
+      const tabIdx = Math.max(0, TABS.indexOf(activeTab));
       const btns = cardEl.querySelectorAll(".lmc-nav-circle");
       for (let i = 0; i < btns.length; i++) {
         const b = btns[i];
@@ -1710,24 +2635,40 @@
         }
       }
 
+      const track = cardEl.querySelector(".lmc-tabs-track");
+      if (track) {
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const doAnim = Boolean(animate && !reduceMotion);
+        track.style.transition = doAnim ? "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+        track.style.transform = "translate3d(" + slideOffsetCss(tabIdx) + ", 0, 0)";
+      }
+
       const panels = cardEl.querySelectorAll(".lmc-tab-panel");
       for (let j = 0; j < panels.length; j++) {
-        panels[j].classList.toggle("is-active", panels[j].getAttribute("data-panel") === activeTab);
+        const isAct = panels[j].getAttribute("data-panel") === activeTab;
+        panels[j].classList.toggle("is-active", isAct);
+        if (isAct) {
+          panels[j].removeAttribute("inert");
+          panels[j].setAttribute("aria-hidden", "false");
+        } else {
+          panels[j].setAttribute("inert", "");
+          panels[j].setAttribute("aria-hidden", "true");
+        }
       }
 
       const termBar = cardEl.querySelector(".lmc-term-bar");
-      if (termBar) termBar.classList.toggle("is-hidden", activeTab !== "term");
+      if (termBar) termBar.classList.toggle("is-hidden", activeTab !== "term" && !isSplitMode());
     }
 
-    function switchTab(tabName) {
+    function switchTab(tabName, opts) {
       if (!tabName || activeTab === tabName) return;
+      const o = opts || {};
       activeTab = tabName;
+      clearNonTermSenseFeedback();
       setPopoverOpen(false);
-      renderNavTabs();
-      const body = cardEl ? cardEl.querySelector(".lmc-body") : null;
-      if (body) body.scrollTop = 0;
-      const rightPane = cardEl ? cardEl.querySelector(".lmc-right-pane") : null;
-      if (rightPane) rightPane.scrollTop = 0;
+      renderNavTabs(o.animate !== false);
+      const activePanel = cardEl ? cardEl.querySelector('.lmc-tab-panel[data-panel="' + activeTab + '"]') : null;
+      if (activePanel) activePanel.scrollTop = 0;
       if (activeTab === "images") {
         renderImagesPanel();
         if (bingImages.length === 0 && !bingLoading) {
@@ -1735,7 +2676,16 @@
         }
       } else if (activeTab === "sentences") {
         renderSentencesPanel();
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { syncLmcSenseTracks(false); });
+        });
+      } else if (activeTab === "term") {
+        requestAnimationFrame(function () { syncLmcSenseTracks(false); });
       }
+    }
+
+    function getEffectiveIpa() {
+      return cleanZws((aiData && aiData.ipa) || getEffectiveRomanization());
     }
 
     function getEffectiveParents() {
@@ -1777,7 +2727,7 @@
 
     function syncToggleChipStates() {
       if (!cardEl) return;
-      const chips = cardEl.querySelectorAll('[data-lmc-action="toggle-meaning"]');
+      const chips = cardEl.querySelectorAll('.lmc-sense-slide.is-active-slide [data-lmc-action="toggle-meaning"]');
       for (let i = 0; i < chips.length; i++) {
         const chip = chips[i];
         const added = hasTranslationToken(chip.getAttribute("data-val"));
@@ -1807,7 +2757,7 @@
       const activeP = getActivePage();
       if (activeP) activeP.translation = state.translation;
       markDirty();
-      const ta = cardEl ? cardEl.querySelector(".lmc-translation-input") : null;
+      const ta = cardEl ? cardEl.querySelector(".lmc-sense-slide.is-active-slide .lmc-translation-input") : null;
       if (ta) ta.value = state.translation;
       syncToggleChipStates();
     }
@@ -1816,14 +2766,14 @@
       if (!cardEl || !state) return;
       const titleBtn = cardEl.querySelector(".lmc-title-btn");
       const titleInput = cardEl.querySelector(".lmc-term-edit-input");
-      const parentBtn = cardEl.querySelector(".lmc-parent-btn");
+      const ipaBtn = cardEl.querySelector(".lmc-ipa-btn");
       const delBtn = cardEl.querySelector("#exp-delete-btn");
       const effParents = getEffectiveParents();
-      const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(state.text) && aiData && aiData.ipa);
+      const effIpa = getEffectiveIpa();
 
-      if (parentBtn) {
-        parentBtn.classList.toggle("is-hidden", effParents.length === 0 || editingTitle);
-        parentBtn.classList.toggle("is-active", Boolean(showingParent && effParents.length > 0));
+      if (ipaBtn) {
+        ipaBtn.classList.toggle("is-hidden", !effIpa || editingTitle);
+        ipaBtn.classList.toggle("is-active", Boolean(showingIpa && effIpa));
       }
 
       if (editingTitle) {
@@ -1836,17 +2786,19 @@
       } else {
         titleInput.style.display = "none";
         titleBtn.style.display = "inline-flex";
-        if (showingParent && effParents.length > 0) {
+        if (showingIpa && effIpa) {
+          titleBtn.textContent = effIpa;
+          titleBtn.classList.add("is-showing-ipa");
+          titleBtn.classList.remove("is-showing-parent", "has-parent");
+        } else if (showingParent && effParents.length > 0) {
           const pText = effParents[showingParentIdx % effParents.length];
           titleBtn.textContent = pText;
-          titleBtn.classList.remove("is-showing-ipa", "has-ipa");
-        } else if (canIpa && showingIpa) {
-          titleBtn.textContent = aiData.ipa;
-          titleBtn.classList.add("is-showing-ipa", "has-ipa");
+          titleBtn.classList.add("is-showing-parent", "has-parent");
+          titleBtn.classList.remove("is-showing-ipa");
         } else {
           titleBtn.textContent = state.text || "";
-          titleBtn.classList.remove("is-showing-ipa");
-          titleBtn.classList.toggle("has-ipa", canIpa);
+          titleBtn.classList.remove("is-showing-ipa", "is-showing-parent");
+          titleBtn.classList.toggle("has-parent", effParents.length > 0);
         }
       }
 
@@ -1857,6 +2809,86 @@
         delBtn.classList.toggle("is-page-delete", isPageDel);
         delBtn.setAttribute("aria-label", isPageDel ? "Delete this sense" : "Delete term");
       }
+      syncHeaderSensePill(false);
+    }
+
+    function syncCapsuleUnifiedShape() {
+      if (!cardEl) return;
+      const cap = cardEl.querySelector(".lute-mob-status-capsule");
+      if (!cap || !cap.classList.contains("has-sense-dots")) return;
+      const tabGlass = cap.querySelector(".lmc-capsule-glass-tab");
+      const svgEl = cap.querySelector(".lmc-capsule-border-svg");
+      const pathEl = cap.querySelector(".lmc-capsule-border-path");
+      const filletL = cap.querySelector(".lmc-capsule-fillet-l");
+      const filletR = cap.querySelector(".lmc-capsule-fillet-r");
+      const dotsEl = cap.querySelector(".lmc-sense-dots");
+      if (!tabGlass || !svgEl || !pathEl) return;
+
+      const W = Math.round(cap.offsetWidth || 0);
+      if (W < 100) return;
+      const H = isSplitMode() ? 52 : 54;
+      const Th = 18;
+      const totalH = H + Th;
+      const R = H / 2;
+      const dotsW = Math.ceil((dotsEl && dotsEl.scrollWidth) || 46);
+      const f = 6;
+      const rB = 10;
+      const maxTabW = Math.max(40, W - 2 * R - 2 * f - 4);
+      const tabW = Math.min(maxTabW, Math.max(46, dotsW));
+      const cx = W / 2;
+      const xL = cx - tabW / 2;
+      const xR = cx + tabW / 2;
+
+      tabGlass.style.left = xL.toFixed(1) + "px";
+      tabGlass.style.width = tabW.toFixed(1) + "px";
+      tabGlass.style.top = H + "px";
+      tabGlass.style.height = Th + "px";
+
+      function buildPath(o) {
+        const r = R - o;
+        const yTop = o;
+        const yMid = H - o;
+        const yBot = totalH - o;
+        const xl = xL + o;
+        const xr = xR - o;
+        return [
+          "M", R.toFixed(2), yTop.toFixed(2),
+          "L", (W - R).toFixed(2), yTop.toFixed(2),
+          "A", r.toFixed(2), r.toFixed(2), "0 0 1", (W - R).toFixed(2), yMid.toFixed(2),
+          "L", (xr + f).toFixed(2), yMid.toFixed(2),
+          "A", f.toFixed(2), f.toFixed(2), "0 0 0", xr.toFixed(2), (yMid + f).toFixed(2),
+          "L", xr.toFixed(2), (yBot - rB).toFixed(2),
+          "A", rB.toFixed(2), rB.toFixed(2), "0 0 1", (xr - rB).toFixed(2), yBot.toFixed(2),
+          "L", (xl + rB).toFixed(2), yBot.toFixed(2),
+          "A", rB.toFixed(2), rB.toFixed(2), "0 0 1", xl.toFixed(2), (yBot - rB).toFixed(2),
+          "L", xl.toFixed(2), (yMid + f).toFixed(2),
+          "A", f.toFixed(2), f.toFixed(2), "0 0 0", (xl - f).toFixed(2), yMid.toFixed(2),
+          "L", R.toFixed(2), yMid.toFixed(2),
+          "A", r.toFixed(2), r.toFixed(2), "0 0 1", R.toFixed(2), yTop.toFixed(2),
+          "Z"
+        ].join(" ");
+      }
+
+      svgEl.setAttribute("viewBox", "0 0 " + W + " " + totalH);
+      pathEl.setAttribute("d", buildPath(0.5));
+      if (filletL) {
+        filletL.setAttribute("d", [
+          "M", (xL - f).toFixed(2), H.toFixed(2),
+          "L", xL.toFixed(2), H.toFixed(2),
+          "L", xL.toFixed(2), (H + f).toFixed(2),
+          "A", f.toFixed(2), f.toFixed(2), "0 0 0", (xL - f).toFixed(2), H.toFixed(2),
+          "Z"
+        ].join(" "));
+      }
+      if (filletR) {
+        filletR.setAttribute("d", [
+          "M", (xR + f).toFixed(2), H.toFixed(2),
+          "L", xR.toFixed(2), H.toFixed(2),
+          "L", xR.toFixed(2), (H + f).toFixed(2),
+          "A", f.toFixed(2), f.toFixed(2), "0 0 1", (xR + f).toFixed(2), H.toFixed(2),
+          "Z"
+        ].join(" "));
+      }
     }
 
     function renderStatusCapsule() {
@@ -1866,7 +2898,19 @@
       const hasMulti = Array.isArray(pages) && pages.length > 1;
       const safeIdx = hasMulti ? Math.max(0, Math.min(pages.length - 1, activePageIdx)) : 0;
       cap.classList.toggle("has-sense-dots", hasMulti);
-      let html =
+      cardEl.classList.toggle("has-sense-dots", hasMulti);
+      let html = "";
+      if (hasMulti) {
+        html +=
+          '<div class="lmc-capsule-glass-top" aria-hidden="true"></div>' +
+          '<div class="lmc-capsule-glass-tab" aria-hidden="true"></div>' +
+          '<svg class="lmc-capsule-border-svg" aria-hidden="true">' +
+          '  <path class="lmc-capsule-fillet-l" stroke="none"></path>' +
+          '  <path class="lmc-capsule-fillet-r" stroke="none"></path>' +
+          '  <path class="lmc-capsule-border-path" fill="none" stroke-width="1"></path>' +
+          "</svg>";
+      }
+      html +=
         '<div class="lmc-capsule-top-row">' +
         renderStatusCirclesHtml(state.status, 'data-lmc-action="set-status"') +
         '<span class="lmc-capsule-save-wrap">' +
@@ -1882,6 +2926,13 @@
         html += "</div>";
       }
       cap.innerHTML = html;
+      cap.style.clipPath = "";
+      cap.style.webkitClipPath = "";
+      if (hasMulti) {
+        syncCapsuleUnifiedShape();
+        requestAnimationFrame(syncCapsuleUnifiedShape);
+      }
+      syncHeaderSensePill(false);
     }
 
     function getEffectiveTags() {
@@ -1961,35 +3012,56 @@
 
     function renderEditorCol() {
       if (!cardEl || !state) return;
+      syncEditorColMount();
       const col = cardEl.querySelector(".lmc-editor-col");
       if (!col) return;
 
-      const aiTranslations = (aiData && Array.isArray(aiData.translations)) ? aiData.translations.slice(0, 6) : [];
+      const slideList = (Array.isArray(pages) && pages.length > 0)
+        ? pages
+        : [{ ai: aiData, translation: state.translation || "", loading: aiLoading }];
+      const safeIdx = Math.max(0, Math.min(slideList.length - 1, activePageIdx));
 
-      let html = "";
-      html += '<div class="lmc-editor-card">';
-      html += '  <div class="lmc-trans-row">';
-      html += '    <textarea class="lmc-translation-input" rows="2" placeholder="Translation...">' + escapeHtml(state.translation || "") + "</textarea>";
-      if (state.image_url) {
-        html += '  <img class="lmc-thumb" src="' + escapeHtml(state.image_url) + '" data-lmc-action="zoom-image" alt="Term image">';
+      let html = '<div class="lmc-sense-viewport lmc-editor-sense-viewport">';
+      html += '  <div class="lmc-sense-track lmc-editor-sense-track" style="transform: translate3d(' + slideOffsetCss(safeIdx) + ', 0, 0);">';
+      for (let pi = 0; pi < slideList.length; pi++) {
+        const sp = slideList[pi] || {};
+        const spAi = sp.ai || null;
+        const spLoading = Boolean(sp.loading);
+        const spTrans = (pi === safeIdx && state.translation !== undefined && !sp.id)
+          ? state.translation
+          : cleanZws(sp.translation !== undefined ? sp.translation : (pi === safeIdx ? state.translation : ""));
+        const aiTranslations = (spAi && Array.isArray(spAi.translations)) ? spAi.translations.slice(0, 6) : [];
+        const isAct = pi === safeIdx;
+        const slideTokens = String(spTrans || "").split(/[;\n]+/).map(function (s) { return cleanZws(s).toLowerCase(); }).filter(Boolean);
+
+        html += '    <div class="lmc-sense-slide' + (isAct ? " is-active-slide" : "") + '"' + (isAct ? ' aria-hidden="false"' : ' aria-hidden="true" inert') + ">";
+        html += '      <div class="lmc-editor-card">';
+        html += '        <div class="lmc-trans-row">';
+        html += '          <textarea class="lmc-translation-input" rows="2" placeholder="Translation..."' + (isAct ? "" : ' tabindex="-1"') + ">" + escapeHtml(spTrans || "") + "</textarea>";
+        if (state.image_url) {
+          html += '        <img class="lmc-thumb" src="' + escapeHtml(state.image_url) + '" data-lmc-action="zoom-image" alt="Term image">';
+        }
+        html += "        </div>";
+        if (aiTranslations.length > 0) {
+          html += '        <div class="lmc-meanings-section">';
+          html += '          <div class="lmc-meanings-grid">';
+          for (let i = 0; i < aiTranslations.length; i++) {
+            const m = String(aiTranslations[i] || "").trim();
+            if (!m) continue;
+            const added = slideTokens.indexOf(cleanZws(m).toLowerCase()) !== -1;
+            html += '            <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(m) + '">';
+            html += '              <span>' + escapeHtml(m) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
+            html += "            </button>";
+          }
+          html += "          </div>";
+          html += "        </div>";
+        } else if (spLoading) {
+          html += '        <div class="lmc-shimmer-wrap"><div class="lqt-shimmer lqt-shimmer-line"></div></div>';
+        }
+        html += "      </div>";
+        html += "    </div>";
       }
       html += "  </div>";
-      if (aiTranslations.length > 0) {
-        html += '  <div class="lmc-meanings-section">';
-        html += '    <div class="lmc-meanings-grid">';
-        for (let i = 0; i < aiTranslations.length; i++) {
-          const m = String(aiTranslations[i] || "").trim();
-          if (!m) continue;
-          const added = hasTranslationToken(m);
-          html += '      <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(m) + '">';
-          html += '        <span>' + escapeHtml(m) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
-          html += "      </button>";
-        }
-        html += "    </div>";
-        html += "  </div>";
-      } else if (aiLoading) {
-        html += '  <div class="lmc-shimmer-wrap"><div class="lqt-shimmer lqt-shimmer-line"></div></div>';
-      }
       html += "</div>";
 
       if (isSplitMode()) {
@@ -1997,6 +3069,8 @@
       }
 
       col.innerHTML = html;
+      const vp = col.querySelector(".lmc-editor-sense-viewport");
+      if (vp) syncSwipeViewportHeight(vp, safeIdx, false);
     }
 
     function renderDictCol() {
@@ -2004,52 +3078,72 @@
       const col = cardEl.querySelector(".lmc-dict-col");
       if (!col) return;
 
-      const ai = aiData;
-      let html = "";
+      const slideList = (Array.isArray(pages) && pages.length > 0)
+        ? pages
+        : [{ ai: aiData, translation: state.translation || "", loading: aiLoading }];
+      const safeIdx = Math.max(0, Math.min(slideList.length - 1, activePageIdx));
 
-      // Definition + 1-line scrollable synonyms (full-page swipe handled on .lmc-body)
-      html += '<div class="lmc-dict-card">';
-      html += '  <div class="lmc-dict-hdr">';
-      html += '    <span class="lmc-dict-title">Definition</span>';
-      html += '    <div class="lmc-dict-hdr-actions">';
-      html += '      <button type="button" class="lmc-circle-btn is-sm lmc-add-sense-icon-btn" data-lmc-action="add-sense" aria-label="Add new sense">' + ICONS.plus + "</button>";
-      html += "    </div>";
-      html += "  </div>";
-      if (aiLoading) {
-        html += '  <div class="lqt-shimmer lqt-shimmer-def"></div>';
-        html += '  <div class="lqt-shimmer lqt-shimmer-def short"></div>';
-      } else if (ai && ai.contextual_meaning) {
-        html += '  <div class="lmc-def-text">' + escapeHtml(ai.contextual_meaning) + "</div>";
-      } else {
-        html += '  <div class="lmc-empty-text">No AI definition loaded yet.</div>';
-      }
-      if (!aiLoading && ai && Array.isArray(ai.synonyms) && ai.synonyms.length > 0) {
-        html += '  <div class="lmc-synonyms-line">';
-        for (let s = 0; s < ai.synonyms.length; s++) {
-          const sy = String(ai.synonyms[s] || "").trim();
-          if (!sy) continue;
-          const added = hasTranslationToken(sy);
-          html += '    <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(sy) + '">';
-          html += '      <span>' + escapeHtml(sy) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
-          html += "    </button>";
+      const anyLoading = slideList.some(function (p) { return p && p.loading; });
+      let html = '<div class="lmc-sense-viewport lmc-dict-sense-viewport">';
+      html += '  <div class="lmc-sense-track lmc-dict-sense-track" style="transform: translate3d(' + slideOffsetCss(safeIdx) + ', 0, 0);">';
+      for (let pi = 0; pi < slideList.length; pi++) {
+        const sp = slideList[pi] || {};
+        const ai = sp.ai || null;
+        const spLoading = Boolean(sp.loading);
+        const spTrans = cleanZws(sp.translation !== undefined ? sp.translation : (pi === safeIdx ? state.translation : ""));
+        const slideTokens = String(spTrans || "").split(/[;\n]+/).map(function (s) { return cleanZws(s).toLowerCase(); }).filter(Boolean);
+        const isAct = pi === safeIdx;
+
+        html += '    <div class="lmc-sense-slide' + (isAct ? " is-active-slide" : "") + '"' + (isAct ? ' aria-hidden="false"' : ' aria-hidden="true" inert') + ">";
+        html += '      <div class="lmc-dict-card">';
+        html += '        <div class="lmc-dict-hdr">';
+        html += '          <span class="lmc-dict-title">Definition</span>';
+        html += '          <button type="button" class="lmc-add-sense-btn" data-lmc-action="add-sense" aria-label="Add new sense" title="Add new sense"' + (anyLoading ? " disabled" : "") + ">" + ICONS.plus + "</button>";
+        html += "        </div>";
+        if (spLoading) {
+          html += '        <div class="lqt-shimmer lqt-shimmer-def"></div>';
+          html += '        <div class="lqt-shimmer lqt-shimmer-def short"></div>';
+        } else if (ai && ai.contextual_meaning) {
+          html += '        <div class="lmc-def-text">' + escapeHtml(ai.contextual_meaning) + "</div>";
+        } else {
+          const spErr = cleanZws(sp.error || "");
+          html += '        <div class="lmc-error-box">';
+          html += '          <span class="lmc-error-msg">' + escapeHtml(spErr || "No AI definition loaded yet.") + "</span>";
+          html += '          <button type="button" class="lmc-retry-btn" data-lmc-action="retry-sense-ai" data-page-idx="' + pi + '">' + ICONS.refresh + "<span>" + (spErr ? "Retry AI" : "Generate AI") + "</span></button>";
+          html += "        </div>";
         }
-        html += "  </div>";
-      }
-      html += "</div>";
+        if (!spLoading && ai && Array.isArray(ai.synonyms) && ai.synonyms.length > 0) {
+          html += '        <div class="lmc-synonyms-line">';
+          for (let s = 0; s < ai.synonyms.length; s++) {
+            const sy = String(ai.synonyms[s] || "").trim();
+            if (!sy) continue;
+            const added = slideTokens.indexOf(cleanZws(sy).toLowerCase()) !== -1;
+            html += '          <button type="button" class="lmc-toggle-chip' + (added ? " is-added" : "") + '" data-lmc-action="toggle-meaning" data-val="' + escapeHtml(sy) + '">';
+            html += '            <span>' + escapeHtml(sy) + '</span><span class="lmc-tc-badge">' + (added ? "✓" : "+") + "</span>";
+            html += "          </button>";
+          }
+          html += "        </div>";
+        }
+        html += "      </div>";
 
-      // Context & Notes card (replaces old italic notes line)
-      if (!aiLoading && ai && cleanZws(ai.notes)) {
-        html += '<div class="lmc-dict-card lmc-context-notes-card">';
-        html += '  <div class="lmc-dict-title">Context &amp; Notes</div>';
-        html += '  <div class="lmc-context-notes-text">' + escapeHtml(cleanZws(ai.notes)) + "</div>";
-        html += "</div>";
+        if (!spLoading && ai && cleanZws(ai.notes)) {
+          html += '      <div class="lmc-dict-card lmc-context-notes-card">';
+          html += '        <div class="lmc-dict-title">Context &amp; Notes</div>';
+          html += '        <div class="lmc-context-notes-text">' + escapeHtml(cleanZws(ai.notes)) + "</div>";
+          html += "      </div>";
+        }
+        html += "    </div>";
       }
+      html += "  </div>";
+      html += "</div>";
 
       if (!isSplitMode()) {
         html += renderMetaBlockHtml();
       }
 
       col.innerHTML = html;
+      const vp = col.querySelector(".lmc-dict-sense-viewport");
+      if (vp) syncSwipeViewportHeight(vp, safeIdx, false);
     }
 
     function renderImagesPanel() {
@@ -2099,27 +3193,54 @@
       const panel = cardEl.querySelector(".lmc-sentences-panel");
       if (!panel) return;
 
-      const aiExamples = (aiData && Array.isArray(aiData.examples)) ? aiData.examples : [];
+      const slideList = (Array.isArray(pages) && pages.length > 0)
+        ? pages
+        : [{ ai: aiData, translation: state.translation || "", loading: aiLoading, error: "" }];
+      const safeIdx = Math.max(0, Math.min(slideList.length - 1, activePageIdx));
       let html = "";
 
-      if (aiExamples.length > 0) {
-        html += '<div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
-        for (let e = 0; e < aiExamples.length; e++) {
-          const raw = String(aiExamples[e] || "").trim();
-          if (!raw) continue;
-          const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-          const targetSent = m ? m[1] : raw;
-          html += '<div class="lmc-sent-item lmc-ai-ex-row">';
-          html += '  <div class="lmc-ai-ex-body">';
-          html += '    <div class="lmc-sent-item-text">' + highlightTermInSentence(targetSent, state.text) + "</div>";
-          if (m && m[2]) {
-            html += '  <div class="lmc-ex-tr">' + escapeHtml(m[2]) + "</div>";
+      html += '<div class="lmc-sense-viewport lmc-sentences-sense-viewport">';
+      html += '  <div class="lmc-sense-track lmc-sentences-sense-track" style="transform: translate3d(' + slideOffsetCss(safeIdx) + ', 0, 0);">';
+      for (let pi = 0; pi < slideList.length; pi++) {
+        const sp = slideList[pi] || {};
+        const spAi = sp.ai || null;
+        const spLoading = Boolean(sp.loading);
+        const spErr = cleanZws(sp.error || "");
+        const spExamples = (spAi && Array.isArray(spAi.examples)) ? spAi.examples : [];
+        const isAct = pi === safeIdx;
+
+        html += '    <div class="lmc-sense-slide' + (isAct ? " is-active-slide" : "") + '"' + (isAct ? ' aria-hidden="false"' : ' aria-hidden="true" inert') + ">";
+        if (spLoading) {
+          html += '      <div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
+          html += '      <div class="lmc-sent-item"><div class="lqt-shimmer lqt-shimmer-def"></div><div class="lqt-shimmer lqt-shimmer-def short"></div></div>';
+        } else if (spExamples.length > 0) {
+          html += '      <div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
+          for (let e = 0; e < spExamples.length; e++) {
+            const raw = String(spExamples[e] || "").trim();
+            if (!raw) continue;
+            const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+            const targetSent = m ? m[1] : raw;
+            html += '      <div class="lmc-sent-item lmc-ai-ex-row">';
+            html += '        <div class="lmc-ai-ex-body">';
+            html += '          <div class="lmc-sent-item-text">' + highlightTermInSentence(targetSent, state.text) + "</div>";
+            if (m && m[2]) {
+              html += '        <div class="lmc-ex-tr">' + escapeHtml(m[2]) + "</div>";
+            }
+            html += "        </div>";
+            html += '        <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-text="' + escapeHtml(cleanZws(targetSent)) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
+            html += "      </div>";
           }
-          html += "  </div>";
-          html += '  <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-text="' + escapeHtml(cleanZws(targetSent)) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
-          html += "</div>";
+        } else if (spErr) {
+          html += '      <div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
+          html += '      <div class="lmc-error-box">';
+          html += '        <span class="lmc-error-msg">' + escapeHtml(spErr) + "</span>";
+          html += '        <button type="button" class="lmc-retry-btn" data-lmc-action="retry-sense-ai" data-page-idx="' + pi + '">' + ICONS.refresh + "<span>Retry AI</span></button>";
+          html += "      </div>";
         }
+        html += "    </div>";
       }
+      html += "  </div>";
+      html += "</div>";
 
       html += '<div class="lmc-rm-label lmc-sent-list-label">Saved Sentences (' + sentencesData.length + ")</div>";
 
@@ -2140,6 +3261,10 @@
       }
 
       panel.innerHTML = html;
+      const vp = panel.querySelector(".lmc-sentences-sense-viewport");
+      if (vp && vp.offsetWidth > 0) {
+        syncSwipeViewportHeight(vp, safeIdx, false);
+      }
     }
 
     function setPopoverOpen(flag) {
@@ -2237,9 +3362,6 @@
       const voiceInp = sub.querySelector('[data-ai-field="audio_voice"]');
       if (voiceInp) voiceInp.value = aiSettings.audio_voice || "";
 
-      const ipaChk = sub.querySelector('[data-setting="show_ipa"]');
-      if (ipaChk) ipaChk.checked = isShowIpaEnabled();
-
       const audioStats = sub.querySelector('[data-role="audio-cache-stats"]');
       if (audioStats) {
         audioStats.textContent = String(aiSettings.audio_cache_count || 0) + " audios · " + String(aiSettings.audio_cache_size || "0 B");
@@ -2272,6 +3394,7 @@
           aiSettings.audio_provider = d.audio_provider || "edge-tts";
           aiSettings.audio_rate = d.audio_rate || "-10%";
           aiSettings.audio_autoplay = Boolean(d.audio_autoplay_current);
+          setCachedAutoplay(langName, aiSettings.audio_autoplay);
           aiSettings.audio_voice = d.audio_voice_current || "";
           aiSettings.elevenlabs_api_key = d.elevenlabs_api_key || "";
           aiSettings.cache_count = d.cache_count || 0;
@@ -2309,6 +3432,10 @@
         if (aiSettingsBackPushed && window.LuteMobileBackNav) {
           aiSettingsBackPushed = false;
           window.LuteMobileBackNav.popManual("mobile-card-ai-settings");
+        }
+        if (standaloneSettingsMode) {
+          standaloneSettingsMode = false;
+          close({ resume: true });
         }
       }
     }
@@ -2384,6 +3511,7 @@
           aiSettings.model_name = modelName;
           aiSettings.native_language = nativeLang;
           aiSettings.audio_autoplay = autoplay;
+          setCachedAutoplay(langName, autoplay);
           aiSettings.audio_provider = provider;
           aiSettings.audio_rate = rate;
           aiSettings.audio_voice = voice;
@@ -2455,6 +3583,35 @@
       }
     }
 
+    function scrollDrawerIntoView() {
+      if (!cardEl || !activeDrawer) return;
+      const scroller = isSplitMode()
+        ? cardEl.querySelector(".lmc-left-pane")
+        : cardEl.querySelector('.lmc-tab-panel[data-panel="term"]');
+      const drawerEl = cardEl.querySelector(".lmc-drawer-slot");
+      if (!scroller || !drawerEl) return;
+      const sRect = scroller.getBoundingClientRect();
+      const dRect = drawerEl.getBoundingClientRect();
+      if (sRect.height <= 0 || dRect.height <= 0) return;
+      const cap = cardEl.querySelector(".lute-mob-status-capsule");
+      const capRect = (cap && cap.offsetParent !== null) ? cap.getBoundingClientRect() : null;
+      const safeBottom = (capRect && capRect.height > 0)
+        ? Math.min(sRect.bottom - 12, capRect.top - 12)
+        : (sRect.bottom - 12);
+      const padTop = 10;
+      if (dRect.bottom > safeBottom) {
+        let delta = dRect.bottom - safeBottom;
+        const maxDelta = Math.max(0, dRect.top - (sRect.top + padTop));
+        delta = Math.min(delta, maxDelta);
+        if (delta > 1) {
+          scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: "smooth" });
+        }
+      } else if (dRect.top < sRect.top + padTop) {
+        const deltaUp = (sRect.top + padTop) - dRect.top;
+        scroller.scrollTo({ top: Math.max(0, scroller.scrollTop - deltaUp), behavior: "smooth" });
+      }
+    }
+
     function setDrawer(name) {
       const next = (activeDrawer === name) ? null : name;
       activeDrawer = next;
@@ -2475,14 +3632,7 @@
       renderEditorCol();
       renderDictCol();
       if (activeDrawer) {
-        requestAnimationFrame(function () {
-          const scroller = cardEl
-            ? cardEl.querySelector(isSplitMode() ? ".lmc-left-pane" : ".lmc-body")
-            : null;
-          if (scroller) {
-            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-          }
-        });
+        requestAnimationFrame(scrollDrawerIntoView);
       }
     }
 
@@ -2528,9 +3678,11 @@
       showToast("Added");
     }
 
-    function addNewSensePage() {
+    function addNewSensePage(opts) {
+      const o = opts || {};
       if (!state) return;
       if (pages.some(function (p) { return p && p.loading; })) return;
+      const prevIdx = activePageIdx;
       const placeholder = {
         id: null,
         term: state.text,
@@ -2539,41 +3691,145 @@
         ai: null,
         translation: "",
         context_sentence: state.sentence || "",
-        loading: true
+        loading: true,
+        error: ""
       };
+      const createToken = {
+        placeholder: placeholder,
+        createdSense: null,
+        cancelled: false
+      };
+      pendingSenseCreate = createToken;
+
       pages.push(placeholder);
-      activePageIdx = pages.length - 1;
+      const newIdx = pages.length - 1;
+      activePageIdx = prevIdx;
       showingIpa = false;
-      syncActivePageToState();
-      renderHeader();
       renderEditorCol();
       renderDictCol();
+      renderSentencesPanel();
       renderStatusCapsule();
-      const mySeq = reqSeq;
-      createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
-        if (!isOpen || mySeq !== reqSeq) return;
-        const idx = pages.indexOf(placeholder);
-        if (sense) {
-          sense.translation = placeholder.translation || sense.translation || "";
-          if (idx !== -1) pages[idx] = sense;
-          else pages.push(sense);
-          activePageIdx = idx !== -1 ? idx : pages.length - 1;
-          syncActivePageToState();
-          renderHeader();
-          renderEditorCol();
-          renderDictCol();
-          renderStatusCapsule();
-          if (activeTab === "sentences") renderSentencesPanel();
-        } else {
-          if (idx !== -1) pages.splice(idx, 1);
-          activePageIdx = Math.max(0, Math.min(activePageIdx, pages.length - 1));
-          syncActivePageToState();
-          renderHeader();
-          renderEditorCol();
-          renderDictCol();
-          renderStatusCapsule();
-          showToast("Could not add sense", 2200);
+      if (typeof o.fromDragDx === "number" && cardEl) {
+        const vps = cardEl.querySelectorAll(".lmc-editor-sense-viewport, .lmc-dict-sense-viewport, .lmc-sentences-sense-viewport");
+        for (let vi = 0; vi < vps.length; vi++) {
+          const vp = vps[vi];
+          const tr = vp.querySelector(".lmc-sense-track");
+          if (!tr) continue;
+          const step = (vp.offsetWidth || 280) + SLIDE_GAP_PX;
+          const startPx = -prevIdx * step + o.fromDragDx;
+          tr.style.transition = "none";
+          tr.style.transform = "translate3d(" + startPx.toFixed(1) + "px, 0, 0)";
         }
+      }
+      activePageIdx = newIdx;
+      showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
+      syncActivePageToState();
+      renderHeader();
+      requestAnimationFrame(function () {
+        if (!isOpen) return;
+        syncLmcSenseTracks(true);
+        syncHeaderSensePill(true);
+        animateSenseDots(cardEl ? cardEl.querySelector(".lute-mob-status-capsule .lmc-sense-dots") : null, activePageIdx, true);
+      });
+      if (activeTab === "images") {
+        triggerNonTermSenseFeedback("New sense " + (activePageIdx + 1) + "/" + pages.length, 0);
+      }
+
+      if (o.fromSwipe || o.showUndo) {
+        showToast("New sense", 4000, {
+          label: "Undo",
+          onAction: function () {
+            createToken.cancelled = true;
+            const targetObj = createToken.createdSense || createToken.placeholder;
+            const rmIdx = pages.indexOf(targetObj);
+            if (rmIdx !== -1) pages.splice(rmIdx, 1);
+            if (placeholder.id) {
+              deleteTermSenseApi(placeholder.id);
+              if (state && state.id) invalidateTermCaches(state.id, state.lang_id, state.text);
+            } else if (createToken.createdSense && createToken.createdSense.id) {
+              deleteTermSenseApi(createToken.createdSense.id);
+              if (state && state.id) invalidateTermCaches(state.id, state.lang_id, state.text);
+            }
+            if (isOpen) {
+              activePageIdx = Math.max(0, Math.min(prevIdx, pages.length - 1));
+              syncActivePageToState();
+              renderHeader();
+              renderEditorCol();
+              renderDictCol();
+              renderSentencesPanel();
+              renderStatusCapsule();
+            }
+          }
+        });
+      }
+
+      const mySeq = reqSeq;
+      const termText = state.text;
+      const sentText = state.sentence;
+      const langId = state.lang_id;
+      const langName = state.language_name;
+
+      // Step 1: Persist the new sense row in ai_cache.db immediately (skip_ai: true)
+      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
+        if (createToken.cancelled) {
+          if (cres && cres.sense && cres.sense.id) {
+            deleteTermSenseApi(cres.sense.id);
+            if (state && state.id) invalidateTermCaches(state.id, langId, termText);
+          }
+          return;
+        }
+        if (!cres || !cres.sense || !cres.sense.id) {
+          if (!isOpen || mySeq !== reqSeq) return;
+          placeholder.loading = false;
+          placeholder.error = (cres && cres.error) || "Couldn't persist sense";
+          syncActivePageToState();
+          renderHeader();
+          if (!isEditorTranslationFocused()) renderEditorCol();
+          renderDictCol();
+          renderSentencesPanel();
+          renderStatusCapsule();
+          return;
+        }
+
+        placeholder.id = cres.sense.id;
+        placeholder.context_hash = cres.sense.context_hash;
+        placeholder.context_sentence = cres.sense.context_sentence;
+        createToken.createdSense = placeholder;
+
+        // Step 2: Populate AI definition asynchronously without discarding the row on failure
+        regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
+          if (createToken.cancelled) {
+            deleteTermSenseApi(placeholder.id);
+            if (state && state.id) invalidateTermCaches(state.id, langId, termText);
+            return;
+          }
+          if (!isOpen || mySeq !== reqSeq) return;
+          placeholder.loading = false;
+          if (rres && rres.sense) {
+            placeholder.ai = rres.sense.ai;
+            placeholder.context_hash = rres.sense.context_hash;
+            placeholder.context_sentence = rres.sense.context_sentence;
+            placeholder.error = "";
+          } else {
+            placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
+          }
+          const focused = isEditorTranslationFocused();
+          const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
+          if (focused && savedTransVal !== null && pages[activePageIdx] === placeholder) {
+            placeholder.translation = savedTransVal;
+          }
+          syncActivePageToState();
+          if (focused && savedTransVal !== null && state) {
+            state.translation = savedTransVal;
+          }
+          renderHeader();
+          if (!focused) renderEditorCol();
+          renderDictCol();
+          renderSentencesPanel();
+          renderStatusCapsule();
+        });
       });
     }
 
@@ -2610,11 +3866,14 @@
       pages.splice(delIdx, 1);
       activePageIdx = Math.max(0, Math.min(delIdx, pages.length - 1));
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       syncActivePageToState();
       renderHeader();
       renderEditorCol();
       renderDictCol();
       renderStatusCapsule();
+      if (activeTab === "sentences") renderSentencesPanel();
 
       if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
       undoSenseData = null;
@@ -2622,8 +3881,8 @@
       const doSync = function (snapshot) {
         undoSenseData = snapshot ? { snapshot: snapshot, prevIdx: delIdx } : null;
         syncMirrorToLuteDb();
-        showToast("Acepción eliminada", 4000, snapshot ? {
-          label: "Deshacer",
+        showToast("Sense deleted", 4000, snapshot ? {
+          label: "Undo",
           onAction: function () {
             if (!undoSenseData || !undoSenseData.snapshot) return;
             const snap = undoSenseData.snapshot;
@@ -2645,6 +3904,7 @@
               renderEditorCol();
               renderDictCol();
               renderStatusCapsule();
+              if (activeTab === "sentences") renderSentencesPanel();
               syncMirrorToLuteDb();
             });
           }
@@ -2660,51 +3920,89 @@
       }
     }
 
-    function regenerateAi() {
+    function regenerateAi(targetIdx) {
       if (!state) return;
-      const curPage = getActivePage();
+      const idx = (typeof targetIdx === "number" && !isNaN(targetIdx) && pages[targetIdx]) ? targetIdx : activePageIdx;
+      const curPage = pages[idx] || getActivePage();
       const mySeq = reqSeq;
+      const termText = state.text;
+      const sentText = state.sentence || (curPage && curPage.context_sentence) || "";
+      const langId = state.lang_id;
+      const langName = state.language_name;
+
+      const applyRegenResult = function (pageObj, rres) {
+        if (!isOpen || mySeq !== reqSeq) return;
+        const focused = isEditorTranslationFocused();
+        const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
+        pageObj.loading = false;
+        aiLoading = pages.some(function (p) { return p && p.loading; });
+        if (rres && rres.sense) {
+          pageObj.ai = rres.sense.ai;
+          pageObj.context_hash = rres.sense.context_hash;
+          pageObj.context_sentence = rres.sense.context_sentence;
+          pageObj.error = "";
+        } else {
+          pageObj.error = (rres && rres.error) || "Couldn't load AI definition";
+        }
+        if (focused && savedTransVal !== null && pages[activePageIdx] === pageObj) {
+          pageObj.translation = savedTransVal;
+        }
+        syncActivePageToState();
+        if (focused && savedTransVal !== null && state) {
+          state.translation = savedTransVal;
+        }
+        renderHeader();
+        if (!focused) renderEditorCol();
+        renderDictCol();
+        renderSentencesPanel();
+        renderStatusCapsule();
+      };
 
       if (curPage && curPage.id) {
         curPage.loading = true;
+        curPage.error = "";
         aiLoading = true;
         renderDictCol();
-        regenTermSenseApi(curPage.id, state.text, state.sentence || curPage.context_sentence, state.language_name).then(function (updated) {
-          if (!isOpen || mySeq !== reqSeq) return;
-          curPage.loading = false;
-          if (updated) {
-            curPage.ai = updated.ai;
-            curPage.context_hash = updated.context_hash;
-            curPage.context_sentence = updated.context_sentence;
-          }
-          syncActivePageToState();
-          renderHeader();
-          renderEditorCol();
-          renderDictCol();
-          if (activeTab === "sentences") renderSentencesPanel();
+        renderSentencesPanel();
+        regenTermSenseDetailed(curPage.id, termText, sentText, langName).then(function (rres) {
+          applyRegenResult(curPage, rres);
         });
         return;
       }
 
+      const targetPage = curPage || {
+        id: null,
+        term: termText,
+        context_hash: "",
+        lang_id: langId,
+        ai: null,
+        translation: state.translation || "",
+        context_sentence: sentText,
+        loading: true,
+        error: ""
+      };
+      if (!curPage) {
+        pages = [targetPage];
+        activePageIdx = 0;
+      } else {
+        targetPage.loading = true;
+        targetPage.error = "";
+      }
       aiLoading = true;
       renderDictCol();
-      createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
+      renderSentencesPanel();
+      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
         if (!isOpen || mySeq !== reqSeq) return;
-        aiLoading = false;
-        if (sense) {
-          if (curPage) {
-            sense.translation = curPage.translation || sense.translation || "";
-            pages[activePageIdx] = sense;
-          } else {
-            pages = [sense];
-            activePageIdx = 0;
-          }
-          syncActivePageToState();
+        if (!cres || !cres.sense || !cres.sense.id) {
+          applyRegenResult(targetPage, { sense: null, error: (cres && cres.error) || "Couldn't create sense" });
+          return;
         }
-        renderHeader();
-        renderEditorCol();
-        renderDictCol();
-        if (activeTab === "sentences") renderSentencesPanel();
+        targetPage.id = cres.sense.id;
+        targetPage.context_hash = cres.sense.context_hash;
+        targetPage.context_sentence = cres.sense.context_sentence;
+        regenTermSenseDetailed(targetPage.id, termText, sentText, langName).then(function (rres) {
+          applyRegenResult(targetPage, rres);
+        });
       });
     }
 
@@ -2792,6 +4090,29 @@
             return;
           }
           invalidateTermCaches();
+          pages = [];
+          aiData = null;
+          const aiFrame = document.getElementById("ai-dict-frame");
+          if (aiFrame && aiFrame.contentWindow) {
+            try {
+              aiFrame.contentWindow.postMessage({ type: "ai_cache_cleared" }, "*");
+            } catch (e) {}
+          }
+          // Synchronously scrub DOM nodes to unknown (status0) before refresh_page returns
+          const showHl = typeof window._show_highlights === "function" ? window._show_highlights() : true;
+          const nodes = document.querySelectorAll('#thetext span.word[data-wid="' + tid + '"]');
+          for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            const prev = el.getAttribute("data-status-class");
+            if (prev) el.classList.remove(prev);
+            el.classList.remove("status0", "status1", "status2", "status3", "status4", "status5", "status98", "status99");
+            el.removeAttribute("data-wid");
+            el.setAttribute("data-status-class", "status0");
+            if (showHl) el.classList.add("status0");
+          }
+          if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
+            window.LuteMediaSync.renderFsSubtitle();
+          }
           updateDomWordsAfterSave(tid, 0, true);
           close({ resume: true });
         })
@@ -2849,10 +4170,6 @@
       if (tgt.matches('[data-role="sync-status"]')) {
         state.sync_status = tgt.checked;
         markDirty();
-      } else if (tgt.matches('[data-setting="show_ipa"]')) {
-        setShowIpaEnabled(tgt.checked);
-        if (!tgt.checked) showingIpa = false;
-        renderHeader();
       } else if (tgt.matches('[data-ai-field="model_select"]')) {
         const customInp = cardEl && cardEl.querySelector('[data-ai-field="custom_model"]');
         if (customInp) customInp.style.display = tgt.value === "custom" ? "block" : "none";
@@ -2976,11 +4293,21 @@
       if (action === "cancel-delete") { setDeleteBarOpen(false); return; }
       if (action === "confirm-delete") { performDelete(); return; }
       if (action === "go-page") { goToPage(parseInt(btn.getAttribute("data-page-idx"), 10)); return; }
-      if (action === "add-sense") { addNewSensePage(); return; }
+      if (action === "next-page") {
+        if (Array.isArray(pages) && pages.length > 1) {
+          goToPage((activePageIdx + 1) % pages.length, 1);
+        }
+        return;
+      }
+      if (action === "add-sense") { haptic(10); addNewSensePage({ showUndo: true }); return; }
       if (action === "toggle-parent") {
         const effParents = getEffectiveParents();
+        if (showingIpa) {
+          showingIpa = false;
+          renderHeader();
+          return;
+        }
         if (effParents.length === 0) return;
-        showingIpa = false;
         if (!showingParent) {
           showingParent = true;
           showingParentIdx = 0;
@@ -2994,16 +4321,12 @@
         return;
       }
       if (action === "toggle-ipa") {
-        if (showingParent) {
-          showingParent = false;
-          showingParentIdx = 0;
-          renderHeader();
-          return;
-        }
-        if (isShowIpaEnabled() && isShortForIpa(state.text) && aiData && aiData.ipa) {
-          showingIpa = !showingIpa;
-          renderHeader();
-        }
+        const effIpa = getEffectiveIpa();
+        if (!effIpa) return;
+        showingParent = false;
+        showingParentIdx = 0;
+        showingIpa = !showingIpa;
+        renderHeader();
         return;
       }
       if (action === "edit-title") {
@@ -3016,6 +4339,12 @@
       if (action === "regen-ai") {
         setPopoverOpen(false);
         regenerateAi();
+        return;
+      }
+      if (action === "retry-sense-ai") {
+        const pi = parseInt(btn.getAttribute("data-page-idx"), 10);
+        haptic(8);
+        regenerateAi(isNaN(pi) ? activePageIdx : pi);
         return;
       }
       if (action === "audio") {
@@ -3204,7 +4533,7 @@
       ensureCardDom();
       const o = opts || {};
       const mySeq = ++reqSeq;
-      stopAudio();
+      if (!(o && o.skipAutoplay)) stopAudio();
       showingIpa = false;
       showingParent = false;
       showingParentIdx = 0;
@@ -3279,11 +4608,25 @@
         document.documentElement.clientHeight || 0,
         (window.visualViewport && Math.round(window.visualViewport.height || 0)) || 0
       );
+      cardEl.style.transition = "";
+      cardEl.style.transform = "";
+      const hasInitialScrim = typeof o.initialScrimOpacity === "number" && o.initialScrimOpacity >= 0 && o.initialScrimOpacity < 1;
+      if (hasInitialScrim) {
+        backdropEl.style.transition = "none";
+        backdropEl.style.opacity = String(o.initialScrimOpacity.toFixed(2));
+      } else {
+        backdropEl.style.transition = "";
+        backdropEl.style.opacity = "";
+      }
       backdropEl.style.display = "block";
       cardEl.style.display = "flex";
       cardEl.classList.remove("is-closing");
       updateFsSplitMode(true);
       void cardEl.offsetWidth;
+      if (hasInitialScrim) {
+        backdropEl.style.transition = "opacity 160ms ease";
+        backdropEl.style.opacity = "1";
+      }
       cardEl.classList.add("is-open");
       document.body.classList.add("lute-mob-card-open");
       isOpen = true;
@@ -3299,8 +4642,17 @@
       renderImagesPanel();
       renderSentencesPanel();
       renderStatusCapsule();
+      if (!(o && o.skipAutoplay) && state && getCachedAutoplay(state.language_name)) {
+        playTtsAudio(state.text, state.language_name, cardEl.querySelector(".lmc-audio-btn"));
+      }
       const body = cardEl.querySelector(".lmc-body");
       if (body) body.scrollTop = 0;
+      const leftPane = cardEl.querySelector(".lmc-left-pane");
+      if (leftPane) leftPane.scrollTop = 0;
+      const tabPanels = cardEl.querySelectorAll(".lmc-tab-panel");
+      for (let tp = 0; tp < tabPanels.length; tp++) {
+        tabPanels[tp].scrollTop = 0;
+      }
 
       if (activeTab === "images") {
         runBingSearch();
@@ -3314,14 +4666,7 @@
         });
       }
       if (activeDrawer) {
-        requestAnimationFrame(function () {
-          const scroller = cardEl
-            ? cardEl.querySelector(isSplitMode() ? ".lmc-left-pane" : ".lmc-body")
-            : null;
-          if (scroller) {
-            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-          }
-        });
+        requestAnimationFrame(scrollDrawerIntoView);
       }
       if (activeDrawer && !drawerBackPushed && window.LuteMobileBackNav) {
         drawerBackPushed = true;
@@ -3392,26 +4737,58 @@
               ai: null,
               translation: state.legacyTranslation || "",
               context_sentence: state.sentence || "",
-              loading: true
+              loading: true,
+              error: ""
             };
             pages = [placeholder];
             activePageIdx = 0;
             syncActivePageToState();
             renderDictCol();
-            createTermSenseApi(state.text, state.sentence, state.lang_id, state.language_name).then(function (sense) {
+            renderSentencesPanel();
+            const initTerm = state.text;
+            const initSent = state.sentence;
+            const initLangId = state.lang_id;
+            const initLangName = state.language_name;
+            createTermSenseDetailed(initTerm, initSent, initLangId, initLangName, { skipAi: true }).then(function (cres) {
               if (!isOpen || mySeq !== reqSeq) return;
-              if (sense) {
-                sense.translation = placeholder.translation || sense.translation || "";
-                pages = [sense];
-                activePageIdx = 0;
-              } else {
+              if (!cres || !cres.sense || !cres.sense.id) {
                 placeholder.loading = false;
+                placeholder.error = (cres && cres.error) || "Couldn't load AI definition";
+                syncActivePageToState();
+                renderHeader();
+                if (!isEditorTranslationFocused()) renderEditorCol();
+                renderDictCol();
+                renderSentencesPanel();
+                return;
               }
-              syncActivePageToState();
-              renderHeader();
-              renderEditorCol();
-              renderDictCol();
-              if (activeTab === "sentences") renderSentencesPanel();
+              placeholder.id = cres.sense.id;
+              placeholder.context_hash = cres.sense.context_hash;
+              placeholder.context_sentence = cres.sense.context_sentence;
+              regenTermSenseDetailed(placeholder.id, initTerm, initSent, initLangName).then(function (rres) {
+                if (!isOpen || mySeq !== reqSeq) return;
+                placeholder.loading = false;
+                if (rres && rres.sense) {
+                  placeholder.ai = rres.sense.ai;
+                  placeholder.context_hash = rres.sense.context_hash;
+                  placeholder.context_sentence = rres.sense.context_sentence;
+                  placeholder.error = "";
+                } else {
+                  placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
+                }
+                const focused = isEditorTranslationFocused();
+                const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
+                if (focused && savedTransVal !== null && pages[activePageIdx] === placeholder) {
+                  placeholder.translation = savedTransVal;
+                }
+                syncActivePageToState();
+                if (focused && savedTransVal !== null && state) {
+                  state.translation = savedTransVal;
+                }
+                renderHeader();
+                if (!focused) renderEditorCol();
+                renderDictCol();
+                renderSentencesPanel();
+              });
             });
           }
         });
@@ -3430,13 +4807,52 @@
         .catch(function () {});
     }
 
+    function openAiSettings() {
+      ensureCardDom();
+      if (isOpen && !standaloneSettingsMode) {
+        setAiSettingsOpen(true);
+        return;
+      }
+      if (isOpen && standaloneSettingsMode) return;
+      standaloneSettingsMode = true;
+      isOpen = true;
+      state = null;
+      applySavedFsWidth();
+      playback.pause();
+      syncCardFullscreenMount(backdropEl);
+      syncCardFullscreenMount(cardEl);
+      clearFsKeyboardViewport();
+      cardEl.style.transition = "";
+      cardEl.style.transform = "";
+      cardEl.classList.add("is-standalone-settings");
+      backdropEl.style.transition = "";
+      backdropEl.style.opacity = "";
+      backdropEl.style.display = "block";
+      cardEl.style.display = "flex";
+      cardEl.classList.remove("is-closing");
+      updateFsSplitMode(true);
+      void cardEl.offsetWidth;
+      cardEl.classList.add("is-open");
+      document.body.classList.add("lute-mob-card-open");
+      setPopoverOpen(false);
+      setDeleteBarOpen(false);
+      setPromptEditorOpen(false);
+      setAiSettingsOpen(true);
+    }
+
     function close(opts) {
       const o = opts || {};
       if (!isOpen) return;
       isOpen = false;
+      const wasStandalone = standaloneSettingsMode;
+      standaloneSettingsMode = false;
       undoSenseData = null;
+      pendingSenseCreate = null;
       if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
-      stopAudio();
+      if (sensePillPulseTimer) { clearTimeout(sensePillPulseTimer); sensePillPulseTimer = null; }
+      clearNonTermSenseFeedback();
+      resetMagneticEdge(cardEl ? cardEl.querySelector(".lmc-mag-edge") : null);
+      if (!wasStandalone) stopAudio();
       closeLightbox();
       setPromptEditorOpen(false);
       setAiSettingsOpen(false);
@@ -3454,11 +4870,21 @@
       clearFsKeyboardViewport();
       document.body.classList.remove("lute-mob-card-open");
       if (cardEl) {
-        cardEl.classList.remove("is-open");
+        cardEl.classList.remove("is-open", "is-standalone-settings");
+        cardEl.style.transition = "";
+        cardEl.style.transform = "";
         cardEl.style.display = "none";
+        const pill = cardEl.querySelector(".lmc-sense-pill");
+        if (pill) {
+          pill.classList.add("is-hidden");
+          pill.classList.remove("is-pulsing");
+          pill.textContent = "";
+        }
         if (cardEl.parentNode !== document.body) document.body.appendChild(cardEl);
       }
       if (backdropEl) {
+        backdropEl.style.transition = "";
+        backdropEl.style.opacity = "";
         backdropEl.style.display = "none";
         if (backdropEl.parentNode !== document.body) document.body.appendChild(backdropEl);
       }
@@ -3480,6 +4906,7 @@
     return {
       isOpen: function () { return isOpen; },
       open: open,
+      openAiSettings: openAiSettings,
       close: close,
       syncMount: syncMount
     };
@@ -3509,11 +4936,92 @@
     let sensesLoaded = false;
     let aiLoading = false;
     let showingIpa = false;
+    let showingParent = false;
+    let showingParentIdx = 0;
     let activeSentence = "";
+
+    function getTipEffectiveParents(termObj, aiObj) {
+      if (!termObj) return [];
+      if (Array.isArray(termObj.parents) && termObj.parents.length > 0) {
+        return termObj.parents.slice();
+      }
+      const lemma = aiObj ? cleanZws(aiObj.lemma || "") : "";
+      if (lemma && lemma.toLowerCase() !== cleanZws(termObj.text).toLowerCase()) {
+        return [lemma];
+      }
+      return [];
+    }
+
+    function getTipEffectiveIpa(termObj, aiObj) {
+      return cleanZws((aiObj && aiObj.ipa) || (termObj && termObj.romanization) || "");
+    }
     let pendingPosTag = "";
     let swipeUndoEl = null;
     let swipeUndoTimer = null;
     let pendingSwipeCreate = null;
+    let dragScrimEl = null;
+    let dragScrimTimer = null;
+    let pillPulseTimer = null;
+
+    function ensureDragScrim() {
+      if (!dragScrimEl) {
+        dragScrimEl = document.createElement("div");
+        dragScrimEl.id = "lute-lqt-drag-scrim";
+        dragScrimEl.className = "lqt-drag-scrim";
+        dragScrimEl.style.display = "none";
+        dragScrimEl.setAttribute("aria-hidden", "true");
+        document.body.appendChild(dragScrimEl);
+      }
+      syncFullscreenMount(dragScrimEl);
+      return dragScrimEl;
+    }
+
+    function hideDragScrim(fade) {
+      if (dragScrimTimer) { clearTimeout(dragScrimTimer); dragScrimTimer = null; }
+      if (!dragScrimEl) return;
+      if (fade) {
+        dragScrimEl.style.transition = "opacity 160ms ease";
+        dragScrimEl.style.opacity = "0";
+        dragScrimTimer = setTimeout(function () {
+          dragScrimTimer = null;
+          if (dragScrimEl) {
+            dragScrimEl.style.display = "none";
+            dragScrimEl.style.transition = "";
+            if (dragScrimEl.parentNode !== document.body) document.body.appendChild(dragScrimEl);
+          }
+        }, 170);
+      } else {
+        dragScrimEl.style.transition = "";
+        dragScrimEl.style.opacity = "0";
+        dragScrimEl.style.display = "none";
+        if (dragScrimEl.parentNode !== document.body) document.body.appendChild(dragScrimEl);
+      }
+    }
+
+    function syncHeaderSensePill(shouldPulse) {
+      if (!tipEl) return;
+      const pill = tipEl.querySelector(".lqt-sense-pill");
+      if (!pill) return;
+      const total = Array.isArray(pages) ? pages.length : 0;
+      if (total <= 1) {
+        pill.style.display = "none";
+        return;
+      }
+      const safeIdx = Math.max(0, Math.min(total - 1, activePageIdx));
+      pill.style.display = "";
+      pill.textContent = (safeIdx + 1) + "/" + total;
+      pill.setAttribute("aria-label", "Sense " + (safeIdx + 1) + " of " + total + ". Tap for next.");
+      if (shouldPulse) {
+        if (pillPulseTimer) { clearTimeout(pillPulseTimer); pillPulseTimer = null; }
+        pill.classList.remove("is-pulsing");
+        void pill.offsetWidth;
+        pill.classList.add("is-pulsing");
+        pillPulseTimer = setTimeout(function () {
+          pillPulseTimer = null;
+          pill.classList.remove("is-pulsing");
+        }, 240);
+      }
+    }
 
     function hideSwipeUndoToast() {
       if (swipeUndoTimer) {
@@ -3562,8 +5070,8 @@
         swipeUndoEl.setAttribute("aria-live", "polite");
         swipeUndoEl.innerHTML =
           '<span class="lqt-undo-label">New sense</span>' +
-          '<span class="lqt-undo-sep" aria-hidden="true">·</span>' +
-          '<button type="button" class="lqt-undo-btn">Undo</button>';
+          '<button type="button" class="lqt-undo-btn">Undo</button>' +
+          '<span class="lute-toast-progress" aria-hidden="true"></span>';
         swipeUndoEl.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
         swipeUndoEl.addEventListener("click", function (e) {
           e.stopPropagation();
@@ -3580,8 +5088,10 @@
       syncFullscreenMount(swipeUndoEl);
       swipeUndoEl._onUndo = onUndo;
       if (swipeUndoTimer) clearTimeout(swipeUndoTimer);
+      swipeUndoEl.style.setProperty("--toast-duration", "4000ms");
       swipeUndoEl.classList.remove("is-visible");
       swipeUndoEl.style.display = "inline-flex";
+      void swipeUndoEl.offsetWidth;
       swipeUndoEl.classList.add("is-visible");
       positionSwipeUndoToast();
       swipeUndoTimer = setTimeout(function () {
@@ -3602,8 +5112,11 @@
       if (!Array.isArray(pages) || pages.length === 0) return;
       const clamped = Math.max(0, Math.min(pages.length - 1, Number(idx) || 0));
       if (clamped === activePageIdx) return;
+      haptic(8);
       activePageIdx = clamped;
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       const p = getActivePage();
       currentAi = p ? p.ai : null;
       aiLoading = Boolean(p && p.loading);
@@ -3614,17 +5127,37 @@
       const slides = track ? track.querySelectorAll(".lqt-sense-slide") : null;
       if (tipEl && swipeVp && track && slides && slides.length === pages.length) {
         track.style.transition = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
-        track.style.transform = "translate3d(" + (-activePageIdx * 100) + "%, 0, 0)";
+        track.style.transform = "translate3d(" + slideOffsetCss(activePageIdx) + ", 0, 0)";
         syncSwipeViewportHeight(swipeVp, activePageIdx, true);
-        animateSenseDots(tipEl.querySelector(".lqt-dots"), activePageIdx, true);
+        syncHeaderSensePill(true);
 
         const termBtn = tipEl.querySelector(".lqt-term-toggle");
         if (termBtn && currentTerm) {
           const termText = cleanZws(currentTerm.text);
-          const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(termText) && currentAi && currentAi.ipa);
+          const effParents = getTipEffectiveParents(currentTerm, currentAi);
           termBtn.textContent = termText;
-          termBtn.classList.remove("is-showing-ipa");
-          termBtn.classList.toggle("has-ipa", canIpa);
+          termBtn.classList.remove("is-showing-ipa", "is-showing-parent");
+          termBtn.classList.toggle("has-parent", effParents.length > 0);
+        }
+        const actionsEl = tipEl.querySelector(".lqt-header-actions");
+        if (actionsEl && currentTerm) {
+          const effIpa = getTipEffectiveIpa(currentTerm, currentAi);
+          let ipaBtn = actionsEl.querySelector(".lqt-ipa-btn");
+          if (effIpa) {
+            if (!ipaBtn) {
+              ipaBtn = document.createElement("button");
+              ipaBtn.type = "button";
+              ipaBtn.className = "lqt-ipa-btn";
+              ipaBtn.setAttribute("data-lqt-action", "toggle-ipa");
+              ipaBtn.setAttribute("aria-label", "Toggle IPA pronunciation");
+              ipaBtn.textContent = "IPA";
+              const audioBtn = actionsEl.querySelector(".lqt-audio-btn");
+              actionsEl.insertBefore(ipaBtn, audioBtn || null);
+            }
+            ipaBtn.classList.remove("is-active");
+          } else if (ipaBtn) {
+            ipaBtn.remove();
+          }
         }
         return;
       }
@@ -3638,15 +5171,20 @@
       if (pages.some(function (p) { return p && p.loading; })) return;
       const myReq = activeRequestId;
       const prevIdx = activePageIdx;
+      const termText = currentTerm.text;
+      const sentText = activeSentence || "";
+      const langId = currentTerm.lang_id;
+      const langName = currentTerm.language_name;
       const placeholder = {
         id: null,
-        term: currentTerm.text,
+        term: termText,
         context_hash: "",
-        lang_id: currentTerm.lang_id,
+        lang_id: langId,
         ai: null,
         translation: "",
-        context_sentence: activeSentence || "",
-        loading: true
+        context_sentence: sentText,
+        loading: true,
+        error: ""
       };
       const createToken = {
         placeholder: placeholder,
@@ -3670,9 +5208,12 @@
           if (rmIdx !== -1) {
             pages.splice(rmIdx, 1);
           }
-          if (createToken.createdSense && createToken.createdSense.id) {
+          if (placeholder.id) {
+            deleteTermSenseApi(placeholder.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
+          } else if (createToken.createdSense && createToken.createdSense.id) {
             deleteTermSenseApi(createToken.createdSense.id);
-            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
           }
           if (isOpen && mode === "touch" && myReq === activeRequestId) {
             activePageIdx = Math.max(0, Math.min(prevIdx, pages.length - 1));
@@ -3684,32 +5225,53 @@
         });
       }
 
-      createTermSenseApi(currentTerm.text, activeSentence, currentTerm.lang_id, currentTerm.language_name).then(function (sense) {
+      // Step 1: Persist the new sense row in ai_cache.db immediately (skip_ai: true)
+      createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true }).then(function (cres) {
         if (createToken.cancelled) {
-          if (sense && sense.id) {
-            deleteTermSenseApi(sense.id);
-            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id);
+          if (cres && cres.sense && cres.sense.id) {
+            deleteTermSenseApi(cres.sense.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
           }
           return;
         }
-        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-        const idx = pages.indexOf(placeholder);
-        if (sense) {
-          createToken.createdSense = sense;
-          if (idx !== -1) pages[idx] = sense;
-          else pages.push(sense);
-          activePageIdx = idx !== -1 ? idx : pages.length - 1;
-          currentAi = sense.ai || null;
-          aiLoading = false;
-        } else {
-          if (idx !== -1) pages.splice(idx, 1);
-          activePageIdx = Math.max(0, Math.min(activePageIdx, pages.length - 1));
+        if (!cres || !cres.sense || !cres.sense.id) {
+          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+          placeholder.loading = false;
+          placeholder.error = (cres && cres.error) || "Couldn't create sense";
           const p = getActivePage();
           currentAi = p ? p.ai : null;
           aiLoading = Boolean(p && p.loading);
-          hideSwipeUndoToast();
+          renderInteractive(false);
+          return;
         }
-        renderInteractive(false);
+
+        placeholder.id = cres.sense.id;
+        placeholder.context_hash = cres.sense.context_hash;
+        placeholder.context_sentence = cres.sense.context_sentence;
+        createToken.createdSense = placeholder;
+
+        // Step 2: Populate AI definition asynchronously without discarding the row on failure
+        regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
+          if (createToken.cancelled) {
+            deleteTermSenseApi(placeholder.id);
+            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
+            return;
+          }
+          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+          placeholder.loading = false;
+          if (rres && rres.sense) {
+            placeholder.ai = rres.sense.ai;
+            placeholder.context_hash = rres.sense.context_hash;
+            placeholder.context_sentence = rres.sense.context_sentence;
+            placeholder.error = "";
+          } else {
+            placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
+          }
+          const p = getActivePage();
+          currentAi = p ? p.ai : null;
+          aiLoading = Boolean(p && p.loading);
+          renderInteractive(false);
+        });
       });
     }
 
@@ -3739,6 +5301,7 @@
 
     function syncMount() {
       if (tipEl && isOpen) syncFullscreenMount(tipEl);
+      if (lightboxEl && lightboxOpen) syncCardFullscreenMount(lightboxEl);
       if (window.LuteMobileTermCard) window.LuteMobileTermCard.syncMount();
     }
     document.addEventListener("fullscreenchange", syncMount);
@@ -3759,6 +5322,62 @@
         .catch(function () { return ""; });
     }
 
+    function getVisibleVideoBottom(vh) {
+      if (!document.body.classList.contains("has-media-book")) return 0;
+      if (document.body.classList.contains("media-podcast-mode")) return 0;
+      const candidates = [
+        document.getElementById("media-player-viewport"),
+        document.getElementById("media-player-box"),
+        document.getElementById("media-sync-dock")
+      ];
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (!el) continue;
+        let cs = null;
+        try { cs = window.getComputedStyle(el); } catch (e) {}
+        if (cs && (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0)) continue;
+        const r = el.getBoundingClientRect();
+        if (r && r.height > 40 && r.bottom > 0 && r.top < vh * 0.75) {
+          return Math.ceil(r.bottom);
+        }
+      }
+      return 0;
+    }
+
+    function getSafeBounds(vh, pad) {
+      let safeTop = pad;
+      let safeBottom = vh - pad;
+      const hdr = document.getElementById("reading-header");
+      if (hdr) {
+        try {
+          const cs = window.getComputedStyle(hdr);
+          if (cs.display !== "none" && cs.visibility !== "hidden") {
+            const hr = hdr.getBoundingClientRect();
+            if (hr.height > 0 && hr.bottom > 0 && hr.top <= 4) {
+              safeTop = Math.max(safeTop, Math.ceil(hr.bottom) + 8);
+            }
+          }
+        } catch (e) {}
+      }
+      const bottomDocks = [
+        document.getElementById("media-mobile-dock"),
+        document.getElementById("audio-player-container")
+      ];
+      for (let i = 0; i < bottomDocks.length; i++) {
+        const d = bottomDocks[i];
+        if (!d) continue;
+        try {
+          const cs = window.getComputedStyle(d);
+          if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) continue;
+          const dr = d.getBoundingClientRect();
+          if (dr.height > 20 && dr.top > vh * 0.5 && dr.top < vh) {
+            safeBottom = Math.min(safeBottom, Math.floor(dr.top) - 8);
+          }
+        } catch (e) {}
+      }
+      return { safeTop: safeTop, safeBottom: safeBottom };
+    }
+
     function positionNear(anchorEl) {
       if (!tipEl || !anchorEl) return;
       const rect = anchorEl.getBoundingClientRect();
@@ -3767,25 +5386,61 @@
       const vh = window.innerHeight || document.documentElement.clientHeight || 640;
 
       tipEl.style.visibility = "hidden";
-      tipEl.style.display = "block";
+      tipEl.style.display = (mode === "touch") ? "flex" : "block";
       tipEl.style.left = "0px";
       tipEl.style.top = "0px";
 
       const tipW = tipEl.offsetWidth || 320;
       const tipH = tipEl.offsetHeight || 200;
-      const pad = 12;
+      const inFs = document.body.classList.contains("media-fullscreen-active");
+      const pad = (mode === "touch") ? (inFs ? 10 : 16) : 12;
 
       let left = rect.left + (rect.width / 2) - (tipW / 2);
       left = Math.max(pad, Math.min(vw - tipW - pad, left));
 
       let placedAbove = true;
-      let top = rect.top - tipH - 10;
-      if (top < pad) {
-        top = rect.bottom + 10;
-        placedAbove = false;
-      }
-      if (top + tipH > vh - pad) {
-        top = Math.max(pad, vh - tipH - pad);
+      let top = 0;
+      if (mode === "touch") {
+        const belowTop = rect.bottom + 10;
+        const aboveTop = rect.top - tipH - 10;
+        if (!inFs) {
+          const bounds = getSafeBounds(vh, pad);
+          const videoBottom = getVisibleVideoBottom(vh);
+          const minTop = videoBottom > 0 ? Math.max(bounds.safeTop, videoBottom + 8) : bounds.safeTop;
+          const maxTop = Math.max(minTop, bounds.safeBottom - tipH);
+          const desiredBelow = Math.max(belowTop, minTop);
+          if (desiredBelow + tipH <= bounds.safeBottom) {
+            top = desiredBelow;
+            placedAbove = false;
+          } else if (aboveTop >= minTop) {
+            top = aboveTop;
+            placedAbove = true;
+          } else {
+            const roomBelow = bounds.safeBottom - Math.max(rect.bottom, minTop);
+            const roomAbove = Math.min(rect.top, bounds.safeBottom) - minTop;
+            placedAbove = roomAbove > roomBelow;
+            top = placedAbove ? aboveTop : desiredBelow;
+            top = Math.max(minTop, Math.min(maxTop, top));
+          }
+        } else {
+          if (belowTop + tipH <= vh - pad) {
+            top = belowTop;
+            placedAbove = false;
+          } else {
+            top = aboveTop;
+            placedAbove = true;
+          }
+          top = Math.max(pad, Math.min(vh - tipH - pad, top));
+        }
+      } else {
+        top = rect.top - tipH - 10;
+        if (top < pad) {
+          top = rect.bottom + 10;
+          placedAbove = false;
+        }
+        if (top + tipH > vh - pad) {
+          top = Math.max(pad, vh - tipH - pad);
+        }
       }
 
       tipEl.classList.toggle("lqt-above", placedAbove);
@@ -3802,8 +5457,10 @@
       if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
       if (hideHoverTimer) { clearTimeout(hideHoverTimer); hideHoverTimer = null; }
       hideSwipeUndoToast();
+      if (!o.keepScrim) hideDragScrim(false);
+      if (pillPulseTimer) { clearTimeout(pillPulseTimer); pillPulseTimer = null; }
       pendingSwipeCreate = null;
-      stopAudio();
+      if (!o.keepAudio) stopAudio();
       isPointerInsideTooltip = false;
       fetchSeq += 1;
       activeRequestId = fetchSeq;
@@ -3818,6 +5475,8 @@
       sensesLoaded = false;
       aiLoading = false;
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       pendingPosTag = "";
       openedAt = 0;
 
@@ -3830,6 +5489,9 @@
 
       if (tipEl) {
         tipEl.style.display = "none";
+        tipEl.style.transition = "";
+        tipEl.style.transform = "";
+        tipEl.style.opacity = "";
         tipEl.classList.remove("is-interactive", "lqt-above", "lqt-below", "lqt-snap-in");
         tipEl.innerHTML = "";
         if (tipEl.parentNode !== document.body) document.body.appendChild(tipEl);
@@ -3875,7 +5537,8 @@
       const ai = page ? page.ai : currentAi;
       const pageLoading = page ? Boolean(page.loading) : Boolean(aiLoading);
       const termText = cleanZws(t.text);
-      const canIpa = Boolean(isShowIpaEnabled() && isShortForIpa(termText) && ai && ai.ipa);
+      const effParents = getTipEffectiveParents(t, ai);
+      const effIpa = getTipEffectiveIpa(t, ai);
       const savedTrans = page ? cleanZws(page.translation) : cleanZws(t.translation);
       const aiTranslations = (ai && Array.isArray(ai.translations)) ? ai.translations.slice(0, 3) : [];
       const briefDef = (ai && ai.contextual_meaning) ? cleanZws(ai.contextual_meaning) : "";
@@ -3884,37 +5547,68 @@
         tags.push(pendingPosTag);
       }
 
+      let displayTitle = termText;
+      let titleCls = "lqt-term-toggle";
+      if (showingIpa && effIpa) {
+        displayTitle = effIpa;
+        titleCls += " is-showing-ipa";
+      } else if (showingParent && effParents.length > 0) {
+        displayTitle = effParents[showingParentIdx % effParents.length];
+        titleCls += " is-showing-parent has-parent";
+      } else if (effParents.length > 0) {
+        titleCls += " has-parent";
+      }
+
       let html = "";
+      // Top Grab Handle (window & Fullscreen)
+      html += '<div class="lqt-grab-handle" aria-hidden="true"><span class="lqt-grab-pill"></span></div>';
+
       // Header
       html += '<div class="lqt-header">';
-      html += '  <button type="button" class="lqt-term-toggle' + (canIpa ? " has-ipa" : "") + (canIpa && showingIpa ? " is-showing-ipa" : "") + '" data-lqt-action="toggle-ipa">' + escapeHtml(canIpa && showingIpa ? ai.ipa : termText) + "</button>";
+      html += '  <button type="button" class="' + titleCls + '" data-lqt-action="toggle-parent">' + escapeHtml(displayTitle) + "</button>";
       html += '  <div class="lqt-header-actions">';
-      html += '    <button type="button" class="lqt-bare-btn lqt-audio-btn" data-lqt-action="audio" aria-label="Play audio">' + ICONS.speaker + "</button>";
-      html += '    <button type="button" class="lqt-bare-btn lqt-expand-btn" data-lqt-action="expand" aria-label="Expand dictionary">' + ICONS.expand + "</button>";
+      if (pages.length > 1) {
+        const hdrSafeIdx = Math.max(0, Math.min(pages.length - 1, activePageIdx));
+        html += '    <button type="button" class="lqt-sense-pill" data-lqt-action="next-page" aria-label="Sense ' + (hdrSafeIdx + 1) + ' of ' + pages.length + '. Tap for next.">' + (hdrSafeIdx + 1) + "/" + pages.length + "</button>";
+      }
+      if (effIpa) {
+        html += '    <button type="button" class="lqt-ipa-btn' + (showingIpa ? " is-active" : "") + '" data-lqt-action="toggle-ipa" aria-label="Toggle IPA pronunciation">IPA</button>';
+      }
+      const audioPlayingCls = isAudioActivelyPlaying(showingParent && effParents.length > 0 ? effParents[showingParentIdx % effParents.length] : termText) ? " is-playing" : "";
+      html += '    <button type="button" class="lqt-bare-btn lqt-audio-btn' + audioPlayingCls + '" data-lqt-action="audio" aria-label="Play audio">' + ICONS.speaker + "</button>";
       html += '    <button type="button" class="lqt-bare-btn lqt-close-btn" data-lqt-action="close" aria-label="Close">' + ICONS.close + "</button>";
       html += "  </div>";
       html += "</div>";
 
-      // Swipeable Body (multi-sense side-by-side carousel: translation + definition)
+      let tagsInlineHtml = "";
+      for (let j = 0; j < tags.length; j++) {
+        tagsInlineHtml += '<span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
+      }
+
+      // Swipeable Body (multi-sense side-by-side carousel: translation + tags + definition)
       const slideList = (Array.isArray(pages) && pages.length > 0)
         ? pages
-        : [{ ai: ai, translation: savedTrans, loading: pageLoading }];
+        : [{ ai: ai, translation: savedTrans, loading: pageLoading, error: "" }];
       const safeIdx = Math.max(0, Math.min(slideList.length - 1, activePageIdx));
 
       html += '<div class="lqt-swipe-viewport">';
-      html += '<div class="lqt-overscroll-add" aria-hidden="true">' + ICONS.plus + "</div>";
-      html += '<div class="lqt-body lqt-swipe-track" style="transform: translate3d(' + (-safeIdx * 100) + '%, 0, 0);">';
+      html += renderMagneticEdgeHtml("lqt-mag-edge");
+      html += '<div class="lqt-body lqt-swipe-track" style="transform: translate3d(' + slideOffsetCss(safeIdx) + ', 0, 0);">';
       for (let pi = 0; pi < slideList.length; pi++) {
         const sp = slideList[pi] || {};
         const spAi = sp.ai || null;
         const spLoading = Boolean(sp.loading);
+        const spError = cleanZws(sp.error || "");
         const spTrans = cleanZws(sp.translation);
         const spAiTrans = (spAi && Array.isArray(spAi.translations)) ? spAi.translations.slice(0, 3) : [];
         const spBriefDef = (spAi && spAi.contextual_meaning) ? cleanZws(spAi.contextual_meaning) : "";
 
         html += '  <div class="lqt-sense-slide">';
         if (spTrans) {
-          html += '    <div class="lqt-translation">' + escapeHtml(spTrans).replace(/\n/g, "<br>") + "</div>";
+          html += '    <div class="lqt-trans-row">';
+          html += '      <div class="lqt-translation">' + escapeHtml(spTrans).replace(/\n/g, " · ") + "</div>";
+          if (tagsInlineHtml) html += tagsInlineHtml;
+          html += "    </div>";
         } else if (spAiTrans.length > 0 && !spLoading) {
           html += '    <div class="lqt-suggest-line">';
           for (let i = 0; i < spAiTrans.length; i++) {
@@ -3924,13 +5618,28 @@
             html += '        <span>' + escapeHtml(sug) + '</span><span class="lqt-tc-badge">+</span>';
             html += "      </button>";
           }
+          if (tagsInlineHtml) html += tagsInlineHtml;
           html += "    </div>";
         } else if (spLoading) {
           html += '    <div class="lqt-shimmer lqt-shimmer-line"></div>';
+        } else if (tagsInlineHtml) {
+          html += '    <div class="lqt-trans-row">' + tagsInlineHtml + "</div>";
         }
 
-        // Brief definition + Thumbnail
-        if (spBriefDef || t.image_url || spLoading) {
+        // Brief definition + Thumbnail (or clear Error + Retry state)
+        if (!spLoading && !spBriefDef && spAiTrans.length === 0 && (spError || !spAi)) {
+          html += '    <div class="lqt-def-row">';
+          html += '      <div class="lqt-def-col">';
+          html += '        <div class="lqt-error-box">';
+          html += '          <span class="lqt-error-msg">' + escapeHtml(spError || "Couldn't load AI definition") + "</span>";
+          html += '          <button type="button" class="lqt-retry-btn" data-lqt-action="retry-ai">' + ICONS.refresh + "<span>Retry</span></button>";
+          html += "        </div>";
+          html += "      </div>";
+          if (t.image_url) {
+            html += '      <img class="lqt-thumb" src="' + escapeHtml(t.image_url) + '" data-lqt-action="zoom-image" alt="Term image">';
+          }
+          html += "    </div>";
+        } else if (spBriefDef || t.image_url || spLoading) {
           html += '    <div class="lqt-def-row">';
           html += '      <div class="lqt-def-col">';
           if (spBriefDef && !spLoading) {
@@ -3950,26 +5659,6 @@
       html += "</div>";
       html += "</div>";
 
-      // Sense pagination dots (centered, only when 2+ senses)
-      if (pages.length > 1) {
-        html += '<div class="lqt-dots" role="tablist" aria-label="Word senses">';
-        for (let pi = 0; pi < pages.length; pi++) {
-          html += '  <button type="button" class="lqt-dot' + (pi === safeIdx ? " is-active" : "") + '" data-lqt-action="go-page" data-page-idx="' + pi + '" aria-label="Sense ' + (pi + 1) + '" aria-selected="' + (pi === safeIdx ? "true" : "false") + '"></button>';
-        }
-        html += "</div>";
-      }
-
-      // Tags row (full width, up to 2 rows)
-      if (tags.length > 0) {
-        html += '<div class="lqt-tags-row">';
-        html += '  <div class="lqt-tags-list">';
-        for (let j = 0; j < tags.length; j++) {
-          html += '    <span class="lqt-tag-pill">' + escapeHtml(tags[j]) + "</span>";
-        }
-        html += "  </div>";
-        html += "</div>";
-      }
-
       // 7 Status circles
       html += '<div class="lqt-footer">';
       html += renderStatusCirclesHtml(t.status, 'data-lqt-action="status"');
@@ -3982,20 +5671,9 @@
       if (swipeVp) {
         if (tipEl.style.display === "none" || !tipEl.style.display) {
           tipEl.style.visibility = "hidden";
-          tipEl.style.display = "block";
+          tipEl.style.display = "flex";
         }
         syncSwipeViewportHeight(swipeVp, safeIdx, false);
-        attachHorizontalSwipe(swipeVp, {
-          getTrack: function () { return swipeVp.querySelector(".lqt-swipe-track"); },
-          getCount: function () { return Math.max(1, pages.length); },
-          getIndex: function () { return activePageIdx; },
-          canOverscrollCreate: function () {
-            return Boolean(currentTerm && (sensesLoaded || pages.length > 0) && !pages.some(function (p) { return p && p.loading; }));
-          },
-          getOverscrollIndicator: function () { return swipeVp.querySelector(".lqt-overscroll-add"); },
-          onOverscrollCreate: function () { addNewSensePage({ fromSwipe: true }); },
-          onChange: function (nextIdx) { goToPage(nextIdx); }
-        });
       }
 
       if (activeEl && activeEl.isConnected) positionNear(activeEl);
@@ -4004,6 +5682,94 @@
         void tipEl.offsetWidth;
         tipEl.classList.add("lqt-snap-in");
       }
+    }
+
+    function loadInteractiveSenses(myReq, cleanText, sentence, lid, lname) {
+      fetchTermSenses(cleanText, sentence, lid).then(function (res) {
+        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+        if (res && Array.isArray(res.senses) && res.senses.length > 0) {
+          pages = res.senses;
+          activePageIdx = res.match_index >= 0 ? res.match_index : 0;
+          applyLegacyFallbackToPages(pages, currentTerm ? currentTerm.translation : "");
+          sensesLoaded = true;
+          aiLoading = false;
+          const activeP = getActivePage();
+          currentAi = activeP ? activeP.ai : null;
+          if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+            pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+          }
+          renderInteractive(false);
+          return;
+        }
+        if (res && res.error) {
+          aiLoading = false;
+          pages = [{
+            id: null,
+            term: cleanText,
+            context_hash: "",
+            lang_id: lid,
+            ai: null,
+            translation: cleanZws(currentTerm ? currentTerm.translation : ""),
+            context_sentence: sentence,
+            loading: false,
+            error: res.error
+          }];
+          activePageIdx = 0;
+          sensesLoaded = true;
+          currentAi = null;
+          renderInteractive(false);
+          return;
+        }
+        // No cached sense yet -> persist first sense immediately (skip_ai: true), then populate AI
+        const placeholder = {
+          id: null,
+          term: cleanText,
+          context_hash: "",
+          lang_id: lid,
+          ai: null,
+          translation: cleanZws(currentTerm ? currentTerm.translation : ""),
+          context_sentence: sentence,
+          loading: true,
+          error: ""
+        };
+        pages = [placeholder];
+        activePageIdx = 0;
+        sensesLoaded = true;
+        renderInteractive(false);
+        createTermSenseDetailed(cleanText, sentence, lid, lname, { skipAi: true }).then(function (cres) {
+          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+          if (!cres || !cres.sense || !cres.sense.id) {
+            aiLoading = false;
+            placeholder.loading = false;
+            placeholder.error = (cres && cres.error) || "Couldn't load AI definition";
+            currentAi = null;
+            renderInteractive(false);
+            return;
+          }
+          placeholder.id = cres.sense.id;
+          placeholder.context_hash = cres.sense.context_hash;
+          placeholder.context_sentence = cres.sense.context_sentence;
+          regenTermSenseDetailed(placeholder.id, cleanText, sentence, lname).then(function (rres) {
+            if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+            aiLoading = false;
+            placeholder.loading = false;
+            if (rres && rres.sense) {
+              placeholder.ai = rres.sense.ai;
+              placeholder.context_hash = rres.sense.context_hash;
+              placeholder.context_sentence = rres.sense.context_sentence;
+              placeholder.error = "";
+              currentAi = placeholder.ai || null;
+              if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+                pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+              }
+            } else {
+              placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
+              currentAi = null;
+            }
+            renderInteractive(false);
+          });
+        });
+      });
     }
 
     function openInteractive(opts) {
@@ -4035,6 +5801,8 @@
       activeEl = opts.anchorEl || null;
       openedAt = Date.now();
       showingIpa = false;
+      showingParent = false;
+      showingParentIdx = 0;
       pages = [];
       activePageIdx = 0;
       sensesLoaded = false;
@@ -4067,6 +5835,9 @@
       }
 
       renderInteractive(true);
+      if (getCachedAutoplay(lname)) {
+        playTtsAudio(cleanText, lname, tipEl.querySelector(".lqt-audio-btn"));
+      }
 
       // Parallel fetch 1: term_lookup_json
       fetchTermLookupJson({ termId: opts.termId, langId: lid, text: cleanText, force: !cachedTerm }).then(function (d) {
@@ -4083,56 +5854,8 @@
         renderInteractive(false);
       });
 
-      // Parallel fetch 2: Multi-sense lookup from ai_cache.db (no AI call if cached senses exist)
-      fetchTermSenses(cleanText, activeSentence, lid).then(function (res) {
-        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-        if (res && Array.isArray(res.senses) && res.senses.length > 0) {
-          pages = res.senses;
-          activePageIdx = res.match_index >= 0 ? res.match_index : 0;
-          applyLegacyFallbackToPages(pages, currentTerm.translation);
-          sensesLoaded = true;
-          aiLoading = false;
-          const activeP = getActivePage();
-          currentAi = activeP ? activeP.ai : null;
-          if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-            pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-          }
-          renderInteractive(false);
-        } else {
-          // No cached sense yet -> create first sense via Gemini
-          const placeholder = {
-            id: null,
-            term: cleanText,
-            context_hash: "",
-            lang_id: lid,
-            ai: null,
-            translation: cleanZws(currentTerm.translation),
-            context_sentence: activeSentence,
-            loading: true
-          };
-          pages = [placeholder];
-          activePageIdx = 0;
-          sensesLoaded = true;
-          renderInteractive(false);
-          createTermSenseApi(cleanText, activeSentence, lid, lname).then(function (sense) {
-            if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-            aiLoading = false;
-            if (sense) {
-              sense.translation = placeholder.translation || sense.translation || "";
-              pages = [sense];
-              activePageIdx = 0;
-              currentAi = sense.ai || null;
-              if (currentAi && currentAi.part_of_speech && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-                pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-              }
-            } else {
-              placeholder.loading = false;
-              currentAi = null;
-            }
-            renderInteractive(false);
-          });
-        }
-      });
+      // Parallel fetch 2: Multi-sense lookup from ai_cache.db (with timeout & error state)
+      loadInteractiveSenses(myReq, cleanText, activeSentence, lid, lname);
     }
 
     function handleMobileWordTap(wordEl) {
@@ -4207,8 +5930,9 @@
         });
     }
 
-    function expandToCard(initialDrawer) {
+    function expandToCard(initialDrawer, opts) {
       if (!currentTerm) return;
+      const o = opts || {};
       const payload = {
         termData: Object.assign({}, currentTerm),
         termId: currentTerm.id,
@@ -4222,9 +5946,14 @@
         sentence: activeSentence,
         anchorEl: activeEl
       };
-      // Keep video paused and selection border visible while transitioning to Expanded Floating Card!
-      hide({ resume: false, keepSelection: true });
-      window.LuteMobileTermCard.open(payload, { initialDrawer: initialDrawer || null });
+      // Keep video paused, selection border visible, and any playing audio alive when expanding
+      hide({ resume: false, keepSelection: true, keepScrim: Boolean(o.keepScrim), keepAudio: true });
+      window.LuteMobileTermCard.open(payload, {
+        initialDrawer: initialDrawer || null,
+        initialScrimOpacity: typeof o.scrimOpacity === "number" ? o.scrimOpacity : undefined,
+        skipAutoplay: true
+      });
+      if (o.keepScrim) hideDragScrim(false);
     }
 
     function scheduleHover(wordEl) {
@@ -4303,22 +6032,121 @@
         e.preventDefault();
         const action = btn.getAttribute("data-lqt-action");
 
-        if (action === "toggle-ipa") {
-          if (currentTerm && isShowIpaEnabled() && isShortForIpa(currentTerm.text) && currentAi && currentAi.ipa) {
-            showingIpa = !showingIpa;
+        if (action === "toggle-parent") {
+          if (!currentTerm) return;
+          const activeP = getActivePage();
+          const pageAi = activeP ? activeP.ai : currentAi;
+          const effParents = getTipEffectiveParents(currentTerm, pageAi);
+          if (showingIpa) {
+            showingIpa = false;
             renderInteractive(false);
+            return;
           }
+          if (effParents.length === 0) return;
+          if (!showingParent) {
+            showingParent = true;
+            showingParentIdx = 0;
+          } else if (showingParentIdx + 1 < effParents.length) {
+            showingParentIdx += 1;
+          } else {
+            showingParent = false;
+            showingParentIdx = 0;
+          }
+          renderInteractive(false);
+          return;
+        }
+        if (action === "toggle-ipa") {
+          if (!currentTerm) return;
+          const activeP = getActivePage();
+          const pageAi = activeP ? activeP.ai : currentAi;
+          const effIpa = getTipEffectiveIpa(currentTerm, pageAi);
+          if (!effIpa) return;
+          showingParent = false;
+          showingParentIdx = 0;
+          showingIpa = !showingIpa;
+          renderInteractive(false);
           return;
         }
         if (action === "audio") {
-          if (currentTerm) playTtsAudio(currentTerm.text, currentTerm.language_name, btn);
+          if (!currentTerm) return;
+          const activeP = getActivePage();
+          const pageAi = activeP ? activeP.ai : currentAi;
+          const effParents = getTipEffectiveParents(currentTerm, pageAi);
+          const spoken = (showingParent && effParents.length > 0)
+            ? effParents[showingParentIdx % effParents.length]
+            : currentTerm.text;
+          playTtsAudio(spoken, currentTerm.language_name, btn);
           return;
         }
         if (action === "expand") { expandToCard(null); return; }
         if (action === "close") { hide({ resume: true }); return; }
         if (action === "open-tags") { expandToCard("tags"); return; }
         if (action === "go-page") { goToPage(parseInt(btn.getAttribute("data-page-idx"), 10)); return; }
+        if (action === "next-page") {
+          if (Array.isArray(pages) && pages.length > 1) {
+            goToPage((activePageIdx + 1) % pages.length);
+          }
+          return;
+        }
         if (action === "add-sense") { addNewSensePage(); return; }
+        if (action === "retry-ai" && currentTerm) {
+          haptic(8);
+          const myReq = activeRequestId;
+          const curPage = getActivePage();
+          if (curPage && curPage.id) {
+            curPage.loading = true;
+            curPage.error = "";
+            aiLoading = true;
+            renderInteractive(false);
+            regenTermSenseDetailed(
+              curPage.id,
+              cleanZws(currentTerm.text),
+              activeSentence || curPage.context_sentence,
+              currentTerm.language_name || getBookLangName()
+            ).then(function (rres) {
+              if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+              curPage.loading = false;
+              aiLoading = pages.some(function (p) { return p && p.loading; });
+              if (rres && rres.sense) {
+                curPage.ai = rres.sense.ai;
+                curPage.context_hash = rres.sense.context_hash;
+                curPage.context_sentence = rres.sense.context_sentence;
+                curPage.error = "";
+                if (pages[activePageIdx] === curPage) {
+                  currentAi = curPage.ai || null;
+                  if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
+                    pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+                  }
+                }
+              } else {
+                curPage.error = (rres && rres.error) || "Couldn't load AI definition";
+                if (pages[activePageIdx] === curPage) currentAi = null;
+              }
+              renderInteractive(false);
+            });
+            return;
+          }
+          const newReq = ++fetchSeq;
+          activeRequestId = newReq;
+          aiLoading = true;
+          currentAi = null;
+          pages = [{
+            id: null,
+            term: cleanZws(currentTerm.text),
+            context_hash: "",
+            lang_id: currentTerm.lang_id || getBookLangId(),
+            ai: null,
+            translation: cleanZws(currentTerm.translation),
+            context_sentence: activeSentence,
+            loading: true,
+            error: ""
+          }];
+          activePageIdx = 0;
+          sensesLoaded = false;
+          renderInteractive(false);
+          loadInteractiveSenses(newReq, cleanZws(currentTerm.text), activeSentence, currentTerm.lang_id || getBookLangId(), currentTerm.language_name || getBookLangName());
+          return;
+        }
         if (action === "zoom-image") {
           if (currentTerm && currentTerm.image_url) openLightbox(currentTerm.image_url);
           return;
@@ -4390,6 +6218,432 @@
           });
         }
       });
+      // Horizontal sense swipe & magnetic overscroll '+' strictly on mini-tooltip status bar (.lqt-footer)
+      (function bindTipFooterSenseSwipe() {
+        let dragging = false;
+        let locked = null;
+        let startX = 0;
+        let startY = 0;
+        let lastMoveX = 0;
+        let lastMoveTime = 0;
+        let velocityX = 0;
+        let lastDx = 0;
+        let activePointerId = null;
+        let suppressClickUntil = 0;
+        let overscrollArmed = false;
+
+        function getSwipeVp() {
+          return tipEl ? tipEl.querySelector(".lqt-swipe-viewport") : null;
+        }
+
+        function getTrack() {
+          const vp = getSwipeVp();
+          return vp ? vp.querySelector(".lqt-swipe-track") : null;
+        }
+
+        function getEdgeEl() {
+          const vp = getSwipeVp();
+          return vp ? vp.querySelector(".lqt-mag-edge") : null;
+        }
+
+        function restoreSlideOpacity() {
+          const vp = getSwipeVp();
+          if (!vp) return;
+          const slides = vp.querySelectorAll(".lqt-sense-slide");
+          for (let i = 0; i < slides.length; i++) slides[i].style.opacity = "";
+        }
+
+        function canCreateSense() {
+          return Boolean(
+            currentTerm &&
+            (sensesLoaded || pages.length > 0) &&
+            !pages.some(function (p) { return p && p.loading; })
+          );
+        }
+
+        function onTouchMove(ev) {
+          if (!dragging || !ev.touches || ev.touches.length !== 1) return;
+          const dx = ev.touches[0].clientX - startX;
+          const dy = ev.touches[0].clientY - startY;
+          if (locked === "h") {
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
+          if (locked === null && (Math.abs(dx) >= 6 || Math.abs(dy) >= 6)) {
+            if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+              locked = "h";
+              suppressClickUntil = Date.now() + 260;
+              if (ev.cancelable) ev.preventDefault();
+            } else if (Math.abs(dy) >= 8) {
+              locked = "v";
+              finish(false);
+            }
+          }
+        }
+
+        function onMove(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (locked === null) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+              locked = "h";
+              suppressClickUntil = Date.now() + 260;
+            } else {
+              locked = "v";
+              finish(false);
+              return;
+            }
+          }
+          if (locked !== "h") return;
+          suppressClickUntil = Date.now() + 260;
+
+          const count = Math.max(1, Array.isArray(pages) ? pages.length : 1);
+          const idx = Math.max(0, Math.min(count - 1, activePageIdx));
+          const allowCreate = canCreateSense();
+
+          const now = Date.now();
+          const dt = Math.max(1, now - lastMoveTime);
+          velocityX = (ev.clientX - lastMoveX) / dt;
+          lastMoveX = ev.clientX;
+          lastMoveTime = now;
+
+          let effDx = dx;
+          const atLeftEdge = idx === 0 && dx > 0;
+          const atRightEdge = idx >= count - 1 && dx < 0;
+          const vp = getSwipeVp();
+          const edgeEl = getEdgeEl();
+
+          if (atRightEdge && allowCreate) {
+            const pull = Math.abs(dx);
+            const damped = Math.min(80, pull * 0.44);
+            effDx = -damped;
+            const armThreshold = 46;
+            const progress = Math.min(1, damped / armThreshold);
+            const armed = damped >= armThreshold;
+            updateMagneticEdge(edgeEl, progress, armed);
+            if (armed && !overscrollArmed) haptic(8);
+            overscrollArmed = armed;
+            if (vp) {
+              const slides = vp.querySelectorAll(".lqt-sense-slide");
+              const activeSlide = slides && slides[idx] ? slides[idx] : null;
+              if (activeSlide) {
+                const dimOp = progress > 0.45 ? Math.max(0.72, 1 - (progress - 0.45) * 0.50) : 1;
+                activeSlide.style.opacity = dimOp < 0.99 ? dimOp.toFixed(2) : "";
+              }
+            }
+          } else {
+            overscrollArmed = false;
+            resetMagneticEdge(edgeEl);
+            restoreSlideOpacity();
+            if (atLeftEdge || atRightEdge) {
+              effDx = count <= 1 ? 0 : dx * 0.24;
+            }
+          }
+
+          lastDx = effDx;
+          const track = getTrack();
+          if (track) {
+            const step = ((vp && vp.offsetWidth) || 260) + SLIDE_GAP_PX;
+            const basePx = -idx * step;
+            track.style.transition = "none";
+            track.style.transform = "translate3d(" + (basePx + effDx).toFixed(1) + "px, 0, 0)";
+          }
+        }
+
+        function finish(commit) {
+          const wasLockedH = locked === "h";
+          const wasArmed = overscrollArmed;
+          dragging = false;
+          activePointerId = null;
+          overscrollArmed = false;
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          window.removeEventListener("pointercancel", onCancel, true);
+          window.removeEventListener("touchmove", onTouchMove, true);
+          resetMagneticEdge(getEdgeEl());
+          restoreSlideOpacity();
+          if (!wasLockedH) return;
+
+          suppressClickUntil = Date.now() + 220;
+          const count = Math.max(1, Array.isArray(pages) ? pages.length : 1);
+          const idx = Math.max(0, Math.min(count - 1, activePageIdx));
+          const track = getTrack();
+
+          if (commit && wasArmed) {
+            if (track) {
+              track.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+              track.style.transform = "translate3d(" + slideOffsetCss(idx) + ", 0, 0)";
+            }
+            haptic(14);
+            addNewSensePage({ fromSwipe: true });
+            return;
+          }
+
+          if (!commit) {
+            if (track) {
+              track.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+              track.style.transform = "translate3d(" + slideOffsetCss(idx) + ", 0, 0)";
+            }
+            return;
+          }
+
+          const threshold = 36;
+          const isQuickFlick = Math.abs(velocityX) > 0.30 && Math.abs(lastDx) > 16;
+          let nextIdx = idx;
+          if (count > 1 && (Math.abs(lastDx) > threshold || isQuickFlick)) {
+            if (lastDx < 0 && idx < count - 1) nextIdx = idx + 1;
+            else if (lastDx > 0 && idx > 0) nextIdx = idx - 1;
+          }
+
+          if (nextIdx !== idx) {
+            goToPage(nextIdx);
+          } else if (track) {
+            track.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+            track.style.transform = "translate3d(" + slideOffsetCss(idx) + ", 0, 0)";
+          }
+        }
+
+        function onUp(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          finish(true);
+        }
+
+        function onCancel(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          finish(false);
+        }
+
+        tipEl.addEventListener("pointerdown", function (e) {
+          if (e.button && e.button !== 0) return;
+          if (!isOpen || mode !== "touch") return;
+          const tgt = e.target;
+          if (!tgt || !tgt.closest || !tgt.closest(".lqt-footer")) return;
+          const canDrag = (Array.isArray(pages) && pages.length > 1) || canCreateSense();
+          if (!canDrag) return;
+          dragging = true;
+          locked = null;
+          overscrollArmed = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          lastMoveX = e.clientX;
+          lastMoveTime = Date.now();
+          velocityX = 0;
+          lastDx = 0;
+          activePointerId = e.pointerId;
+          window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+          window.addEventListener("pointerup", onUp, { capture: true, passive: true });
+          window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+          window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+        }, { passive: true });
+
+        tipEl.addEventListener("click", function (e) {
+          if (Date.now() < suppressClickUntil && e.target && e.target.closest && e.target.closest(".lqt-footer")) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }, true);
+      })();
+
+      // Free 2D drag on mini-tooltip anywhere except status bar (.lqt-footer), in window & Fullscreen modes
+      (function bindTipVerticalDrag() {
+        let dragging = false;
+        let moved = false;
+        let startX = 0;
+        let startY = 0;
+        let lastMoveY = 0;
+        let lastMoveTime = 0;
+        let velocityY = 0;
+        let lastDx = 0;
+        let lastDy = 0;
+        let thresholdHapticState = "none";
+        let lastScrimOpacity = 0;
+        let activePointerId = null;
+        let snapTimer = null;
+        let suppressClickUntil = 0;
+        let suggestStrip = null;
+
+        function resetTipTransform(animate) {
+          if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+          lastScrimOpacity = 0;
+          hideDragScrim(animate);
+          const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (!animate || reduceMotion) {
+            tipEl.style.transition = "";
+            tipEl.style.transform = "";
+            tipEl.style.opacity = "";
+            return;
+          }
+          tipEl.style.transition = "transform var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)), opacity 160ms ease";
+          tipEl.style.transform = "translate3d(0, 0, 0)";
+          tipEl.style.opacity = "1";
+          snapTimer = setTimeout(function () {
+            snapTimer = null;
+            tipEl.style.transition = "";
+            tipEl.style.transform = "";
+            tipEl.style.opacity = "";
+          }, 230);
+        }
+
+        function onTouchMove(ev) {
+          if (!dragging || !ev.touches || ev.touches.length !== 1) return;
+          if (moved) {
+            if (ev.cancelable) ev.preventDefault();
+            return;
+          }
+          const dx = ev.touches[0].clientX - startX;
+          const dy = ev.touches[0].clientY - startY;
+          if (Math.hypot(dx, dy) < 8) return;
+          if (suggestStrip && suggestStrip.scrollWidth > suggestStrip.clientWidth + 2 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+            finish(false);
+            return;
+          }
+          if (ev.cancelable) ev.preventDefault();
+        }
+
+        function onMove(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          if (!moved) {
+            if (Math.hypot(dx, dy) < 8) return;
+            if (suggestStrip && suggestStrip.scrollWidth > suggestStrip.clientWidth + 2 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+              finish(false);
+              return;
+            }
+            moved = true;
+            if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+            tipEl.classList.remove("lqt-snap-in");
+            tipEl.style.transition = "none";
+          }
+          const now = Date.now();
+          const dt = Math.max(1, now - lastMoveTime);
+          velocityY = (ev.clientY - lastMoveY) / dt;
+          lastMoveY = ev.clientY;
+          lastMoveTime = now;
+          lastDx = dx;
+          lastDy = dy;
+
+          const nextState = dy <= -48 ? "expand" : (dy >= 48 ? "close" : "none");
+          if (nextState !== "none" && nextState !== thresholdHapticState) {
+            haptic(4);
+          }
+          thresholdHapticState = nextState;
+
+          if (dy < 0) {
+            // Upward drag: free 2D follow + subtle scale at threshold + progressive scrim
+            const scaleStr = dy <= -48 ? " scale(1.02)" : "";
+            tipEl.style.transform = "translate3d(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px, 0)" + scaleStr;
+            tipEl.style.opacity = "";
+            const scrim = ensureDragScrim();
+            scrim.style.display = "block";
+            scrim.style.transition = "none";
+            lastScrimOpacity = Math.min(1, Math.abs(dy) / 110);
+            scrim.style.opacity = String(lastScrimOpacity.toFixed(2));
+          } else {
+            // Downward drag: free 2D follow at full opacity -> Close tooltip on release
+            tipEl.style.transform = "translate3d(" + dx.toFixed(1) + "px, " + dy.toFixed(1) + "px, 0)";
+            tipEl.style.opacity = "";
+            lastScrimOpacity = 0;
+            hideDragScrim(false);
+          }
+        }
+
+        function finish(commit) {
+          const wasMoved = moved;
+          const prevThresholdState = thresholdHapticState;
+          dragging = false;
+          moved = false;
+          activePointerId = null;
+          suggestStrip = null;
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          window.removeEventListener("pointercancel", onCancel, true);
+          window.removeEventListener("touchmove", onTouchMove, true);
+          if (!wasMoved) return;
+
+          suppressClickUntil = Date.now() + 220;
+          if (!commit) {
+            resetTipTransform(true);
+            return;
+          }
+
+          if (lastDy <= -48 || (velocityY < -0.32 && lastDy <= -18)) {
+            if (prevThresholdState !== "expand") haptic(4);
+            const scrimOp = lastScrimOpacity;
+            lastScrimOpacity = 0;
+            tipEl.style.transition = "";
+            tipEl.style.transform = "";
+            tipEl.style.opacity = "";
+            expandToCard(null, { keepScrim: scrimOp > 0, scrimOpacity: scrimOp > 0 ? scrimOp : undefined });
+            return;
+          }
+
+          if (lastDy >= 48 || (velocityY > 0.32 && lastDy >= 18)) {
+            if (prevThresholdState !== "close") haptic(4);
+            lastScrimOpacity = 0;
+            hideDragScrim(false);
+            const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (reduceMotion) {
+              hide({ resume: true });
+              return;
+            }
+            tipEl.style.transition = "transform 135ms var(--lute-ease-exit, cubic-bezier(0.4, 0, 1, 1)), opacity 80ms ease 55ms";
+            tipEl.style.transform = "translate3d(" + lastDx.toFixed(1) + "px, " + (lastDy + 40).toFixed(1) + "px, 0) scale(0.96)";
+            tipEl.style.opacity = "0";
+            snapTimer = setTimeout(function () {
+              snapTimer = null;
+              hide({ resume: true });
+            }, 140);
+            return;
+          }
+
+          resetTipTransform(true);
+        }
+
+        function onUp(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          finish(true);
+        }
+
+        function onCancel(ev) {
+          if (!dragging || ev.pointerId !== activePointerId) return;
+          finish(false);
+        }
+
+        tipEl.addEventListener("pointerdown", function (e) {
+          if (e.button && e.button !== 0) return;
+          if (!isOpen || mode !== "touch") return;
+          const tgt = e.target;
+          if (!tgt || !tgt.closest) return;
+          if (tgt.closest(".lqt-footer")) return;
+          suggestStrip = tgt.closest(".lqt-suggest-line, .lqt-trans-row") || null;
+          dragging = true;
+          moved = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          lastMoveY = e.clientY;
+          lastMoveTime = Date.now();
+          velocityY = 0;
+          lastDx = 0;
+          lastDy = 0;
+          thresholdHapticState = "none";
+          lastScrimOpacity = 0;
+          activePointerId = e.pointerId;
+          window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+          window.addEventListener("pointerup", onUp, { capture: true, passive: true });
+          window.addEventListener("pointercancel", onCancel, { capture: true, passive: true });
+          window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+        }, { passive: true });
+
+        tipEl.addEventListener("click", function (e) {
+          if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }, true);
+      })();
     }
 
     document.addEventListener("pointerdown", function (e) {
