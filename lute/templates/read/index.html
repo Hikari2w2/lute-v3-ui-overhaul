@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
 
 {% block title %}Reading &quot;{{ html_title }}&quot;{% endblock %}
+{% block preloadassets %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Rubik:wght@400;600&family=Open+Sans:wght@400&family=Literata:wght@400&family=Spectral:wght@400&family=Lora:wght@400&family=Poppins:wght@400&family=Inter:wght@400&family=Bodoni+Moda:wght@400&family=Lexend:wght@400&display=swap">
+{% endblock %}
 {% block body_class %}{% if has_media %}has-media-book{% elif book.audio_filename %}has-classic-audio{% endif %}{% endblock %}
 
 {% block body %}

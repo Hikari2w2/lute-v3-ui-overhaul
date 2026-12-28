@@ -26,15 +26,36 @@
         if (localStorage.getItem('lute_mobile_blur') === '0') {
           document.documentElement.classList.add('lute-no-blur');
         }
+        var rwFontAliases = { serif: 'literata', clean: 'inter' };
         var rwFonts = {
-          system: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-          serif: "Literata, Georgia, 'Noto Serif', 'Times New Roman', serif",
-          clean: "Inter, Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
-          mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace"
+          dmsans: { family: "'DM Sans', sans-serif", weight: '400' },
+          dmsans_bold: { family: "'DM Sans', sans-serif", weight: '600' },
+          rubik: { family: "'Rubik', sans-serif", weight: '400' },
+          rubik_bold: { family: "'Rubik', sans-serif", weight: '600' },
+          system: { family: "system-ui, -apple-system, Roboto, sans-serif", weight: '400' },
+          system_bold: { family: "system-ui, -apple-system, Roboto, sans-serif", weight: '600' },
+          opensans: { family: "'Open Sans', sans-serif", weight: '400' },
+          literata: { family: "'Literata', Georgia, serif", weight: '400' },
+          spectral: { family: "'Spectral', Georgia, serif", weight: '400' },
+          lora: { family: "'Lora', Georgia, serif", weight: '400' },
+          poppins: { family: "'Poppins', sans-serif", weight: '400' },
+          inter: { family: "'Inter', sans-serif", weight: '400' },
+          bodoni: { family: "'Bodoni Moda', Georgia, serif", weight: '400' },
+          lexend: { family: "'Lexend', sans-serif", weight: '400' },
+          mono: { family: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace", weight: '400' }
         };
-        var rwFontKey = localStorage.getItem('lute_reader_window_font');
+        var rwFontRaw = localStorage.getItem('lute_reader_window_font');
+        var rwFontKey = rwFontRaw && Object.prototype.hasOwnProperty.call(rwFontAliases, rwFontRaw)
+          ? rwFontAliases[rwFontRaw]
+          : rwFontRaw;
         if (rwFontKey && Object.prototype.hasOwnProperty.call(rwFonts, rwFontKey)) {
-          document.documentElement.style.setProperty('--reader-window-font', rwFonts[rwFontKey]);
+          document.documentElement.setAttribute('data-reader-font', rwFontKey);
+          document.documentElement.style.setProperty('--reader-window-font', rwFonts[rwFontKey].family);
+          document.documentElement.style.setProperty('--reader-window-font-weight', rwFonts[rwFontKey].weight);
+        } else {
+          document.documentElement.removeAttribute('data-reader-font');
+          document.documentElement.style.removeProperty('--reader-window-font');
+          document.documentElement.style.removeProperty('--reader-window-font-weight');
         }
         var rwPadRaw = localStorage.getItem('lute_reader_window_pad_x');
         if (rwPadRaw !== null && rwPadRaw !== '') {
