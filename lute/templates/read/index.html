@@ -943,7 +943,7 @@
     const tgt = event.target;
     if (tgt.closest("#ai-global-settings-modal"))
       return;
-    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn") && !tgt.closest("#media-mob-menu-btn") && !tgt.closest("#reading-mob-menu-btn"))
+    if (!tgt.closest("#reading_menu") && !tgt.closest(".hamburger-btn") && !tgt.closest("#media-mob-menu-btn") && !tgt.closest("#reading-mob-menu-btn") && !tgt.closest("#audio-mob-menu-btn"))
       closeMenu();
     if (mediaTablet.matches && !document.body.classList.contains("media-fullscreen-active")) {
       if (window.LuteGlassPopup && !window.LuteGlassPopup.canCloseFromClickAway()) {

@@ -1540,6 +1540,10 @@
     let undoTimer = null;
     let pendingSenseCreate = null;
     let pendingParentHydration = null;
+    let pendingStubRestore = null;
+    let parentHydrationSeq = 0;
+    let openedAsUnknown = false;
+    let preLinkSnapshot = null;
     let sensePillPulseTimer = null;
     let senseFeedbackTimer = null;
     let panelNudgeTimer = null;
@@ -3001,17 +3005,173 @@
       }
     }
 
+    function clonePageForSnapshot(p) {
+      if (!p || typeof p !== "object") return null;
+      return Object.assign({}, p, {
+        ai: p.ai ? JSON.parse(JSON.stringify(p.ai)) : null,
+        _discardedByParent: false,
+        _deletedInDb: false
+      });
+    }
+
+    function capturePreLinkSnapshot() {
+      if (!openedAsUnknown || !state || preLinkSnapshot) return preLinkSnapshot;
+      const localPages = Array.isArray(pages)
+        ? pages.filter(function (p) { return p && (p.owner || "child") !== "parent"; }).map(clonePageForSnapshot).filter(Boolean)
+        : [];
+      const activeP = getActivePage();
+      let localActiveIdx = 0;
+      if (activeP && (activeP.owner || "child") !== "parent") {
+        const origIdx = pages.indexOf(activeP);
+        let count = 0;
+        for (let i = 0; i < origIdx; i++) {
+          if (pages[i] && (pages[i].owner || "child") !== "parent") count++;
+        }
+        localActiveIdx = Math.max(0, Math.min(localPages.length - 1, count));
+      }
+      preLinkSnapshot = {
+        pages: localPages,
+        activePageIdx: localActiveIdx,
+        hadLocalStub: localPages.length > 0,
+        aiData: aiData ? JSON.parse(JSON.stringify(aiData)) : null,
+        aiLoading: Boolean(aiLoading),
+        translation: state.translation || "",
+        legacyTranslation: state.legacyTranslation || "",
+        romanization: state.romanization || "",
+        pendingIpa: state.pendingIpa || "",
+        ipaDismissed: Boolean(state.ipaDismissed),
+        status: state.status,
+        statusUserChanged: Boolean(state.statusUserChanged),
+        image: state.image || "",
+        image_url: state.image_url || null,
+        pendingPosTag: state.pendingPosTag || "",
+        childStubEdited: Boolean(state.childStubEdited),
+        childTranslationDirty: Boolean(state.childTranslationDirty),
+        childImageDirty: Boolean(state.childImageDirty),
+        parentSenseDirty: Boolean(state.parentSenseDirty),
+        deletedStubs: []
+      };
+      return preLinkSnapshot;
+    }
+
+    function revertPreLinkSnapshot() {
+      if (!openedAsUnknown || !preLinkSnapshot || !state) return false;
+      const snap = preLinkSnapshot;
+      preLinkSnapshot = null;
+      parentHydrationSeq += 1;
+      pendingParentHydration = null;
+
+      const mySeq = reqSeq;
+      const deletedById = Object.create(null);
+      if (Array.isArray(snap.deletedStubs)) {
+        for (let d = 0; d < snap.deletedStubs.length; d++) {
+          const entry = snap.deletedStubs[d];
+          if (entry && entry.origId != null) {
+            deletedById[String(entry.origId)] = entry;
+          }
+        }
+      }
+
+      const restorePromises = [];
+      const restoredPages = Array.isArray(snap.pages)
+        ? snap.pages.map(function (p) {
+            const cp = clonePageForSnapshot(p);
+            if (!cp) return null;
+            if (cp.loading && !cp.ai) {
+              cp.loading = false;
+            }
+            if (cp.id != null && Object.prototype.hasOwnProperty.call(deletedById, String(cp.id))) {
+              const delEntry = deletedById[String(cp.id)];
+              cp.id = null;
+              const rp = Promise.resolve(delEntry.promise)
+                .catch(function () { return null; })
+                .then(function () {
+                  if (!delEntry.snapshot) return null;
+                  if (!isOpen || mySeq !== reqSeq || !state || state.sync_status || pages.indexOf(cp) === -1) {
+                    return null;
+                  }
+                  return restoreTermSenseApi(delEntry.snapshot).then(function (restored) {
+                    if (!restored || !restored.id) return null;
+                    if (!isOpen || mySeq !== reqSeq || !state || state.sync_status || pages.indexOf(cp) === -1) {
+                      deleteTermSenseApi(restored.id);
+                      return null;
+                    }
+                    cp.id = restored.id;
+                    if (restored.context_hash) cp.context_hash = restored.context_hash;
+                    if (restored.context_sentence && !cp.context_sentence) cp.context_sentence = restored.context_sentence;
+                    return cp;
+                  });
+                })
+                .catch(function () { return null; });
+              restorePromises.push(rp);
+            }
+            return cp;
+          }).filter(Boolean)
+        : [];
+
+      if (restorePromises.length > 0) {
+        const allRestore = Promise.all(restorePromises).then(function () {
+          if (pendingStubRestore === allRestore) pendingStubRestore = null;
+        });
+        pendingStubRestore = allRestore;
+      }
+
+      state.sync_status = false;
+      state.parent_data = null;
+      showingParent = false;
+      showingParentIdx = 0;
+      state.status = snap.status;
+      state.statusUserChanged = Boolean(snap.statusUserChanged);
+      state.translation = snap.translation || "";
+      state.legacyTranslation = snap.legacyTranslation || "";
+      state.romanization = snap.romanization || "";
+      state.pendingIpa = snap.pendingIpa || "";
+      state.ipaDismissed = Boolean(snap.ipaDismissed);
+      state.image = snap.image || "";
+      state.image_url = snap.image_url || null;
+      state.pendingPosTag = snap.pendingPosTag || "";
+      state.childStubEdited = Boolean(snap.childStubEdited);
+      state.childTranslationDirty = Boolean(snap.childTranslationDirty);
+      state.childImageDirty = Boolean(snap.childImageDirty);
+      state.parentSenseDirty = Boolean(snap.parentSenseDirty);
+
+      pages = restoredPages;
+      activePageIdx = restoredPages.length > 0
+        ? Math.max(0, Math.min(restoredPages.length - 1, Number(snap.activePageIdx) || 0))
+        : 0;
+      if (restoredPages.length > 0) {
+        syncActivePageToState();
+        state.translation = snap.translation || (restoredPages[activePageIdx] && restoredPages[activePageIdx].translation) || "";
+      } else {
+        aiData = snap.aiData ? JSON.parse(JSON.stringify(snap.aiData)) : null;
+        aiLoading = false;
+      }
+
+      renderNavTabs(false);
+      renderHeader();
+      renderEditorCol();
+      renderDictCol();
+      renderStatusCapsule();
+      if (cardEl) {
+        const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+        if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+      }
+      if (activeTab === "sentences") renderSentencesPanel();
+      return true;
+    }
+
     function hydrateSingleParentInheritance(parentText, opts) {
       const cleanParent = cleanZws(parentText);
       if (!state || !cleanParent) return Promise.resolve();
       const o = opts || {};
       if (o.pstatus != null) adoptParentStatusIfSafe(o.pstatus);
       const mySeq = reqSeq;
+      const myHydrationSeq = ++parentHydrationSeq;
       const childText = state.text;
       const childSent = state.sentence;
       const lid = state.lang_id;
       const p = fetchTermLookupJson({ langId: lid, text: cleanParent, force: true }).then(function (pd) {
-        if (!isOpen || mySeq !== reqSeq || !state || !pd || !pd.id) return;
+        if (!isOpen || mySeq !== reqSeq || myHydrationSeq !== parentHydrationSeq || !state || !state.sync_status || !pd || !pd.id) return;
         if (
           !Array.isArray(state.parents) ||
           state.parents.length !== 1 ||
@@ -3035,7 +3195,7 @@
           childLegacyImage: state.image || "",
           parentLegacyImage: pd.image || ""
         }).then(function (sres) {
-          if (!isOpen || mySeq !== reqSeq || !state) return;
+          if (!isOpen || mySeq !== reqSeq || myHydrationSeq !== parentHydrationSeq || !state || !state.sync_status) return;
           if (
             !Array.isArray(state.parents) ||
             state.parents.length !== 1 ||
@@ -3063,7 +3223,16 @@
               stub._discardedByParent = true;
               if (stub.id && !stub._deletedInDb) {
                 stub._deletedInDb = true;
-                deleteTermSenseApi(stub.id);
+                const deletedId = stub.id;
+                const snapRef = preLinkSnapshot;
+                const delEntry = { origId: deletedId, snapshot: null, promise: null };
+                delEntry.promise = deleteTermSenseApi(deletedId).then(function (dres) {
+                  if (dres && dres.deleted) delEntry.snapshot = dres.deleted;
+                  return dres;
+                });
+                if (snapRef && Array.isArray(snapRef.deletedStubs)) {
+                  snapRef.deletedStubs.push(delEntry);
+                }
               }
               pages = sortPagesHybrid(parentSenses);
             } else {
@@ -4780,6 +4949,8 @@
               showToast("Save failed (" + resp.status + "): " + detail, 2800);
               return;
             }
+            openedAsUnknown = false;
+            preLinkSnapshot = null;
             clearDirty();
             invalidateTermCaches();
             updateDomWordsAfterSave(res.term_id, res.status, wasNewMulti, res.affected_term_ids);
@@ -4793,7 +4964,10 @@
           });
       };
 
-      Promise.resolve(pendingParentHydration).catch(function () {}).then(finishSave);
+      Promise.all([
+        Promise.resolve(pendingParentHydration).catch(function () {}),
+        Promise.resolve(pendingStubRestore).catch(function () {})
+      ]).then(finishSave);
     }
 
     function performDelete() {
@@ -4904,6 +5078,9 @@
         state.sync_status = tgt.checked;
         markDirty("sync_status");
         if (tgt.checked) {
+          if (openedAsUnknown && !preLinkSnapshot) {
+            capturePreLinkSnapshot();
+          }
           if (state.pendingParent && (!Array.isArray(state.parents) || state.parents.length === 0)) {
             state.parents = [state.pendingParent];
             state.pendingParent = "";
@@ -4923,6 +5100,8 @@
           }
           renderHeader();
           renderEditorCol();
+        } else if (openedAsUnknown && preLinkSnapshot) {
+          revertPreLinkSnapshot();
         }
       } else if (tgt.matches('[data-role="manual-image-upload"]')) {
         const file = tgt.files && tgt.files[0];
@@ -5295,6 +5474,9 @@
         if (!hasTagCI(state.parents, p)) {
           state.parents.push(p);
           if (state.parents.length === 1) {
+            if (openedAsUnknown && !preLinkSnapshot) {
+              capturePreLinkSnapshot();
+            }
             state.sync_status = true;
             hydrateSingleParentInheritance(p, { pstatus: btn.getAttribute("data-pstatus") });
           } else {
@@ -5399,6 +5581,18 @@
       const o = opts || {};
       const mySeq = ++reqSeq;
       pendingParentHydration = null;
+      pendingStubRestore = null;
+      parentHydrationSeq += 1;
+      preLinkSnapshot = null;
+      const rawInitId = payload.termData?.id || payload.termId || null;
+      const rawInitStatus = Number(payload.termData?.status ?? payload.status ?? 0) || 0;
+      const rawInitParents = Array.isArray(payload.termData?.parents) ? payload.termData.parents : [];
+      const rawInitSync = Boolean(payload.termData?.sync_status);
+      openedAsUnknown = Boolean(
+        (!rawInitId || rawInitStatus === 0) &&
+        !rawInitSync &&
+        rawInitParents.length === 0
+      );
       if (!(o && o.skipAutoplay)) stopAudio();
       showingIpa = false;
       showingParent = false;
@@ -5553,6 +5747,15 @@
       // Refresh full lookup JSON if needed (guarantees all_tags, image_url, sync_status, parent_data)
       fetchTermLookupJson({ termId: state.id, langId: state.lang_id, text: state.text, force: !payload.termData }).then(function (d) {
         if (!isOpen || mySeq !== reqSeq || !d) return;
+        const dbIsUnknown = Boolean(
+          (!d.id || Number(d.status || 0) === 0) &&
+          !d.sync_status &&
+          (!Array.isArray(d.parents) || d.parents.length === 0)
+        );
+        if (!dbIsUnknown) {
+          openedAsUnknown = false;
+          preLinkSnapshot = null;
+        }
         state.id = d.id;
         if (!dirtyFields.text) state.text = d.text || state.text;
         state.lang_id = d.lang_id || state.lang_id;
@@ -5829,6 +6032,10 @@
       undoSenseData = null;
       pendingSenseCreate = null;
       pendingParentHydration = null;
+      pendingStubRestore = null;
+      parentHydrationSeq += 1;
+      openedAsUnknown = false;
+      preLinkSnapshot = null;
       if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
       if (sensePillPulseTimer) { clearTimeout(sensePillPulseTimer); sensePillPulseTimer = null; }
       clearNonTermSenseFeedback();
@@ -6373,7 +6580,8 @@
 
     function getSafeBounds(vh, pad) {
       let safeTop = pad;
-      let safeBottom = vh - pad;
+      const viewportBottom = vh - 10;
+      let dockTop = viewportBottom;
       const hdr = document.getElementById("reading-header");
       if (hdr) {
         try {
@@ -6398,11 +6606,16 @@
           if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) continue;
           const dr = d.getBoundingClientRect();
           if (dr.height > 20 && dr.top > vh * 0.5 && dr.top < vh) {
-            safeBottom = Math.min(safeBottom, Math.floor(dr.top) - 8);
+            dockTop = Math.min(dockTop, Math.floor(dr.top) - 8);
           }
         } catch (e) {}
       }
-      return { safeTop: safeTop, safeBottom: safeBottom };
+      return {
+        safeTop: safeTop,
+        dockTop: dockTop,
+        viewportBottom: viewportBottom,
+        safeBottom: dockTop
+      };
     }
 
     function positionNear(anchorEl) {
@@ -6428,26 +6641,40 @@
       let placedAbove = true;
       let top = 0;
       if (mode === "touch") {
-        const belowTop = rect.bottom + 10;
-        const aboveTop = rect.top - tipH - 10;
+        const gap = 10;
+        const belowTop = rect.bottom + gap;
+        const aboveTop = rect.top - tipH - gap;
         if (!inFs) {
           const bounds = getSafeBounds(vh, pad);
           const videoBottom = getVisibleVideoBottom(vh);
           const minTop = videoBottom > 0 ? Math.max(bounds.safeTop, videoBottom + 8) : bounds.safeTop;
-          const maxTop = Math.max(minTop, bounds.safeBottom - tipH);
+          const viewportBottom = bounds.viewportBottom;
+          const maxTop = Math.max(minTop, viewportBottom - tipH);
           const desiredBelow = Math.max(belowTop, minTop);
-          if (desiredBelow + tipH <= bounds.safeBottom) {
+          const wordCenterY = rect.top + (rect.height / 2);
+          const isMidUpper = wordCenterY <= vh * 0.58;
+          const fitsInViewportBelow = (desiredBelow + tipH <= viewportBottom);
+          const roomBelow = viewportBottom - Math.max(rect.bottom + gap, minTop);
+          const roomAbove = Math.min(rect.top - gap, viewportBottom) - minTop;
+
+          if (fitsInViewportBelow) {
             top = desiredBelow;
             placedAbove = false;
-          } else if (aboveTop >= minTop) {
+          } else if (isMidUpper && roomBelow >= roomAbove) {
+            top = Math.max(minTop, Math.min(maxTop, desiredBelow));
+            placedAbove = false;
+          } else if (aboveTop >= minTop && roomAbove > roomBelow) {
             top = aboveTop;
             placedAbove = true;
+          } else if (roomAbove > roomBelow) {
+            placedAbove = true;
+            top = Math.max(bounds.safeTop, Math.min(maxTop, aboveTop));
           } else {
-            const roomBelow = bounds.safeBottom - Math.max(rect.bottom, minTop);
-            const roomAbove = Math.min(rect.top, bounds.safeBottom) - minTop;
-            placedAbove = roomAbove > roomBelow;
-            top = placedAbove ? aboveTop : desiredBelow;
-            top = Math.max(minTop, Math.min(maxTop, top));
+            placedAbove = false;
+            top = Math.max(minTop, Math.min(maxTop, desiredBelow));
+          }
+          if (top < bounds.safeTop) {
+            top = bounds.safeTop;
           }
         } else {
           if (belowTop + tipH <= vh - pad) {
