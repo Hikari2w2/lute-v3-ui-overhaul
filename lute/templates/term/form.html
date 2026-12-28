@@ -1,5 +1,11 @@
 {% extends 'base.html' %}
 
+{% block body_class %}lute-term-form-page{% endblock %}
+
+{% block preloadassets %}
+<script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+{% endblock %}
+
 {% block header %}
 {% if term.language_id is none %}New Term{% else %}Edit Term{% endif %}
 {% endblock %}
@@ -23,55 +29,183 @@
 
 {% if term.language_id is none %}
 
+  <div id="term-new-sheet-backdrop" class="term-new-sheet-backdrop" hidden>
+    <div id="term-new-sheet" class="term-new-sheet" role="dialog" aria-modal="true" aria-labelledby="term-new-sheet-title">
+      <div class="term-new-sheet-header">
+        <h2 id="term-new-sheet-title">New term</h2>
+        <button type="button" id="term-new-sheet-close" class="term-new-sheet-close" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <form id="term-new-sheet-form" class="term-new-sheet-form">
+        <label class="term-new-field">
+          <span>Language</span>
+          <select id="term-new-lang" required></select>
+        </label>
+        <label class="term-new-field">
+          <span>Term</span>
+          <input id="term-new-text" type="text" placeholder="Enter word or expression..." autocomplete="off" required />
+        </label>
+        <div class="term-new-sheet-actions">
+          <button type="button" id="term-new-cancel" class="term-new-btn-secondary">Cancel</button>
+          <button type="submit" id="term-new-submit" class="term-new-btn-primary">Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
-    const dictTabsContainer = document.getElementById("dicttabs");
-    const loadDictsBtn = document.getElementById("load-dicts-btn");
-    const langSelect = document.getElementById("language_id");
-    const termField = document.getElementById("text");
-    let old_term = "";
-    let old_langid = 0;
+    const isDesktopTermForm = window.matchMedia('(min-width: 769px)').matches;
+    if (isDesktopTermForm) {
+      const dictTabsContainer = document.getElementById("dicttabs");
+      const loadDictsBtn = document.getElementById("load-dicts-btn");
+      const langSelect = document.getElementById("language_id");
+      const termField = document.getElementById("text");
+      let old_term = "";
+      let old_langid = 0;
 
-    const ALL_DICTS = {{ language_dicts | safe }};
-    LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
-    LookupButton.LANG_ID = 0;
-    LookupButton.TERM_DICTS = [];
+      const ALL_DICTS = {{ language_dicts | safe }};
+      LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
+      LookupButton.LANG_ID = 0;
+      LookupButton.TERM_DICTS = [];
 
-    loadDictsBtn.addEventListener("click", (e) => {
-      e.preventDefault();
+      if (loadDictsBtn) {
+        loadDictsBtn.addEventListener("click", (e) => {
+          e.preventDefault();
 
-      let selected_lang_id = langSelect.value;
-      if (selected_lang_id == 0 || !termField.value)
-        return;
+          let selected_lang_id = langSelect.value;
+          if (selected_lang_id == 0 || !termField.value)
+            return;
 
-      const lang_changed = selected_lang_id != old_langid;
-      const term_changed = termField.value != old_term;
-      if (lang_changed) {
-        // New language = new buttons, rebuild it all.
-        LookupButton.LANG_ID = selected_lang_id;
-        LookupButton.TERM_DICTS = ALL_DICTS[selected_lang_id].term;
-        createLookupButtons();
+          const lang_changed = selected_lang_id != old_langid;
+          const term_changed = termField.value != old_term;
+          if (lang_changed) {
+            // New language = new buttons, rebuild it all.
+            LookupButton.LANG_ID = selected_lang_id;
+            LookupButton.TERM_DICTS = ALL_DICTS[selected_lang_id].term;
+            createLookupButtons();
+          }
+          if (lang_changed || term_changed) {
+            // Refresh the tabs if needed.
+            LookupButton.LANG_ID = selected_lang_id;
+            loadDictionaries();
+          }
+
+          old_term = termField.value;
+          old_langid = selected_lang_id;
+        });
       }
-      if (lang_changed || term_changed) {
-        // Refresh the tabs if needed.
-        LookupButton.LANG_ID = selected_lang_id;
-        loadDictionaries();
-      }
+    } else {
+      document.addEventListener("DOMContentLoaded", function() {
+        let navigated = false;
+        function returnToTermIndex() {
+          if (navigated) return;
+          navigated = true;
+          if (window.LuteMobileBackNav && typeof window.LuteMobileBackNav.clearForNavigation === "function") {
+            window.LuteMobileBackNav.clearForNavigation();
+          }
+          window.location.href = "/term/index";
+        }
 
-      old_term = termField.value;
-      old_langid = selected_lang_id;
-      
-    })
+        const backdrop = document.getElementById("term-new-sheet-backdrop");
+        const srcLang = document.getElementById("language_id");
+        const destLang = document.getElementById("term-new-lang");
+        const textInp = document.getElementById("term-new-text");
+        if (srcLang && destLang) {
+          destLang.innerHTML = "";
+          Array.from(srcLang.options).forEach(function(opt) {
+            if (opt.value && String(opt.value) !== "0") {
+              const o = document.createElement("option");
+              o.value = opt.value;
+              o.textContent = opt.textContent;
+              if (opt.selected) o.selected = true;
+              destLang.appendChild(o);
+            }
+          });
+        }
+        if (backdrop) {
+          backdrop.hidden = false;
+          backdrop.classList.add("is-open");
+          document.body.classList.add("term-new-sheet-open");
+        }
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.push("term-new-sheet", returnToTermIndex);
+        }
+        setTimeout(function() { if (textInp) textInp.focus(); }, 60);
+
+        const closeBtn = document.getElementById("term-new-sheet-close");
+        const cancelBtn = document.getElementById("term-new-cancel");
+        if (closeBtn) closeBtn.addEventListener("click", returnToTermIndex);
+        if (cancelBtn) cancelBtn.addEventListener("click", returnToTermIndex);
+        if (backdrop) {
+          backdrop.addEventListener("click", function(e) {
+            if (e.target === backdrop) returnToTermIndex();
+          });
+        }
+        const form = document.getElementById("term-new-sheet-form");
+        if (form) {
+          form.addEventListener("submit", function(e) {
+            e.preventDefault();
+            const langId = destLang ? parseInt(destLang.value, 10) : 0;
+            const langName = destLang && destLang.selectedOptions && destLang.selectedOptions[0]
+              ? (destLang.selectedOptions[0].textContent || "").trim()
+              : "";
+            const text = textInp ? textInp.value.trim() : "";
+            if (!langId || !text) return;
+            if (backdrop) {
+              backdrop.classList.remove("is-open");
+              backdrop.hidden = true;
+              document.body.classList.remove("term-new-sheet-open");
+            }
+            if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.open === "function") {
+              window.LuteMobileTermCard.open(
+                { langId: langId, langName: langName, text: text },
+                { onClose: returnToTermIndex }
+              );
+            }
+          });
+        }
+      });
+    }
   </script>
 
 {% else %}
 
   <script>
-    const ALL_DICTS = {{ language_dicts | safe }};
-    LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
-    LookupButton.LANG_ID = $('#language_id').val();
-    LookupButton.TERM_DICTS = ALL_DICTS[LookupButton.LANG_ID].term;
-    createLookupButtons();
-    loadDictionaries();
+    const isDesktopTermForm = window.matchMedia('(min-width: 769px)').matches;
+    if (isDesktopTermForm) {
+      const ALL_DICTS = {{ language_dicts | safe }};
+      LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
+      LookupButton.LANG_ID = $('#language_id').val();
+      LookupButton.TERM_DICTS = ALL_DICTS[LookupButton.LANG_ID].term;
+      createLookupButtons();
+      loadDictionaries();
+    } else {
+      document.addEventListener("DOMContentLoaded", function() {
+        let navigated = false;
+        function returnToTermIndex() {
+          if (navigated) return;
+          navigated = true;
+          if (window.LuteMobileBackNav && typeof window.LuteMobileBackNav.clearForNavigation === "function") {
+            window.LuteMobileBackNav.clearForNavigation();
+          }
+          window.location.href = "/term/index";
+        }
+        if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.open === "function") {
+          window.LuteMobileTermCard.open(
+            {
+              termId: {{ term.id if term.id else 'null' }},
+              langId: {{ term.language_id }},
+              text: {{ (term.text or '') | tojson }},
+              status: {{ term.status or 1 }}
+            },
+            { onClose: returnToTermIndex }
+          );
+        } else {
+          returnToTermIndex();
+        }
+      });
+    }
   </script>
 
 {% endif %}

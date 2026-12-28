@@ -6,7 +6,7 @@
 |---|---|
 | `lute/static/js/media-sync.js` | Motor del reproductor unificado (YouTube + local), subtítulos/karaoke, Modo Podcast, Loop, Fullscreen, `forcePageJump` y dock móvil `#media-mobile-dock`. |
 | `lute/templates/media/_video_player.html` | Markup de `#media-sync-dock`, `#media-overlay-bar`, `#media-podcast-bar`, `#media-mobile-dock` y popover `#media-settings-popover` (2 vistas). |
-| `lute/templates/read/index.html` | Controladores globales de lectura: `#reading-header`, `LuteMobileBackNav`, `LuteGlassPopup`, `LuteQuickTooltip` y hooks de `LuteReadingSheet`. |
+| `lute/templates/read/index.html` | Controladores globales de lectura: `#reading-header`, `LuteGlassPopup`, `LuteQuickTooltip` y hooks de `LuteReadingSheet`. |
 | `lute/templates/read/term_form_base.html` | Pre-pintado síncrono (`<head>`) de tema, `data-fs-glass`, `data-fs-mobile` y `data-fs-layout` para eliminar parpadeo blanco. |
 | `lute/themes/css/Mantine_Dark.css` | Hoja maestra del lector (Claro/Oscuro): reproductor, Fullscreen, Term Form, `#reading_menu`, `LuteQuickTooltip`, alivio GPU Android y `html.lute-no-blur`. |
 | `lute/static/js/dict-tabs.js` | Pestañas de diccionario con claves estables (`ai` por defecto), persistencia en `localStorage` y supresión de `do_lookup()` sin término abierto. |
@@ -15,7 +15,7 @@
 | `lute/ai/routes.py` + `lute/ai/service.py` | API y persistencia de Diccionario IA, *senses* combinados padre/hijo (`list`/`pref`/`create`/`regen`/`update`/`move`/`delete`/`restore`), imágenes por acepción, `term_sense_prefs` y cierre seguro SQLite (`_connect_db`). |
 | `lute/templates/read/reading_menu.html` | Menú lateral PC (`> 980px`) y hoja fija expandida móvil (`<= 980px`, `LuteReadingSheet`, switch `Glass blur`, acceso `AI & Audio Settings`, grab-handle de cierre y 3 subvistas). |
 | `lute/templates/media/import.html` + `media-import.js` + `lute/media/{routes,service,transcribe}.py` + `manifest.json` + `sw.js` | Importador multimedia (YouTube 2 pasos, `.srt`/`.vtt`, `% Known`, transcripción IA Gemini/Deepgram, Server Library, Upload y PWA `share_target`). |
-| `lute/templates/base.html` + `lute/static/css/app_ui_overhaul.css` | Doble cortafuegos CSS (`is_reader_view`) y UI móvil fuera del lector (`<= 768px`, `body.lute-app-ui`, formularios, listados y `colvis`). |
+| `lute/templates/base.html` + `lute/static/js/mobile-back-nav.js` + `lute/static/css/app_ui_overhaul.css` | Doble cortafuegos CSS (`is_reader_view`), `LuteMobileBackNav` global y UI móvil fuera del lector (`<= 768px`, `body.lute-app-ui`, Terms overhaul con `#term-new-sheet`, formularios, listados y `colvis`). |
 | `lute/static/css/app_ui_desktop.css` | Shell global y rediseño de escritorio fuera del lector (`>= 769px`, `body.lute-app-ui`, Home/Archive, Terms, Settings y Stats). |
 | `lute/book/routes.py` + `lute/templates/book/edit.html` | Guard de `Edit book` para libros con `get_book_media(bookid)` (oculta `Audio file` e ignora subidas en `POST`) y limpieza sidecar al borrar libro. |
 
