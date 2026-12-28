@@ -3,6 +3,10 @@
 {% block title %}Terms{% endblock %}
 {% block header %}Terms{% endblock %}
 
+{% block preloadassets %}
+<script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+{% endblock %}
+
 {% block body %}
 
 <style>
@@ -27,22 +31,36 @@
   .term-action-dropdown.dropdown-open .term-action-content {
     display: block;
   }
+  @media (min-width: 769px) {
+    .term-filter-active-dot,
+    .term-actions-badge,
+    .term-action-icon,
+    .term-bulk-header,
+    .term-clear-filters-icon,
+    #term-new-sheet-backdrop {
+      display: none !important;
+    }
+  }
 </style>
 
 <div class="term-index-toolbar">
   <button type="button" id="showHideFiltersBtn" class="term-filter-toggle" aria-expanded="false" aria-controls="filterControls">
     <img id="showHideFilters" src="{{ url_for('static', filename='icn/plus-button.png') }}" alt="" />
     <span>Filters</span>
+    <span id="term-filter-active-dot" class="term-filter-active-dot" hidden aria-hidden="true"></span>
   </button>
 
   <div id="term_actions" class="term-action-dropdown" onmouseover="activate_term_actions();">
-    <button type="button" class="term-action-button">Actions</button>
+    <button type="button" class="term-action-button">
+      <span>Actions</span>
+      <span id="term-actions-badge" class="term-actions-badge" hidden>0</span>
+    </button>
     <div class="term-action-content">
-      <a href="/term/new">Create new</a>
-      <a id="term_action_bulk_edit" class="bulkActionLink" href="#" onclick="show_bulk_edit_form(event, this);">Bulk edit</a>
-      <a id="term_action_post_anki" href="#" onclick="post_anki(event);">Create Anki cards</a>
-      <a id="term_action_bulk_delete" class="bulkActionLink" href="#" onclick="bulk_delete(event);">Delete selected</a>
-      <a id="term_action_export_csv" href="#" onclick="export_csv(event);">Export CSV</a>
+      <a href="/term/new"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></span><span>Create new</span></a>
+      <a id="term_action_bulk_edit" class="bulkActionLink" href="#" onclick="show_bulk_edit_form(event, this);"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg></span><span>Bulk edit</span></a>
+      <a id="term_action_post_anki" href="#" onclick="post_anki(event);"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"></rect><line x1="7" y1="9" x2="17" y2="9"></line><line x1="7" y1="13" x2="13" y2="13"></line></svg></span><span>Create Anki cards</span></a>
+      <a id="term_action_bulk_delete" class="bulkActionLink" href="#" onclick="bulk_delete(event);"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></span><span>Delete selected</span></a>
+      <a id="term_action_export_csv" href="#" onclick="export_csv(event);"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span>Export CSV</span></a>
     </div>
   </div>
 </div>
@@ -103,11 +121,17 @@
       </td>
     </tr>
   </table>
-  <button id="clearFilters">Clear all</button>
+  <button type="button" id="clearFilters"><span class="term-clear-filters-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline></svg></span><span>Clear all</span></button>
   <br />
 </div>
 
 <div id="bulkEditDiv" class="actionDiv" style="display: none;">
+  <div class="term-bulk-header">
+    <span class="term-bulk-title">Bulk edit terms</span>
+    <button type="button" class="term-bulk-close-btn" onclick="hide_bulk_edit_form(); return false;" aria-label="Close">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
   <form id="term-form" name="term_bulk_form" method="POST" action="/term/bulk_edit_from_index">
     <div id="term-bulk-form-fields">
       {% include "term/_bulk_edit_form_fields.html" %}
@@ -137,9 +161,110 @@
   </thead>
 </table>
 
+<div id="term-new-sheet-backdrop" class="term-new-sheet-backdrop" hidden>
+  <div id="term-new-sheet" class="term-new-sheet" role="dialog" aria-modal="true" aria-labelledby="term-new-sheet-title">
+    <div class="term-new-sheet-header">
+      <h2 id="term-new-sheet-title">New term</h2>
+      <button type="button" id="term-new-sheet-close" class="term-new-sheet-close" aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+    <form id="term-new-sheet-form" class="term-new-sheet-form">
+      <label class="term-new-field">
+        <span>Language</span>
+        <select id="term-new-lang" required>
+          {% for langopt in language_options %}
+          {% if langopt[0] != 0 %}
+          <option value="{{ langopt[0] }}">{{ langopt[1] }}</option>
+          {% endif %}
+          {% endfor %}
+        </select>
+      </label>
+      <label class="term-new-field">
+        <span>Term</span>
+        <input id="term-new-text" type="text" placeholder="Enter word or expression..." autocomplete="off" required />
+      </label>
+      <div class="term-new-sheet-actions">
+        <button type="button" id="term-new-cancel" class="term-new-btn-secondary">Cancel</button>
+        <button type="submit" id="term-new-submit" class="term-new-btn-primary">Continue</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script type="text/javascript" src="/static/js/never_cache/lute-tagify-utils.js" charset="utf-8"></script>
 
 <script>
+  const isMobileTermList = () => window.matchMedia('(max-width: 768px)').matches;
+
+  function _renderMobileChips(td, cellData) {
+    td.innerHTML = '';
+    const raw = (cellData == null ? '' : String(cellData)).trim();
+    if (!raw) return;
+    const parts = raw.split(';;').map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'term-mobile-chips';
+    for (let i = 0; i < parts.length; i++) {
+      const chip = document.createElement('span');
+      chip.className = 'term-mobile-chip';
+      chip.textContent = parts[i];
+      wrap.appendChild(chip);
+    }
+    td.appendChild(wrap);
+  }
+
+  function reloadTermsTable() {
+    if ($.fn.DataTable.isDataTable('#termtable')) {
+      $('#termtable').DataTable().ajax.reload(null, false);
+    }
+  }
+
+  function closeTermActionsMenu() {
+    const $actions = $('#term_actions');
+    if ($actions.hasClass('dropdown-open')) {
+      $actions.removeClass('dropdown-open');
+      if (window.LuteMobileBackNav) {
+        window.LuteMobileBackNav.popManual('term-actions-menu');
+      }
+    }
+  }
+
+  function openTermNewSheet() {
+    const backdrop = document.getElementById('term-new-sheet-backdrop');
+    if (!backdrop) return;
+    const langSel = document.getElementById('term-new-lang');
+    const textInp = document.getElementById('term-new-text');
+    const activeFiltLang = $('#filtLanguage').val();
+    if (langSel) {
+      if (activeFiltLang && String(activeFiltLang) !== '0' && langSel.querySelector(`option[value="${activeFiltLang}"]`)) {
+        langSel.value = String(activeFiltLang);
+      } else if (langSel.options.length > 0 && !langSel.value) {
+        langSel.selectedIndex = 0;
+      }
+    }
+    if (textInp) textInp.value = '';
+    backdrop.hidden = false;
+    backdrop.classList.add('is-open');
+    document.body.classList.add('term-new-sheet-open');
+    if (window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.push('term-new-sheet', function() {
+        closeTermNewSheet(true);
+      });
+    }
+    setTimeout(() => { if (textInp) textInp.focus(); }, 60);
+  }
+
+  function closeTermNewSheet(fromBack) {
+    const backdrop = document.getElementById('term-new-sheet-backdrop');
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.classList.remove('is-open');
+    backdrop.hidden = true;
+    document.body.classList.remove('term-new-sheet-open');
+    if (!fromBack && window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.popManual('term-new-sheet');
+    }
+  }
 
   let setup_term_datatable = function(table_state_key, initial_search) {
 
@@ -169,8 +294,10 @@
         const table = $('#termtable').DataTable();
         const row = table.row(td.closest('tr'));
         const select = row.node().querySelector('.term-status-select');
-        if (select)
+        if (select) {
           select.value = updated_status;
+          select.setAttribute('data-status', String(updated_status));
+        }
       };
 
       const payload = {
@@ -274,6 +401,10 @@
     };
 
     const editableParentsCell = function (td, cellData, rowData, row, col) {
+      if (isMobileTermList()) {
+        _renderMobileChips(td, cellData);
+        return;
+      }
       const input = _make_tagify_text_control(td, cellData);
       const lang_id = parseInt(rowData["LgID"]);
       const lang_id_func = () => lang_id;
@@ -286,7 +417,10 @@
     const editableTranslationCell = function(td, cellData, rowData, row, col) {
       const div = document.createElement('div');
       $(div).addClass("translationDiv");
-      div.setAttribute('contenteditable', true);
+      const mobile = isMobileTermList();
+      if (!mobile) {
+        div.setAttribute('contenteditable', true);
+      }
       div.innerHTML = (cellData ?? '').replace(/\r\n/g, '<br />');
       $(td).empty().append(div);
 
@@ -296,6 +430,10 @@
         img.className = 'term-listing-image';
         img.src = `/userimages/${rowData["LgID"]}/${imgsrc}`;
         $(td).append(img);
+      }
+
+      if (mobile) {
+        return;
       }
 
       let old_state = (cellData ?? '');
@@ -316,6 +454,10 @@
 
     var TAGS = {{ tags | safe }};
     const editableTagsCell = function (td, cellData, rowData, row, col) {
+      if (isMobileTermList()) {
+        _renderMobileChips(td, cellData);
+        return;
+      }
       const input = _make_tagify_text_control(td, cellData);
       const tagify = lute_tagify_utils_setup_term_tag_tagify(input, TAGS, {});
       editableTagifyCell(rowData["WoID"], td, tagify, 'term_tags');
@@ -330,6 +472,7 @@
           select.innerHTML += '<option value="{{s.id}}">{{ s.text }}</option>';
         {% endfor %}
         select.value = parseInt(rowData["StID"]);
+        select.setAttribute('data-status', String(select.value));
 
         td.innerHTML = '';
         td.appendChild(select);
@@ -338,6 +481,7 @@
 
       const select = makeDropdown(td);
       select.addEventListener('change', function () {
+        select.setAttribute('data-status', String(select.value));
         post_update(td, rowData["WoID"], 'status', select.value);
       });
     };
@@ -420,6 +564,10 @@
 
     });
 
+    table.on('draw.dt', function() {
+      updateSelectionBadge();
+    });
+
     const $headerSearch = $('#header-search-input');
     if ($headerSearch.length) {
       $headerSearch.attr('placeholder', 'Search terms...');
@@ -472,6 +620,17 @@
     $('.chkWord').each(function(i) {
       $(this).prop('checked', v);
     });
+    updateSelectionBadge();
+  }
+
+  function updateSelectionBadge() {
+    const checked_count = $('.chkWord:checked').length;
+    const badge = document.getElementById('term-actions-badge');
+    if (badge) {
+      badge.textContent = String(checked_count);
+      badge.hidden = checked_count === 0;
+    }
+    activate_term_actions();
   }
 
   /** Deactivate term Actions, activate if they're possible. */
@@ -488,14 +647,22 @@
     if ($(el).hasClass("actionDisabled"))
       return;
     $(`#bulkEditDiv`).css("display", "block");
+    if (isMobileTermList() && window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.push('term-bulk-edit', function() {
+        hide_bulk_edit_form(true);
+      });
+    }
   }
 
 
-  function hide_bulk_edit_form() {
+  function hide_bulk_edit_form(fromBack) {
     const f = $("#term-form");
     f.find("input, textarea, select").val("");
     f.find("input:checkbox, input:radio").prop("checked", false);
     $(`#bulkEditDiv`).css("display", "none");
+    if (!fromBack && window.LuteMobileBackNav) {
+      window.LuteMobileBackNav.popManual('term-bulk-edit');
+    }
   }
 
   // Return the clicked checkboxes' language ID,
@@ -631,6 +798,30 @@
     sessionStorage.setItem('termtable_filters', JSON.stringify(store));
   };
 
+  function updateFilterActiveIndicator() {
+    const lang = String($('#filtLanguage').val() ?? '0');
+    const parentsOnly = Boolean($('#filtParentsOnly').prop('checked'));
+    const ageMin = String($('#filtAgeMin').val() ?? '').trim();
+    const ageMax = String($('#filtAgeMax').val() ?? '').trim();
+    const stMin = String($('#filtStatusMin').val() ?? '1');
+    const stMax = String($('#filtStatusMax').val() ?? '99');
+    const incIgn = Boolean($('#filtIncludeIgnored').prop('checked'));
+    const termIds = String($('#filtTermIDs').val() ?? '').trim();
+    const hasActive = (
+      (lang !== '0' && lang !== '') ||
+      parentsOnly ||
+      ageMin !== '' ||
+      ageMax !== '' ||
+      (stMin !== '1' && stMin !== '') ||
+      (stMax !== '99' && stMax !== '') ||
+      incIgn ||
+      termIds !== ''
+    );
+    const dot = document.getElementById('term-filter-active-dot');
+    if (dot) dot.hidden = !hasActive;
+    $('#showHideFiltersBtn').toggleClass('has-active-filters', hasActive);
+  }
+
   let wipe_filter_storage = function() {
     $('#filtLanguage').val(0);
     $('#filtParentsOnly').prop('checked', false);
@@ -642,10 +833,12 @@
     $('#filtTermIDs').val('');
     $('#filtTermIDs_row').css('display', 'none');
     update_filter_storage();
+    updateFilterActiveIndicator();
   };
 
   let handle_filter_update = function() {
     update_filter_storage();
+    updateFilterActiveIndicator();
     $('#termtable').DataTable().draw();
   };
 
@@ -684,6 +877,7 @@
       $('#filtTermIDs_row').css('display', 'table-row');
       $('#filtTermIDs_message').text('(Filtered from reading pane)');
     }
+    updateFilterActiveIndicator();
   };
 
   let handle_show_hide_filter_click = function() {
@@ -736,8 +930,16 @@
         if (desktopHoverMq.matches) {
           $actions.addClass('dropdown-hover-dismissed');
         }
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.popManual('term-actions-menu');
+        }
       } else {
         $actions.removeClass('dropdown-hover-dismissed').addClass('dropdown-open');
+        if (isMobileTermList() && window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.push('term-actions-menu', function() {
+            $('#term_actions').removeClass('dropdown-open');
+          });
+        }
       }
     });
     $('#term_actions').on('mouseleave', function() {
@@ -762,14 +964,93 @@
     } else if (desktopHoverMq.addListener) {
       desktopHoverMq.addListener(handleTermHoverMqChange);
     }
-    $('#term_actions .term-action-content a').on('click', function() {
+    $('#term_actions .term-action-content a').on('click', function(e) {
       if (!$(this).hasClass('actionDisabled')) {
-        $('#term_actions').removeClass('dropdown-open');
+        if ($(this).attr('href') === '/term/new' && isMobileTermList()) {
+          e.preventDefault();
+          closeTermActionsMenu();
+          openTermNewSheet();
+          return;
+        }
+        closeTermActionsMenu();
       }
     });
     $(document).on('click', function(e) {
       if (!$(e.target).closest('#term_actions').length) {
-        $('#term_actions').removeClass('dropdown-open');
+        closeTermActionsMenu();
+      }
+    });
+    $(document).on('change', '#termtable .chkWord', function() {
+      updateSelectionBadge();
+    });
+    $('#termtable tbody').on('click', 'tr', function(e) {
+      if (!isMobileTermList()) return;
+      const $tgt = $(e.target);
+      if (
+        $tgt.closest('td:first-child').length ||
+        $tgt.closest('.chkWord').length ||
+        $tgt.closest('select.term-status-select').length ||
+        $tgt.closest('td.dt-empty').length
+      ) {
+        return;
+      }
+      if (!$.fn.DataTable.isDataTable('#termtable')) return;
+      const rowData = $('#termtable').DataTable().row(this).data();
+      if (!rowData || !rowData.WoID) return;
+      e.preventDefault();
+      if (!window.LuteMobileTermCard || typeof window.LuteMobileTermCard.open !== 'function') {
+        window.location.href = '/term/edit/' + rowData.WoID;
+        return;
+      }
+      const imgsrc = rowData.WiSource || '';
+      window.LuteMobileTermCard.open(
+        {
+          termId: Number(rowData.WoID),
+          langId: Number(rowData.LgID),
+          langName: rowData.LgName || '',
+          text: rowData.WoText || '',
+          status: Number(rowData.StID) || 1,
+          termData: {
+            id: Number(rowData.WoID),
+            text: rowData.WoText || '',
+            lang_id: Number(rowData.LgID),
+            language_name: rowData.LgName || '',
+            translation: rowData.WoTranslation || '',
+            status: Number(rowData.StID) || 1,
+            image: imgsrc,
+            image_url: imgsrc ? (`/userimages/${rowData.LgID}/${imgsrc}`) : null,
+          },
+        },
+        {
+          onSave: reloadTermsTable,
+          onDelete: reloadTermsTable,
+        }
+      );
+    });
+    $('#term-new-sheet-close, #term-new-cancel').on('click', function() {
+      closeTermNewSheet(false);
+    });
+    $('#term-new-sheet-backdrop').on('click', function(e) {
+      if (e.target === this) closeTermNewSheet(false);
+    });
+    $('#term-new-sheet-form').on('submit', function(e) {
+      e.preventDefault();
+      const langSel = document.getElementById('term-new-lang');
+      const textInp = document.getElementById('term-new-text');
+      const langId = langSel ? parseInt(langSel.value, 10) : 0;
+      const langName = langSel && langSel.selectedOptions && langSel.selectedOptions[0]
+        ? (langSel.selectedOptions[0].textContent || '').trim()
+        : '';
+      const text = textInp ? textInp.value.trim() : '';
+      if (!langId || !text) return;
+      closeTermNewSheet(false);
+      if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.open === 'function') {
+        window.LuteMobileTermCard.open(
+          { langId: langId, langName: langName, text: text },
+          { onSave: reloadTermsTable, onDelete: reloadTermsTable }
+        );
+      } else {
+        window.location.href = `/term/editbytext/${langId}/${encodeURIComponent(text)}`;
       }
     });
     $('#filtLanguage').change(handle_filter_update);

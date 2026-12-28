@@ -98,7 +98,7 @@
   }
 
   function getBookLangName() {
-    return String(window.LUTE_BOOK_LANG_NAME || "English").trim();
+    return String(window.LUTE_BOOK_LANG_NAME || "").trim();
   }
 
   function hasTagCI(tags, candidate) {
@@ -364,7 +364,7 @@
     stopAudio();
     activeAudioTerm = clean.toLowerCase();
     if (btnEl) btnEl.classList.add("is-playing");
-    const url = "/ai/api/audio?term=" + encodeURIComponent(clean) + "&lang=" + encodeURIComponent(langName || getBookLangName());
+    const url = "/ai/api/audio?term=" + encodeURIComponent(clean) + "&lang=" + encodeURIComponent(langName || getBookLangName() || "English");
     const a = new Audio(url);
     sharedAudio = a;
     const clearPlaying = function () {
@@ -411,17 +411,24 @@
     return "Couldn't load AI definition";
   }
 
-  // Preload autoplay setting once for the current book language
+  // Preload autoplay setting once if a book language is explicitly set
+  function _preloadActiveAutoplay() {
+    const bookLang = getBookLangName();
+    if (bookLang) {
+      preloadAutoplaySetting(bookLang);
+    }
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      preloadAutoplaySetting(getBookLangName());
-    }, { once: true });
+    document.addEventListener("DOMContentLoaded", _preloadActiveAutoplay, { once: true });
   } else {
-    preloadAutoplaySetting(getBookLangName());
+    _preloadActiveAutoplay();
   }
   window.addEventListener("message", function (e) {
     if (e && e.data && e.data.type === "ai_settings_saved") {
-      preloadAutoplaySetting(getBookLangName());
+      _preloadActiveAutoplay();
+      if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.preloadCurrentLang === "function") {
+        window.LuteMobileTermCard.preloadCurrentLang();
+      }
     }
   });
 
@@ -482,7 +489,7 @@
     const cleanTerm = cleanZws(term);
     if (!cleanTerm) return Promise.resolve(null);
     const lid = parseInt(langId, 10) || getBookLangId();
-    const lname = String(langName || getBookLangName());
+    const lname = String(langName || getBookLangName() || "English");
     const key = aiCacheKey(lid, cleanTerm);
     if (!forceRefresh && Object.prototype.hasOwnProperty.call(aiCache, key)) {
       return Promise.resolve(aiCache[key]);
@@ -591,7 +598,7 @@
     const cleanTerm = cleanZws(term);
     if (!cleanTerm) return Promise.resolve({ sense: null, aiError: "PARAM_ERROR", error: "No term provided", errorCode: "PARAM_ERROR" });
     const lid = parseInt(langId, 10) || getBookLangId();
-    const lname = String(langName || getBookLangName());
+    const lname = String(langName || getBookLangName() || "English");
     const skipAi = Boolean(opts && opts.skipAi);
     const bodyObj = {
       term: cleanTerm,
@@ -657,7 +664,7 @@
       body: JSON.stringify({
         term: cleanZws(term),
         sentence: cleanZws(sentence),
-        language_name: String(langName || getBookLangName())
+        language_name: String(langName || getBookLangName() || "English")
       })
     }, 20000)
       .then(function (r) {
@@ -1533,6 +1540,7 @@
     let defaultSystemPrompt = "";
 
     let state = null;
+    let openCallbacks = null;
     let aiData = null;
     let pages = [];
     let activePageIdx = 0;
@@ -4954,7 +4962,11 @@
             clearDirty();
             invalidateTermCaches();
             updateDomWordsAfterSave(res.term_id, res.status, wasNewMulti, res.affected_term_ids);
-            close({ resume: true });
+            const cbSave = openCallbacks && openCallbacks.onSave;
+            close({ resume: true, reason: "save" });
+            if (cbSave) {
+              try { cbSave(res); } catch (e) {}
+            }
           })
           .catch(function (err) {
             isSaving = false;
@@ -5010,7 +5022,11 @@
             window.LuteMediaSync.renderFsSubtitle();
           }
           updateDomWordsAfterSave(tid, 0, true);
-          close({ resume: true });
+          const cbDelete = openCallbacks && openCallbacks.onDelete;
+          close({ resume: true, reason: "delete" });
+          if (cbDelete) {
+            try { cbDelete(tid); } catch (e) {}
+          }
         })
         .catch(function (err) {
           showToast("Network error: " + (err && err.message ? err.message : "request failed"), 2800);
@@ -5579,6 +5595,11 @@
     function open(payload, opts) {
       ensureCardDom();
       const o = opts || {};
+      openCallbacks = {
+        onSave: typeof o.onSave === "function" ? o.onSave : null,
+        onDelete: typeof o.onDelete === "function" ? o.onDelete : null,
+        onClose: typeof o.onClose === "function" ? o.onClose : null
+      };
       const mySeq = ++reqSeq;
       pendingParentHydration = null;
       pendingStubRestore = null;
@@ -5708,7 +5729,10 @@
       renderImagesPanel();
       renderSentencesPanel();
       renderStatusCapsule();
-      if (!(o && o.skipAutoplay) && state && getCachedAutoplay(state.language_name)) {
+      if (state && state.language_name) {
+        preloadAutoplaySetting(state.language_name);
+      }
+      if (!(o && o.skipAutoplay) && state && state.language_name && getCachedAutoplay(state.language_name)) {
         playTtsAudio(state.text, state.language_name, cardEl.querySelector(".lmc-audio-btn"));
       }
       const body = cardEl.querySelector(".lmc-body");
@@ -5728,7 +5752,7 @@
         backPushed = true;
         window.LuteMobileBackNav.push("mobile-term-card", function () {
           backPushed = false;
-          close({ resume: true });
+          close({ resume: true, reason: "back" });
         });
       }
       if (activeDrawer) {
@@ -5759,7 +5783,12 @@
         state.id = d.id;
         if (!dirtyFields.text) state.text = d.text || state.text;
         state.lang_id = d.lang_id || state.lang_id;
-        state.language_name = d.language_name || state.language_name;
+        if (d.language_name && d.language_name !== state.language_name) {
+          state.language_name = d.language_name;
+          preloadAutoplaySetting(d.language_name);
+        } else {
+          state.language_name = d.language_name || state.language_name;
+        }
         if (d.status > 0 && !dirtyFields.status && !state.statusUserChanged) state.status = d.status;
         if (!dirtyFields.parents) {
           state.parents = Array.isArray(d.parents) ? d.parents.slice() : [];
@@ -6080,6 +6109,17 @@
         playback.resume();
       }
       clearSelectionBorder();
+      const cbClose = openCallbacks && openCallbacks.onClose;
+      openCallbacks = null;
+      if (cbClose) {
+        try { cbClose(o.reason || "close"); } catch (e) {}
+      }
+    }
+
+    function preloadCurrentLang() {
+      if (isOpen && state && state.language_name) {
+        preloadAutoplaySetting(state.language_name);
+      }
     }
 
     function syncMount() {
@@ -6096,7 +6136,8 @@
       open: open,
       openAiSettings: openAiSettings,
       close: close,
-      syncMount: syncMount
+      syncMount: syncMount,
+      preloadCurrentLang: preloadCurrentLang
     };
   })();
 
