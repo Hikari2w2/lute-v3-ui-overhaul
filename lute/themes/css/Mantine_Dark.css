@@ -18917,8 +18917,187 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     body.has-media-book:not(.media-fullscreen-active) #read_pane_left #thetext.media-ts-column:not(.media-flow-paragraphs) {
         padding-left: var(--reader-window-pad-x, 14px) !important;
         padding-right: var(--reader-window-pad-x, 14px) !important;
-        font-family: var(--reader-window-font, 'Poppins', sans-serif) !important;
         box-sizing: border-box !important;
+    }
+
+    html[data-reader-font] body:not(.media-fullscreen-active) div#read_pane_left div#thetext,
+    html[data-reader-font] body.has-media-book:not(.media-fullscreen-active) #read_pane_left #thetext:not(.media-flow-paragraphs):not(.media-ts-column),
+    html[data-reader-font] body.has-media-book:not(.media-fullscreen-active) #read_pane_left #thetext.media-ts-column:not(.media-flow-paragraphs) {
+        font-family: var(--reader-window-font) !important;
+        font-weight: var(--reader-window-font-weight, 400) !important;
+    }
+
+    /* 2b. Horizontal live-preview font strip in #reading_menu (<= 980px) */
+    #reading_menu .rm-card-appearance #rm-reader-font-row {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        min-height: 0 !important;
+        padding: 10px 14px 12px 14px !important;
+        margin: 0 !important;
+        border-top: 1px solid var(--rm-card-div) !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+    }
+
+    #reading_menu .rm-reader-font-head {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+
+    #reading_menu .rm-reader-font-strip-wrap {
+        position: relative !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    #reading_menu .rm-reader-font-strip {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        scroll-behavior: smooth !important;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+        touch-action: pan-x !important;
+        overscroll-behavior-x: contain !important;
+        padding: 2px 2px !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    #reading_menu .rm-reader-font-strip::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
+    #reading_menu .rm-reader-font-strip.has-fade-right {
+        -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%) !important;
+        mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%) !important;
+    }
+
+    #reading_menu .rm-reader-font-strip.has-fade-left {
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%) !important;
+        mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 100%) !important;
+    }
+
+    #reading_menu .rm-reader-font-strip.has-fade-left.has-fade-right {
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%) !important;
+        mask-image: linear-gradient(to right, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%) !important;
+    }
+
+    html.lute-no-blur #reading_menu .rm-reader-font-strip {
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+    }
+
+    #reading_menu .rm-font-chip {
+        flex: 0 0 auto !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        height: 40px !important;
+        min-height: 40px !important;
+        padding: 0 14px !important;
+        margin: 0 !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        background-color: rgba(255, 255, 255, 0.06) !important;
+        color: var(--text-bright) !important;
+        font-family: inherit;
+        font-weight: 500;
+        font-size: 13.5px !important;
+        line-height: 1.15 !important;
+        letter-spacing: 0 !important;
+        white-space: nowrap !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        -webkit-tap-highlight-color: transparent !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+                    background-color 140ms ease,
+                    border-color 140ms ease,
+                    color 140ms ease !important;
+    }
+
+    #reading_menu .rm-font-chip:active {
+        transform: scale(0.94) !important;
+    }
+
+    #reading_menu .rm-font-chip.is-active {
+        background-color: var(--primary-soft) !important;
+        border-color: var(--primary) !important;
+        color: var(--primary) !important;
+    }
+
+    html[data-color-scheme="light"] #reading_menu .rm-font-chip {
+        background-color: rgba(15, 23, 42, 0.045) !important;
+        border: 1px solid rgba(15, 23, 42, 0.14) !important;
+        color: var(--text-bright) !important;
+    }
+
+    html[data-color-scheme="light"] #reading_menu .rm-font-chip.is-active {
+        background-color: var(--primary-soft) !important;
+        border-color: var(--primary) !important;
+        color: var(--primary) !important;
+    }
+
+    html.lute-no-blur #reading_menu .rm-font-chip {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #252a36 !important;
+        border: 1px solid #3a4254 !important;
+        color: #F8F9FA !important;
+    }
+
+    html.lute-no-blur #reading_menu .rm-font-chip.is-active {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #1a2d42 !important;
+        border: 1px solid var(--primary) !important;
+        color: #74c0fc !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] #reading_menu .rm-font-chip {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #f1f5f9 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #161922 !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] #reading_menu .rm-font-chip.is-active {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #e3f0fc !important;
+        border: 1px solid var(--primary) !important;
+        color: var(--primary) !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        #reading_menu .rm-reader-font-strip {
+            scroll-behavior: auto !important;
+        }
+        #reading_menu .rm-font-chip {
+            transition: none !important;
+        }
+        #reading_menu .rm-font-chip:active {
+            transform: none !important;
+        }
     }
 
     /* 3. Mobile reading footer redesign (Dark / Light / html.lute-no-blur) */

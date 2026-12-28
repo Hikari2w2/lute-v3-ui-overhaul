@@ -110,19 +110,34 @@
     </div>
 
     <div id="rm-reader-font-row" class="rm-mob-only rm-reader-opt-row">
-      <label for="rm-reader-font-select" class="rm-reader-opt-label">
-        <span class="rm-mob-ico" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 9 6l5 14"/><path d="M6.2 14h5.6"/><path d="M20 12.5a3 3 0 1 0-4.2 2.75A3 3 0 0 0 20 12.5Z"/><path d="M20 9v9"/></svg>
+      <div class="rm-reader-font-head">
+        <span id="rm-reader-font-label" class="rm-reader-opt-label">
+          <span class="rm-mob-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 9 6l5 14"/><path d="M6.2 14h5.6"/><path d="M20 12.5a3 3 0 1 0-4.2 2.75A3 3 0 0 0 20 12.5Z"/><path d="M20 9v9"/></svg>
+          </span>
+          <span>Font</span>
         </span>
-        <span>Font</span>
-      </label>
-      <select id="rm-reader-font-select" class="media-menu-select rm-reader-select" autocomplete="off" aria-label="Reader text font">
-        <option value="default">Default</option>
-        <option value="system">System Sans</option>
-        <option value="serif">Serif</option>
-        <option value="clean">Clean Sans</option>
-        <option value="mono">Mono</option>
-      </select>
+        <span id="rm-reader-font-current" class="media-menu-val">Default</span>
+      </div>
+      <div class="rm-reader-font-strip-wrap">
+        <div id="rm-reader-font-strip" class="rm-reader-font-strip" role="radiogroup" aria-labelledby="rm-reader-font-label">
+          <button type="button" class="rm-font-chip is-active" role="radio" aria-checked="true" data-reader-font-key="default">Default</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="dmsans" style="font-family: 'DM Sans', sans-serif; font-weight: 400;">DM Sans</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="dmsans_bold" style="font-family: 'DM Sans', sans-serif; font-weight: 600;">DM Sans Bold</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="rubik" style="font-family: 'Rubik', sans-serif; font-weight: 400;">Rubik</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="rubik_bold" style="font-family: 'Rubik', sans-serif; font-weight: 600;">Rubik Bold</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="system" style="font-family: system-ui, -apple-system, Roboto, sans-serif; font-weight: 400;">System</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="system_bold" style="font-family: system-ui, -apple-system, Roboto, sans-serif; font-weight: 600;">System Bold</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="opensans" style="font-family: 'Open Sans', sans-serif; font-weight: 400;">Open Sans</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="literata" style="font-family: 'Literata', Georgia, serif; font-weight: 400;">Literata</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="spectral" style="font-family: 'Spectral', Georgia, serif; font-weight: 400;">Spectral</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="lora" style="font-family: 'Lora', Georgia, serif; font-weight: 400;">Lora</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="poppins" style="font-family: 'Poppins', sans-serif; font-weight: 400;">Poppins</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="inter" style="font-family: 'Inter', sans-serif; font-weight: 400;">Inter</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="bodoni" style="font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400;">Bodoni Moda</button>
+          <button type="button" class="rm-font-chip" role="radio" aria-checked="false" data-reader-font-key="lexend" style="font-family: 'Lexend', sans-serif; font-weight: 400;">Lexend</button>
+        </div>
+      </div>
     </div>
 
     <div id="rm-reader-padx-row" class="rm-mob-only rm-reader-opt-row rm-reader-slider-row">
@@ -588,6 +603,8 @@
     let closeResetTimer = null;
     let closeTransitionHandler = null;
     let openRafId = null;
+    let fontScrollRafId = null;
+    let scrollActiveFontChip = null;
 
     function getEls() {
       return {
@@ -655,6 +672,9 @@
       }
       setView("main");
       if (body) body.scrollTop = 0;
+      if (menu && !menu.classList.contains("rm-sheet-hidden") && typeof scrollActiveFontChip === "function") {
+        scrollActiveFontChip(true);
+      }
     }
 
     function openWithTransition() {
@@ -675,6 +695,9 @@
         if (document.body.classList.contains("reading-menu-open")) {
           menu.classList.add("open-menu");
           if (backdrop) backdrop.classList.add("rm-backdrop-visible");
+          if (typeof scrollActiveFontChip === "function") {
+            scrollActiveFontChip(true);
+          }
         }
       });
     }
@@ -684,6 +707,10 @@
       if (openRafId !== null) {
         window.cancelAnimationFrame(openRafId);
         openRafId = null;
+      }
+      if (fontScrollRafId !== null) {
+        window.cancelAnimationFrame(fontScrollRafId);
+        fontScrollRafId = null;
       }
       clearCloseHandlers(menu);
       if (backdrop) {
@@ -755,36 +782,121 @@
       });
     }
 
+    const READER_WINDOW_FONT_ALIASES = {
+      serif: "literata",
+      clean: "inter"
+    };
     const READER_WINDOW_FONTS = {
-      system: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-      serif: "Literata, Georgia, 'Noto Serif', 'Times New Roman', serif",
-      clean: "Inter, Roboto, 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
-      mono: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace"
+      dmsans: { label: "DM Sans", family: "'DM Sans', sans-serif", weight: "400" },
+      dmsans_bold: { label: "DM Sans Bold", family: "'DM Sans', sans-serif", weight: "600" },
+      rubik: { label: "Rubik", family: "'Rubik', sans-serif", weight: "400" },
+      rubik_bold: { label: "Rubik Bold", family: "'Rubik', sans-serif", weight: "600" },
+      system: { label: "System", family: "system-ui, -apple-system, Roboto, sans-serif", weight: "400" },
+      system_bold: { label: "System Bold", family: "system-ui, -apple-system, Roboto, sans-serif", weight: "600" },
+      opensans: { label: "Open Sans", family: "'Open Sans', sans-serif", weight: "400" },
+      literata: { label: "Literata", family: "'Literata', Georgia, serif", weight: "400" },
+      spectral: { label: "Spectral", family: "'Spectral', Georgia, serif", weight: "400" },
+      lora: { label: "Lora", family: "'Lora', Georgia, serif", weight: "400" },
+      poppins: { label: "Poppins", family: "'Poppins', sans-serif", weight: "400" },
+      inter: { label: "Inter", family: "'Inter', sans-serif", weight: "400" },
+      bodoni: { label: "Bodoni Moda", family: "'Bodoni Moda', Georgia, serif", weight: "400" },
+      lexend: { label: "Lexend", family: "'Lexend', sans-serif", weight: "400" },
+      mono: { label: "Mono", family: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace", weight: "400" }
     };
 
-    const fontSelect = document.getElementById("rm-reader-font-select");
-    const applyReaderWindowFont = function (key, persist) {
-      const nextKey = (key && Object.prototype.hasOwnProperty.call(READER_WINDOW_FONTS, key)) ? key : "default";
-      if (nextKey === "default") {
-        document.documentElement.style.removeProperty("--reader-window-font");
-      } else {
-        document.documentElement.style.setProperty("--reader-window-font", READER_WINDOW_FONTS[nextKey]);
+    const fontStrip = document.getElementById("rm-reader-font-strip");
+    const fontCurrentEl = document.getElementById("rm-reader-font-current");
+
+    const resolveReaderFontKey = function (rawKey) {
+      if (!rawKey) return "default";
+      const mapped = Object.prototype.hasOwnProperty.call(READER_WINDOW_FONT_ALIASES, rawKey)
+        ? READER_WINDOW_FONT_ALIASES[rawKey]
+        : rawKey;
+      return Object.prototype.hasOwnProperty.call(READER_WINDOW_FONTS, mapped) ? mapped : "default";
+    };
+
+    const updateFontStripFades = function () {
+      if (!fontStrip) return;
+      const maxScroll = fontStrip.scrollWidth - fontStrip.clientWidth;
+      if (maxScroll <= 4) {
+        fontStrip.classList.remove("has-fade-left", "has-fade-right");
+        return;
       }
-      if (fontSelect && fontSelect.value !== nextKey) fontSelect.value = nextKey;
+      fontStrip.classList.toggle("has-fade-left", fontStrip.scrollLeft > 4);
+      fontStrip.classList.toggle("has-fade-right", fontStrip.scrollLeft < maxScroll - 4);
+    };
+
+    scrollActiveFontChip = function (smooth) {
+      if (!fontStrip || !mobMQ.matches) return;
+      if (fontScrollRafId !== null) {
+        window.cancelAnimationFrame(fontScrollRafId);
+        fontScrollRafId = null;
+      }
+      fontScrollRafId = window.requestAnimationFrame(function () {
+        fontScrollRafId = null;
+        const activeChip = fontStrip.querySelector(".rm-font-chip.is-active");
+        if (activeChip && typeof activeChip.scrollIntoView === "function") {
+          const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          try {
+            activeChip.scrollIntoView({
+              behavior: (smooth && !reduceMotion) ? "smooth" : "auto",
+              inline: "center",
+              block: "nearest"
+            });
+          } catch (e) {
+            activeChip.scrollIntoView({ inline: "center", block: "nearest" });
+          }
+        }
+        updateFontStripFades();
+      });
+    };
+
+    const applyReaderWindowFont = function (key, persist, scrollChip) {
+      const nextKey = resolveReaderFontKey(key);
+      if (nextKey === "default") {
+        document.documentElement.removeAttribute("data-reader-font");
+        document.documentElement.style.removeProperty("--reader-window-font");
+        document.documentElement.style.removeProperty("--reader-window-font-weight");
+      } else {
+        const spec = READER_WINDOW_FONTS[nextKey];
+        document.documentElement.setAttribute("data-reader-font", nextKey);
+        document.documentElement.style.setProperty("--reader-window-font", spec.family);
+        document.documentElement.style.setProperty("--reader-window-font-weight", spec.weight);
+      }
+      if (fontStrip) {
+        const chips = fontStrip.querySelectorAll(".rm-font-chip[data-reader-font-key]");
+        for (let i = 0; i < chips.length; i++) {
+          const chip = chips[i];
+          const isActive = chip.getAttribute("data-reader-font-key") === nextKey;
+          chip.classList.toggle("is-active", isActive);
+          chip.setAttribute("aria-checked", isActive ? "true" : "false");
+        }
+      }
+      if (fontCurrentEl) {
+        fontCurrentEl.textContent = nextKey === "default" ? "Default" : READER_WINDOW_FONTS[nextKey].label;
+      }
       if (persist !== false) {
         try {
           localStorage.setItem("lute_reader_window_font", nextKey);
         } catch (e) {}
       }
+      if (scrollChip) {
+        scrollActiveFontChip(true);
+      }
     };
-    if (fontSelect) {
+
+    if (fontStrip) {
       try {
         const savedFont = localStorage.getItem("lute_reader_window_font") || "default";
-        applyReaderWindowFont(savedFont, false);
+        applyReaderWindowFont(savedFont, false, false);
       } catch (e) {}
-      fontSelect.addEventListener("change", function () {
-        applyReaderWindowFont(fontSelect.value, true);
+      fontStrip.addEventListener("click", function (e) {
+        const chip = e.target.closest && e.target.closest(".rm-font-chip[data-reader-font-key]");
+        if (!chip) return;
+        e.preventDefault();
+        applyReaderWindowFont(chip.getAttribute("data-reader-font-key"), true, true);
       });
+      fontStrip.addEventListener("scroll", updateFontStripFades, { passive: true });
     }
 
     const padRange = document.getElementById("rm-reader-padx-range");
