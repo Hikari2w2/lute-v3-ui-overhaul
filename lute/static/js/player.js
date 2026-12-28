@@ -25,8 +25,8 @@ const bookmarkContainer = document.querySelector(".bookmark-markers-container");
 const bookmarkSaveDeleteBtn = document.querySelector("#bkm-save-btn");
 const bookmarkPrevBtn = document.querySelector("#bkm-prev-btn");
 const bookmarkNextBtn = document.querySelector("#bkm-next-btn");
-const audioSettingsToggle = document.querySelector("#audio-settings-toggle");
-const audioExtraPanel = document.querySelector("#audio-extra-panel");
+const mobileMenuBtn = document.querySelector("#audio-mob-menu-btn");
+const menuSeekSelect = document.querySelector("#rm-audio-seek-select");
 
 var bookmarksArray = [];
 let lastPlayTime = null;
@@ -40,15 +40,11 @@ const AUDIO_MOB_ICONS = {
   play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>',
   pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
   rewind: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
-  ff: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
   bookmarkOff: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   bookmarkOn: '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
-  gear: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-  prevBkm: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="19 20 9 12 19 4 19 20"/></svg>',
-  nextBkm: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="18" y1="5" x2="18" y2="19"/></svg>',
-  restart: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
-  volOn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
-  volMute: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+  prevBkm: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
+  nextBkm: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+  moreVert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>'
 };
 
 function setMobSvg(btn, svgMarkup) {
@@ -85,48 +81,35 @@ function syncPlayVisual(isPlaying) {
   setMobSvg(playBtn, isPlaying ? AUDIO_MOB_ICONS.pause : AUDIO_MOB_ICONS.play);
 }
 
-function syncVolumeIcon() {
-  if (!audioExtraPanel || !volumeLine) return;
-  const iconEl = audioExtraPanel.querySelector(".audio-extra-vol-icon");
-  if (iconEl) {
-    iconEl.innerHTML = Number(volumeLine.value) === 0
-      ? AUDIO_MOB_ICONS.volMute
-      : AUDIO_MOB_ICONS.volOn;
-  }
-}
-
 if (playBtn) {
   setMobSvg(playBtn, AUDIO_MOB_ICONS.play);
   playBtn.setAttribute("aria-label", "Play");
 }
 if (rewindButton) {
   setMobSvg(rewindButton, AUDIO_MOB_ICONS.rewind);
-  rewindButton.setAttribute("aria-label", "Rewind");
-}
-if (ffButton) {
-  setMobSvg(ffButton, AUDIO_MOB_ICONS.ff);
-  ffButton.setAttribute("aria-label", "Forward");
+  rewindButton.setAttribute("aria-label", "Rewind (hold to restart)");
 }
 if (bookmarkSaveDeleteBtn) {
   setMobSvg(bookmarkSaveDeleteBtn, AUDIO_MOB_ICONS.bookmarkOff);
   bookmarkSaveDeleteBtn.setAttribute("aria-label", "Toggle bookmark");
 }
-if (audioSettingsToggle) {
-  setMobSvg(audioSettingsToggle, AUDIO_MOB_ICONS.gear);
-  audioSettingsToggle.setAttribute("aria-label", "Audio settings");
-  audioSettingsToggle.setAttribute("aria-expanded", "false");
-}
 if (bookmarkPrevBtn) {
   setMobSvg(bookmarkPrevBtn, AUDIO_MOB_ICONS.prevBkm);
   bookmarkPrevBtn.setAttribute("aria-label", "Previous bookmark");
 }
-if (skipbackButton) {
-  setMobSvg(skipbackButton, AUDIO_MOB_ICONS.restart);
-  skipbackButton.setAttribute("aria-label", "Restart audio");
-}
 if (bookmarkNextBtn) {
   setMobSvg(bookmarkNextBtn, AUDIO_MOB_ICONS.nextBkm);
   bookmarkNextBtn.setAttribute("aria-label", "Next bookmark");
+}
+if (mobileMenuBtn) {
+  setMobSvg(mobileMenuBtn, AUDIO_MOB_ICONS.moreVert);
+  mobileMenuBtn.setAttribute("aria-label", "Book menu");
+  mobileMenuBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerAudioPop(mobileMenuBtn);
+    if (typeof window.toggleMenu === "function") window.toggleMenu();
+  });
 }
 
 let jumpTimeBy = Number(rewindAmountOption.value);
@@ -258,7 +241,6 @@ function start_player_post_loop() {
 function changeVolume() {
   player.volume = volumeLine.value / 100;
   volumeLine.style.backgroundSize = `${volumeLine.value}% 100%`;
-  syncVolumeIcon();
 }
 
 volumeLine.addEventListener("input", changeVolume);
@@ -268,24 +250,96 @@ volumeLine.addEventListener("input", changeVolume);
  * Rewind, ff.
  */
 
-rewindAmountOption.addEventListener("change", function () {
-  jumpTimeBy = Number(rewindAmountOption.value);
-});
+const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
 
-ffButton.addEventListener("click", function () {
-  triggerAudioPop(ffButton);
-  player.currentTime = player.currentTime + jumpTimeBy;
-});
+function syncSeekStepValue(val, sourceEl) {
+  const strVal = String(val);
+  if (rewindAmountOption && sourceEl !== rewindAmountOption && rewindAmountOption.value !== strVal) {
+    rewindAmountOption.value = strVal;
+  }
+  if (menuSeekSelect && sourceEl !== menuSeekSelect && menuSeekSelect.value !== strVal) {
+    menuSeekSelect.value = strVal;
+  }
+  if (rewindAmountOption) {
+    jumpTimeBy = Number(rewindAmountOption.value) || 5;
+  }
+}
 
-rewindButton.addEventListener("click", function () {
-  triggerAudioPop(rewindButton);
-  player.currentTime = player.currentTime - jumpTimeBy;
-});
+if (rewindAmountOption) {
+  if (menuSeekSelect) menuSeekSelect.value = rewindAmountOption.value;
+  rewindAmountOption.addEventListener("change", function () {
+    syncSeekStepValue(rewindAmountOption.value, rewindAmountOption);
+  });
+}
 
-skipbackButton.addEventListener("click", function () {
-  triggerAudioPop(skipbackButton);
-  player.currentTime = 0;
-});
+if (menuSeekSelect) {
+  menuSeekSelect.addEventListener("change", function () {
+    syncSeekStepValue(menuSeekSelect.value, menuSeekSelect);
+  });
+}
+
+if (ffButton) {
+  ffButton.addEventListener("click", function () {
+    triggerAudioPop(ffButton);
+    player.currentTime = player.currentTime + jumpTimeBy;
+  });
+}
+
+if (rewindButton) {
+  let rewindHoldTimer = null;
+  let rewindHoldFired = false;
+  let rewindDownX = 0;
+  let rewindDownY = 0;
+  const cancelRewindHold = function () {
+    if (rewindHoldTimer) {
+      clearTimeout(rewindHoldTimer);
+      rewindHoldTimer = null;
+    }
+  };
+  rewindButton.addEventListener("pointerdown", function (e) {
+    if (!mobileAudioMQ.matches) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    rewindHoldFired = false;
+    rewindDownX = e.clientX;
+    rewindDownY = e.clientY;
+    cancelRewindHold();
+    rewindHoldTimer = setTimeout(function () {
+      rewindHoldTimer = null;
+      rewindHoldFired = true;
+      player.currentTime = 0;
+      triggerAudioPop(rewindButton);
+      try {
+        if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(14);
+      } catch (err) {}
+    }, 520);
+  }, { passive: true });
+  rewindButton.addEventListener("pointermove", function (e) {
+    if (!rewindHoldTimer) return;
+    if (Math.hypot(e.clientX - rewindDownX, e.clientY - rewindDownY) > 12) {
+      cancelRewindHold();
+    }
+  }, { passive: true });
+  rewindButton.addEventListener("pointerup", cancelRewindHold, { passive: true });
+  rewindButton.addEventListener("pointercancel", cancelRewindHold, { passive: true });
+  rewindButton.addEventListener("contextmenu", function (e) {
+    if (mobileAudioMQ.matches) e.preventDefault();
+  });
+  rewindButton.addEventListener("click", function () {
+    if (rewindHoldFired) {
+      rewindHoldFired = false;
+      return;
+    }
+    triggerAudioPop(rewindButton);
+    player.currentTime = Math.max(0, player.currentTime - jumpTimeBy);
+  });
+}
+
+if (skipbackButton) {
+  skipbackButton.addEventListener("click", function () {
+    triggerAudioPop(skipbackButton);
+    player.currentTime = 0;
+  });
+}
 
 /* ****************************
  Playback rate.
@@ -555,117 +609,6 @@ const resizeObserver = new ResizeObserver(([change]) => {
 });
 
 resizeObserver.observe(readPaneLeft);
-
-// Mobile audio settings popover (<= 980px) with safe node restoration for PC (> 980px)
-const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
-
-if (audioSettingsToggle && audioExtraPanel && playerContainer) {
-  const origBookmarkJumpParent = bookmarkPrevBtn ? bookmarkPrevBtn.parentElement : null;
-  const origControlsParent = skipbackButton ? skipbackButton.parentElement : null;
-  const origRewindParent = rewindAmountOption ? rewindAmountOption.parentElement : null;
-  const origVolumeParent = volumeLine ? volumeLine.parentElement : null;
-
-  function setAudioSettingsOpen(open) {
-    const isOpen = playerContainer.classList.contains("audio-settings-open");
-    const next = Boolean(open);
-    if (isOpen === next) return;
-    playerContainer.classList.toggle("audio-settings-open", next);
-    audioSettingsToggle.classList.toggle("is-active", next);
-    audioSettingsToggle.setAttribute("aria-expanded", next ? "true" : "false");
-    if (window.LuteMobileBackNav) {
-      if (next) {
-        window.LuteMobileBackNav.push("audio-settings", function () {
-          setAudioSettingsOpen(false);
-        });
-      } else {
-        window.LuteMobileBackNav.popManual("audio-settings");
-      }
-    }
-  }
-
-  function syncAudioExtraPanel() {
-    if (mobileAudioMQ.matches) {
-      if (audioExtraPanel.dataset.mobMounted !== "1") {
-        audioExtraPanel.innerHTML = `
-          <div class="audio-extra-row audio-extra-nav">
-            <span class="audio-extra-label">Bookmarks</span>
-            <div class="audio-extra-nav-group"></div>
-          </div>
-          <div class="audio-extra-row audio-extra-speed">
-            <span class="audio-extra-label">Speed</span>
-          </div>
-          <div class="audio-extra-row audio-extra-seek">
-            <span class="audio-extra-label">Seek</span>
-          </div>
-          <div class="audio-extra-row audio-extra-volume">
-            <span class="audio-extra-label audio-extra-vol-label">
-              <span class="audio-extra-vol-icon" aria-hidden="true"></span>
-              <span>Volume</span>
-            </span>
-          </div>
-        `;
-        const navGroup = audioExtraPanel.querySelector(".audio-extra-nav-group");
-        const speedRow = audioExtraPanel.querySelector(".audio-extra-speed");
-        const seekRow = audioExtraPanel.querySelector(".audio-extra-seek");
-        const volRow = audioExtraPanel.querySelector(".audio-extra-volume");
-        if (navGroup) {
-          if (bookmarkPrevBtn) navGroup.appendChild(bookmarkPrevBtn);
-          if (skipbackButton) navGroup.appendChild(skipbackButton);
-          if (bookmarkNextBtn) navGroup.appendChild(bookmarkNextBtn);
-        }
-        if (speedRow && playbackRateContainer) speedRow.appendChild(playbackRateContainer);
-        if (seekRow && rewindAmountOption) seekRow.appendChild(rewindAmountOption);
-        if (volRow && volumeLine) volRow.appendChild(volumeLine);
-        audioExtraPanel.dataset.mobMounted = "1";
-        syncVolumeIcon();
-        changeVolume();
-      }
-    } else if (audioExtraPanel.dataset.mobMounted === "1") {
-      if (origBookmarkJumpParent) {
-        if (bookmarkPrevBtn) origBookmarkJumpParent.appendChild(bookmarkPrevBtn);
-        if (bookmarkNextBtn) origBookmarkJumpParent.appendChild(bookmarkNextBtn);
-      }
-      if (origControlsParent) {
-        if (skipbackButton) origControlsParent.insertBefore(skipbackButton, origControlsParent.firstChild);
-        if (playbackRateContainer) origControlsParent.insertBefore(playbackRateContainer, mobileSpeedBtn || null);
-      }
-      if (origRewindParent && rewindAmountOption) {
-        origRewindParent.appendChild(rewindAmountOption);
-      }
-      if (origVolumeParent && volumeLine) {
-        origVolumeParent.insertBefore(volumeLine, origVolumeParent.firstChild);
-      }
-      audioExtraPanel.innerHTML = "";
-      delete audioExtraPanel.dataset.mobMounted;
-      setAudioSettingsOpen(false);
-    }
-  }
-
-  syncAudioExtraPanel();
-  if (typeof mobileAudioMQ.addEventListener === "function") {
-    mobileAudioMQ.addEventListener("change", syncAudioExtraPanel);
-  }
-  window.addEventListener("resize", syncAudioExtraPanel, { passive: true });
-
-  audioSettingsToggle.addEventListener("click", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    triggerAudioPop(audioSettingsToggle);
-    setAudioSettingsOpen(!playerContainer.classList.contains("audio-settings-open"));
-  });
-
-  document.addEventListener("click", function (e) {
-    if (!e.target.closest(".audio-player-container")) {
-      setAudioSettingsOpen(false);
-    }
-  });
-
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && playerContainer.classList.contains("audio-settings-open")) {
-      setAudioSettingsOpen(false);
-    }
-  });
-}
 
 // Track floating classic audio dock height for mobile text & lookup clearance
 (function wireAudioDockHeightObserver() {
