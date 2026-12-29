@@ -66,6 +66,11 @@
             document.documentElement.style.setProperty('--reader-window-pad-x', rwPad + 'px');
           }
         }
+        var tbMode = localStorage.getItem('lute_mobile_topbar_mode');
+        if (tbMode !== 'compact' && tbMode !== 'overlay' && tbMode !== 'collapsible') {
+          tbMode = 'compact';
+        }
+        document.documentElement.setAttribute('data-mobile-topbar-mode', tbMode);
       } catch (e) {}
     })();
   </script>
