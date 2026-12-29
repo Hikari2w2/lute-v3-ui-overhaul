@@ -71,6 +71,31 @@
           tbMode = 'compact';
         }
         document.documentElement.setAttribute('data-mobile-topbar-mode', tbMode);
+        var vwRaw = localStorage.getItem('lute_mobile_video_width');
+        var vwPct = 100;
+        if (vwRaw === 'full') {
+          vwPct = 100;
+          try { localStorage.setItem('lute_mobile_video_width', '100'); } catch (e2) {}
+        } else if (vwRaw === 'normal') {
+          vwPct = 92;
+          try { localStorage.setItem('lute_mobile_video_width', '92'); } catch (e2) {}
+        } else if (vwRaw === 'compact') {
+          vwPct = 80;
+          try { localStorage.setItem('lute_mobile_video_width', '80'); } catch (e2) {}
+        } else if (vwRaw !== null && vwRaw !== '') {
+          var vwParsed = parseInt(vwRaw, 10);
+          if (!isNaN(vwParsed)) {
+            vwPct = vwParsed;
+          }
+        }
+        if (vwPct < 55) vwPct = 55;
+        if (vwPct > 100) vwPct = 100;
+        document.documentElement.style.setProperty('--mobile-video-width', vwPct + '%');
+        if (vwPct === 100) {
+          document.documentElement.setAttribute('data-mobile-video-edge', 'true');
+        } else {
+          document.documentElement.removeAttribute('data-mobile-video-edge');
+        }
       } catch (e) {}
     })();
   </script>

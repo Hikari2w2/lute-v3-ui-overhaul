@@ -20030,7 +20030,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     }
 
     /* C. Topbar 3-chip selector & Loop row in #reading_menu */
-    #reading_menu .rm-card-appearance #rm-topbar-mode-row {
+    body.has-media-book:not(.has-media-audio-only) #reading_menu .rm-card-appearance #rm-topbar-mode-row {
         display: flex !important;
         flex-direction: column !important;
         align-items: stretch !important;
@@ -20041,6 +20041,12 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         border-top: 1px solid var(--rm-card-div) !important;
         width: 100% !important;
         box-sizing: border-box !important;
+        order: 4 !important;
+    }
+
+    body:not(.has-media-book) #reading_menu .rm-card-appearance #rm-topbar-mode-row,
+    body.has-media-audio-only #reading_menu .rm-card-appearance #rm-topbar-mode-row {
+        display: none !important;
     }
 
     #reading_menu .rm-topbar-mode-group {
@@ -20493,6 +20499,434 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         -webkit-backdrop-filter: none !important;
         background-color: #ffffff !important;
         border: 1px solid #cbd5e1 !important;
+    }
+
+    /* ================================================================
+       F. Mobile Video Size Continuous Slider (#rm-video-width-row)
+       ================================================================ */
+    body.has-media-book:not(.has-media-audio-only) #reading_menu .rm-card-appearance #rm-video-width-row {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        min-height: 48px !important;
+        padding: 10px 14px 12px 14px !important;
+        margin: 0 !important;
+        border-top: 1px solid var(--rm-card-div) !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        order: 4 !important;
+    }
+
+    body:not(.has-media-book) #reading_menu .rm-card-appearance #rm-video-width-row,
+    body.has-media-audio-only #reading_menu .rm-card-appearance #rm-video-width-row {
+        display: none !important;
+    }
+
+    /* ================================================================
+       G. Mobile Video Edge-to-Edge 100% + Continuous Slider (55%-100%)
+          + True 16:9 + Sealed Bottom Edge Seam (Dark & Light)
+       ================================================================ */
+    /* Root-cause fix: override global body:has(#read_pane_container) .container (1,1,1)
+       padding: 0 4% so media books span 100% viewport width with 0px outer side padding */
+    body.has-media-book:not(.media-fullscreen-active):has(#read_pane_container) .container,
+    body.has-media-book:not(.media-fullscreen-active):has(#read_pane_container) #read_pane_container {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        padding-inline: 0 !important;
+        margin: 0 !important;
+        margin-inline: 0 !important;
+        box-sizing: border-box !important;
+        overflow-x: clip !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active) #read_pane_left {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        overflow-x: clip !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Keep text horizontal padding solely on #thetext across all <= 980px widths */
+    body.has-media-book:not(.media-fullscreen-active) div#read_pane_left div#thetext {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot {
+        border: none !important;
+        border-bottom: none !important;
+        box-shadow: none !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        background-color: var(--bg-color) !important;
+    }
+
+    /* Tuck 2px behind #media-player-viewport (z-index: 40 vs ::after z-index: 2)
+       to seal fractional DPR / aspect-ratio / translate3d subpixel slits */
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot::after {
+        content: "" !important;
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: calc(100% - 2px) !important;
+        height: 14px !important;
+        pointer-events: none !important;
+        z-index: 2 !important;
+        background: linear-gradient(to bottom, var(--bg-color) 0%, var(--bg-color) 20%, transparent 100%) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) {
+        width: var(--mobile-video-width, 100%) !important;
+        max-width: 100% !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        margin-inline: auto !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        box-sizing: border-box !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-viewport {
+        position: relative !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        aspect-ratio: 16 / 9 !important;
+        height: auto !important;
+        max-height: none !important;
+        background-color: #000000 !important;
+        border: none !important;
+        outline: none !important;
+        overflow: hidden !important;
+        margin: 0 !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-stage {
+        position: relative !important;
+        width: 100% !important;
+        aspect-ratio: 16 / 9 !important;
+        height: auto !important;
+        max-height: none !important;
+        background-color: #000000 !important;
+        border: none !important;
+        outline: none !important;
+        line-height: 0 !important;
+        font-size: 0 !important;
+        display: block !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-stage iframe,
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-stage video {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-height: none !important;
+        display: block !important;
+        vertical-align: top !important;
+        border: 0 !important;
+        outline: none !important;
+        background-color: #000000 !important;
+    }
+
+    /* Scaled state (55%-99%): centered with 10px rounded corners */
+    html:not([data-mobile-video-edge="true"]) body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot {
+        padding: 6px 0 4px 0 !important;
+    }
+
+    html:not([data-mobile-video-edge="true"]) body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) {
+        border-radius: 10px !important;
+    }
+
+    html:not([data-mobile-video-edge="true"]) body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-viewport {
+        border-radius: 10px !important;
+        box-shadow: var(--shadow-sm) !important;
+    }
+
+    /* Edge-to-Edge state (100%): physically touches both viewport edges (0px left/right, radius 0) */
+    html[data-mobile-video-edge="true"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot {
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    html[data-mobile-video-edge="true"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    html[data-mobile-video-edge="true"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock:not(.is-podcast) .media-player-viewport {
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+    }
+
+    /* Seamless topbar hiding & pointer pass-through in collapsible/overlay modes */
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot,
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot .media-sync-dock {
+        pointer-events: none !important;
+    }
+
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot #media-player-viewport,
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot #media-mob-dock-anchor,
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot #media-settings-popover {
+        pointer-events: auto !important;
+    }
+
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book.lute-topbar-collapsed:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
+    html[data-mobile-topbar-mode="overlay"] body.has-media-book.lute-topbar-hidden:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
+    html.lute-no-blur[data-mobile-topbar-mode="overlay"] body.has-media-book.lute-topbar-hidden:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
+    html.lute-no-blur[data-color-scheme="light"][data-mobile-topbar-mode="overlay"] body.has-media-book.lute-topbar-hidden:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header {
+        transform: translate3d(0, calc(-100% - 4px), 0) !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none !important;
+    }
+
+    html.lute-no-blur[data-mobile-topbar-mode="compact"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
+    html.lute-no-blur[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.lute-topbar-collapsed):not(.media-fullscreen-active):not(.media-podcast-active) #reading-header {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #181a20 !important;
+        border-bottom: 1px solid #323949 !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"][data-mobile-topbar-mode="compact"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
+    html.lute-no-blur[data-color-scheme="light"][data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.lute-topbar-collapsed):not(.media-fullscreen-active):not(.media-podcast-active) #reading-header {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background-color: #ffffff !important;
+        border-bottom: 1px solid #cbd5e1 !important;
+    }
+
+    /* Ensure collapsible mode translates the solid margin slot cleanly with header */
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot::before {
+        content: "" !important;
+        position: absolute !important;
+        inset: 0 !important;
+        z-index: 1 !important;
+        pointer-events: none !important;
+        background-color: var(--bg-color) !important;
+        transition: transform var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) !important;
+        will-change: transform !important;
+    }
+
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book.lute-topbar-collapsed:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot::before {
+        transform: translate3d(0, calc(-1 * var(--mobile-header-h, 40px)), 0) !important;
+    }
+
+    html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot {
+        background-color: transparent !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot::before {
+            transition: none !important;
+        }
+    }
+
+    /* ================================================================
+       H. Mobile Edit Text Page Redesign (body.lute-edit-page-view)
+       ================================================================ */
+    body.lute-edit-page-view {
+        overflow-x: clip !important;
+        background-color: var(--bg-color) !important;
+    }
+
+    body.lute-edit-page-view .container {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-height: 100dvh !important;
+        margin: 0 !important;
+        padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)) 16px !important;
+        box-sizing: border-box !important;
+        overflow-x: clip !important;
+    }
+
+    body.lute-edit-page-view .edit-page-header {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        padding: 0 0 12px 0 !important;
+        margin: 0 0 14px 0 !important;
+        border-bottom: 1px solid var(--border) !important;
+    }
+
+    body.lute-edit-page-view .edit-page-back-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 38px !important;
+        height: 38px !important;
+        min-width: 38px !important;
+        min-height: 38px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 10px !important;
+        border: 1px solid var(--border) !important;
+        background-color: var(--surface) !important;
+        color: var(--text-bright) !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        -webkit-tap-highlight-color: transparent !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+                    background-color 140ms ease,
+                    border-color 140ms ease !important;
+    }
+
+    body.lute-edit-page-view .edit-page-back-btn:active {
+        transform: scale(0.94) !important;
+    }
+
+    body.lute-edit-page-view .edit-page-header h1 {
+        font-size: 1.25rem !important;
+        font-weight: 600 !important;
+        line-height: 1.25 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        color: var(--text-bright) !important;
+        letter-spacing: -0.01em !important;
+    }
+
+    body.lute-edit-page-view .edit-page-errors {
+        background-color: var(--danger-soft) !important;
+        border: 1px solid var(--danger-border) !important;
+        border-radius: 10px !important;
+        padding: 10px 14px !important;
+        margin: 0 0 12px 0 !important;
+        color: var(--text-bright) !important;
+        font-size: 13.5px !important;
+        box-sizing: border-box !important;
+    }
+
+    body.lute-edit-page-view .edit-page-form,
+    body.lute-edit-page-view #edit-page-table,
+    body.lute-edit-page-view #edit-page-table tbody,
+    body.lute-edit-page-view #edit-page-table tr,
+    body.lute-edit-page-view #edit-page-table td {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        box-sizing: border-box !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table textarea.form-largetextarea {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-height: clamp(320px, 58dvh, 620px) !important;
+        height: auto !important;
+        box-sizing: border-box !important;
+        font-size: 16px !important;
+        line-height: 1.6 !important;
+        padding: 14px !important;
+        border-radius: 12px !important;
+        resize: vertical !important;
+        background-color: var(--surface-elevated) !important;
+        color: var(--text-bright) !important;
+        border: 1px solid var(--border) !important;
+        outline: none !important;
+        box-shadow: none !important;
+        -webkit-appearance: none !important;
+        font-family: inherit !important;
+        transition: border-color 140ms ease, box-shadow 140ms ease !important;
+    }
+
+    html[data-color-scheme="light"] body.lute-edit-page-view #edit-page-table textarea.form-largetextarea {
+        background-color: var(--surface) !important;
+        border-color: var(--border) !important;
+        color: var(--text-bright) !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table textarea.form-largetextarea:focus,
+    html[data-color-scheme="light"] body.lute-edit-page-view #edit-page-table textarea.form-largetextarea:focus {
+        border-color: var(--primary) !important;
+        box-shadow: 0 0 0 2px var(--primary-soft) !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        margin-top: 14px !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions #submit,
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions .edit-page-cancel-btn {
+        flex: 1 1 0 !important;
+        min-height: 44px !important;
+        height: 44px !important;
+        border-radius: 8px !important;
+        font-size: 15px !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 !important;
+        padding: 0 16px !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        -webkit-tap-highlight-color: transparent !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+                    background-color 140ms ease,
+                    border-color 140ms ease !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions #submit {
+        background-color: var(--primary) !important;
+        border: 1px solid var(--primary) !important;
+        color: #FFFFFF !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions .edit-page-cancel-btn {
+        background-color: var(--surface) !important;
+        border: 1px solid var(--border) !important;
+        color: var(--text-bright) !important;
+    }
+
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions #submit:active,
+    body.lute-edit-page-view #edit-page-table td.edit-page-actions .edit-page-cancel-btn:active {
+        transform: scale(0.96) !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        body.lute-edit-page-view .edit-page-back-btn,
+        body.lute-edit-page-view #edit-page-table textarea.form-largetextarea,
+        body.lute-edit-page-view #edit-page-table td.edit-page-actions #submit,
+        body.lute-edit-page-view #edit-page-table td.edit-page-actions .edit-page-cancel-btn {
+            transition: none !important;
+        }
+        body.lute-edit-page-view .edit-page-back-btn:active,
+        body.lute-edit-page-view #edit-page-table td.edit-page-actions #submit:active,
+        body.lute-edit-page-view #edit-page-table td.edit-page-actions .edit-page-cancel-btn:active {
+            transform: none !important;
+        }
     }
 }
 
