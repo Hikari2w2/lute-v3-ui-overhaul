@@ -6949,6 +6949,15 @@
     }
   }
 
+  @keyframes lute-lingq-pop-down {
+    0% {
+      transform: translateY(-8px) scale(0.95);
+    }
+    100% {
+      transform: translateY(0) scale(1);
+    }
+  }
+
   body.lute-app-ui {
     --lute-mob-topbar-h: calc(52px + env(safe-area-inset-top, 0px));
     --lute-mob-dock-space: calc(108px + env(safe-area-inset-bottom, 0px));
@@ -7062,24 +7071,124 @@
     text-overflow: ellipsis !important;
   }
 
-  body.lute-app-ui .menu-bar > .header #header-search-container,
+  body.lute-app-ui .menu-bar > .header #header-search-container {
+    display: none !important;
+  }
+
   body.lute-app-ui .menu-bar > .header #theme-toggle-btn {
     flex-shrink: 0 !important;
   }
 
-  body.lute-app-ui .menu-bar > .header:has(#header-search-container.search-expanded) .header-brand {
-    flex: 0 0 auto !important;
-    margin-right: 0 !important;
-    padding-right: 0 !important;
-  }
-
-  body.lute-app-ui .menu-bar > .header:has(#header-search-container.search-expanded) .header-brand .title-container {
+  /* 1b. Integrated floating mobile search bar (below fixed topbar, Snappy Spring) */
+  body.lute-app-ui #lute-mob-search-bar[hidden] {
     display: none !important;
   }
 
-  body.lute-app-ui .menu-bar > .header #header-search-container.search-expanded {
+  body.lute-app-ui.lute-mob-search-open .container:has(> .menu-bar) {
+    padding-top: calc(var(--lute-mob-topbar-h) + 62px) !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-bar:not([hidden]) {
+    position: fixed !important;
+    top: calc(var(--lute-mob-topbar-h) + 8px) !important;
+    left: 12px !important;
+    right: 12px !important;
+    margin: 0 auto !important;
+    width: auto !important;
+    max-width: 440px !important;
+    height: 46px !important;
+    padding: 0 8px 0 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background-color: rgba(20, 23, 30, 0.62) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    box-sizing: border-box !important;
+    transform-origin: top center !important;
+    z-index: 1140 !important;
+    animation: lute-lingq-pop-down var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui #lute-mob-search-bar:not([hidden]) {
+    background-color: rgba(255, 255, 255, 0.74) !important;
+    border: 1px solid rgba(15, 23, 42, 0.12) !important;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-bar:not([hidden]):focus-within {
+    border-color: var(--primary-border) !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-bar .lute-mob-search-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    color: var(--text-muted) !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-input {
     flex: 1 1 auto !important;
     min-width: 0 !important;
+    width: 100% !important;
+    height: 36px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--text-bright) !important;
+    font-family: inherit !important;
+    font-size: 15px !important;
+    line-height: 1.3 !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-input::placeholder {
+    color: var(--text-muted) !important;
+    opacity: 1 !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-input::-webkit-search-cancel-button,
+  body.lute-app-ui #lute-mob-search-input::-webkit-search-decoration {
+    -webkit-appearance: none !important;
+    display: none !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-clear {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    color: var(--text-muted) !important;
+    cursor: pointer !important;
+    box-sizing: border-box !important;
+    -webkit-tap-highlight-color: transparent !important;
+    transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui #lute-mob-search-clear {
+    background-color: rgba(15, 23, 42, 0.06) !important;
+    border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  }
+
+  body.lute-app-ui #lute-mob-search-clear:active {
+    transform: scale(0.92) !important;
   }
 
   /* 2. LingQ Floating bottom dock (5 exact slots, 64px frosted glass capsule) */
@@ -7247,6 +7356,8 @@
   body.lute-app-ui #lute-more-popover {
     position: fixed !important;
     bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 160px) !important;
+    overflow-y: auto !important;
     z-index: 1170 !important;
     padding: 12px !important;
     border-radius: 20px !important;
@@ -7268,9 +7379,10 @@
   }
 
   body.lute-app-ui #lute-books-sheet {
-    left: 12px !important;
+    left: auto !important;
+    right: 12px !important;
     width: min(300px, calc(100vw - 24px)) !important;
-    transform-origin: bottom left !important;
+    transform-origin: 75% bottom !important;
   }
 
   body.lute-app-ui #lute-create-sheet {
@@ -7407,6 +7519,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    body.lute-app-ui #lute-mob-search-bar,
+    body.lute-app-ui #lute-mob-search-clear,
     body.lute-app-ui #lute-books-sheet,
     body.lute-app-ui #lute-create-sheet,
     body.lute-app-ui #lute-more-popover,
@@ -7434,6 +7548,7 @@
     border-bottom: 1px solid #DEE2E6 !important;
   }
 
+  html.lute-no-blur body.lute-app-ui #lute-mob-search-bar,
   html.lute-no-blur body.lute-app-ui #lute-mobile-dock,
   html.lute-no-blur body.lute-app-ui #lute-books-sheet,
   html.lute-no-blur body.lute-app-ui #lute-create-sheet,
@@ -7444,6 +7559,7 @@
     border: 1px solid #373A40 !important;
   }
 
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lute-mob-search-bar,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lute-mobile-dock,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lute-books-sheet,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lute-create-sheet,
@@ -7454,12 +7570,14 @@
     border: 1px solid #DEE2E6 !important;
   }
 
+  html.lute-no-blur body.lute-app-ui #lute-mob-search-clear,
   html.lute-no-blur body.lute-app-ui .lute-mob-sheet-icon,
   html.lute-no-blur body.lute-app-ui .lute-mob-sheet-close {
     background-color: #2C2E33 !important;
     border: 1px solid #373A40 !important;
   }
 
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lute-mob-search-clear,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .lute-mob-sheet-icon,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .lute-mob-sheet-close {
     background-color: #F1F3F5 !important;

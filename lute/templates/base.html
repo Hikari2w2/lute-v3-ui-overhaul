@@ -294,6 +294,16 @@
 </div>
 
 {% if not hide_top_menu and not is_reader_view %}
+<div id="lute-mob-search-bar" class="lute-mob-search-bar" role="search" aria-label="Search" hidden style="display: none;">
+  <span class="lute-mob-search-icon" aria-hidden="true">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+  </span>
+  <input type="search" id="lute-mob-search-input" class="lute-mob-search-input" placeholder="Search..." autocomplete="off" enterkeyhint="search" aria-label="Search" />
+  <button type="button" id="lute-mob-search-clear" class="lute-mob-search-clear" aria-label="Clear or close search">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+  </button>
+</div>
+
 <div id="lute-mob-sheet-backdrop" class="lute-mob-sheet-backdrop" hidden></div>
 
 <div id="lute-books-sheet" class="lute-mob-sheet lute-books-sheet" role="dialog" aria-modal="true" aria-labelledby="lute-books-sheet-title" hidden>
@@ -398,6 +408,14 @@
     </button>
   </div>
   <div class="lute-mob-sheet-list">
+    <a href="/settings/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Settings</span>
+      </span>
+    </a>
     {% if backup_enabled and backup_directory != '' %}
     <a href="/backup/index" class="lute-mob-sheet-item">
       <span class="lute-mob-sheet-icon" aria-hidden="true">
@@ -451,17 +469,17 @@
     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"></path></svg>
     <span class="lute-dock-label">Home</span>
   </a>
-  <button type="button" id="lute-dock-books-btn" class="lute-dock-item" data-dock-tab="books" aria-label="Books and Terms" aria-expanded="false" aria-controls="lute-books-sheet">
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
-    <span class="lute-dock-label">Books</span>
+  <button type="button" id="lute-dock-search-btn" class="lute-dock-item" data-dock-tab="search" aria-label="Search" aria-expanded="false" aria-controls="lute-mob-search-bar">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <span class="lute-dock-label">Search</span>
   </button>
   <button type="button" id="lute-dock-create-btn" class="lute-dock-create-btn" aria-label="Create or Import" aria-expanded="false" aria-controls="lute-create-sheet">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
   </button>
-  <a href="/settings/index" class="lute-dock-item" data-dock-tab="settings">
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-    <span class="lute-dock-label">Settings</span>
-  </a>
+  <button type="button" id="lute-dock-books-btn" class="lute-dock-item" data-dock-tab="books" aria-label="Books and Terms" aria-expanded="false" aria-controls="lute-books-sheet">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+    <span class="lute-dock-label">Books</span>
+  </button>
   <button type="button" id="lute-dock-more-btn" class="lute-dock-item" data-dock-tab="more" aria-label="More options" aria-expanded="false" aria-controls="lute-more-popover">
     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle><circle cx="19" cy="12" r="1.5" fill="currentColor"></circle></svg>
     <span class="lute-dock-label">More</span>
@@ -603,23 +621,40 @@
       }
     });
 
-    // Real-time search linking to DataTables
-    $('#header-search-input').on('input', function() {
-      const val = $(this).val();
+    // Shared helper to apply search query to DataTables
+    function applySearchQuery(val) {
       if (typeof book_listing_table !== 'undefined' && book_listing_table) {
         book_listing_table.search(val).draw();
       } else {
         $('.dt-search input, .dataTables_filter input').val(val).trigger('input');
       }
+    }
+
+    let notifyMobileSearchSync = function() {};
+
+    // Real-time search linking to DataTables
+    $('#header-search-input').on('input', function() {
+      const val = $(this).val();
+      applySearchQuery(val);
+      const mobInput = document.getElementById('lute-mob-search-input');
+      if (mobInput && mobInput.value !== val) {
+        mobInput.value = val;
+      }
+      notifyMobileSearchSync();
     });
 
-    // Mobile LingQ Floating Dock + Books/Create/More sheets
+    // Mobile LingQ Floating Dock + Search bar + Books/Create/More sheets
     (function initMobileLingqNavbar() {
       const dock = document.getElementById('lute-mobile-dock');
       const backdrop = document.getElementById('lute-mob-sheet-backdrop');
       const booksSheet = document.getElementById('lute-books-sheet');
       const createSheet = document.getElementById('lute-create-sheet');
       const morePopover = document.getElementById('lute-more-popover');
+      const searchBtn = document.getElementById('lute-dock-search-btn');
+      const searchBar = document.getElementById('lute-mob-search-bar');
+      const mobSearchInput = document.getElementById('lute-mob-search-input');
+      const mobSearchClear = document.getElementById('lute-mob-search-clear');
+      const headerSearchInput = document.getElementById('header-search-input');
       const booksBtn = document.getElementById('lute-dock-books-btn');
       const createBtn = document.getElementById('lute-dock-create-btn');
       const moreBtn = document.getElementById('lute-dock-more-btn');
@@ -629,7 +664,9 @@
 
       const mobNavMq = window.matchMedia('(max-width: 768px)');
       const BACK_NAV_ID = 'lute-mobile-nav-sheet';
+      const SEARCH_BACK_NAV_ID = 'lute-mobile-search-bar';
       let activeSheet = null; // 'books' | 'create' | 'more' | null
+      let searchOpen = false;
 
       // Highlight active dock tab based on current route
       let activeDockTab = null;
@@ -643,9 +680,9 @@
         path.startsWith('/termtag')
       ) {
         activeDockTab = 'books';
-      } else if (path.startsWith('/settings') || path.startsWith('/ankiexport')) {
-        activeDockTab = 'settings';
       } else if (
+        path.startsWith('/settings') ||
+        path.startsWith('/ankiexport') ||
         path.startsWith('/backup') ||
         path.startsWith('/stats') ||
         path.startsWith('/language') ||
@@ -661,6 +698,38 @@
             activeEl.setAttribute('aria-current', 'page');
           }
         }
+      }
+
+      function hasActiveSearchOnPage() {
+        return Boolean(
+          document.querySelector('#booktable, #termtable, #termtagtable, #languagetable, #bookmarkstable, #export_specs') ||
+          document.querySelector('.dt-search input, .dataTables_filter input') ||
+          (typeof book_listing_table !== 'undefined' && book_listing_table)
+        );
+      }
+
+      function syncSearchUi() {
+        if (!searchBar || !searchBtn || !mobSearchInput) return;
+        searchBar.hidden = !searchOpen;
+        document.body.classList.toggle('lute-mob-search-open', searchOpen);
+        const hasQuery = mobSearchInput.value.trim() !== '';
+        searchBtn.classList.toggle('is-open', searchOpen);
+        searchBtn.classList.toggle('is-active', searchOpen || hasQuery);
+        searchBtn.setAttribute('aria-expanded', searchOpen ? 'true' : 'false');
+      }
+
+      notifyMobileSearchSync = syncSearchUi;
+
+      function syncSearchFromHeader() {
+        if (!mobSearchInput) return;
+        if (headerSearchInput) {
+          const ph = headerSearchInput.getAttribute('placeholder');
+          mobSearchInput.setAttribute('placeholder', ph || 'Search...');
+          if (mobSearchInput.value !== headerSearchInput.value) {
+            mobSearchInput.value = headerSearchInput.value;
+          }
+        }
+        syncSearchUi();
       }
 
       function syncSheetUi() {
@@ -689,13 +758,19 @@
         }
       }
 
-      function openSheet(which) {
-        if (!mobNavMq.matches) return;
-        if (activeSheet === which) {
-          closeSheet(false);
-          return;
+      function closeSearchBar(fromBack) {
+        if (!searchOpen) return;
+        searchOpen = false;
+        if (mobSearchInput && document.activeElement === mobSearchInput) {
+          mobSearchInput.blur();
         }
-        // Close language picker dropdown if open so overlays never stack awkwardly
+        syncSearchUi();
+        if (!fromBack && window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.popManual(SEARCH_BACK_NAV_ID);
+        }
+      }
+
+      function closeLangPickerIfOpen() {
         const langMenu = document.getElementById('lang-known-menu');
         const langTrigger = document.getElementById('lang-known-trigger');
         if (langMenu && !langMenu.hidden) {
@@ -705,6 +780,48 @@
             langTrigger.setAttribute('aria-expanded', 'false');
           }
         }
+      }
+
+      function focusMobSearchInput() {
+        if (!mobSearchInput) return;
+        try {
+          mobSearchInput.focus();
+          const len = mobSearchInput.value.length;
+          if (typeof mobSearchInput.setSelectionRange === 'function') {
+            mobSearchInput.setSelectionRange(len, len);
+          }
+        } catch (err) {}
+      }
+
+      function openSearchBar(shouldFocus) {
+        if (!mobNavMq.matches || !hasActiveSearchOnPage() || !searchBar || !mobSearchInput) return;
+        if (activeSheet) {
+          closeSheet(false);
+        }
+        closeLangPickerIfOpen();
+        syncSearchFromHeader();
+        searchOpen = true;
+        syncSearchUi();
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.push(SEARCH_BACK_NAV_ID, function() {
+            closeSearchBar(true);
+          });
+        }
+        if (shouldFocus) {
+          focusMobSearchInput();
+        }
+      }
+
+      function openSheet(which) {
+        if (!mobNavMq.matches) return;
+        if (activeSheet === which) {
+          closeSheet(false);
+          return;
+        }
+        if (searchOpen) {
+          closeSearchBar(false);
+        }
+        closeLangPickerIfOpen();
         activeSheet = which;
         syncSheetUi();
         if (window.LuteMobileBackNav) {
@@ -712,6 +829,65 @@
             closeSheet(true);
           });
         }
+      }
+
+      if (searchBtn) {
+        searchBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!mobNavMq.matches) return;
+          if (!hasActiveSearchOnPage()) {
+            if (window.LuteMobileBackNav) {
+              window.LuteMobileBackNav.clearForNavigation();
+            }
+            window.location.href = '/?open_search=1';
+            return;
+          }
+          if (searchOpen) {
+            closeSearchBar(false);
+          } else {
+            openSearchBar(true);
+          }
+        });
+      }
+
+      if (mobSearchInput) {
+        const onMobSearchInput = function() {
+          const val = mobSearchInput.value;
+          if (headerSearchInput && headerSearchInput.value !== val) {
+            headerSearchInput.value = val;
+          }
+          applySearchQuery(val);
+          syncSearchUi();
+        };
+        mobSearchInput.addEventListener('input', onMobSearchInput);
+        mobSearchInput.addEventListener('search', onMobSearchInput);
+        mobSearchInput.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSearchBar(false);
+          } else if (e.key === 'Enter') {
+            mobSearchInput.blur();
+          }
+        });
+      }
+
+      if (mobSearchClear) {
+        mobSearchClear.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (mobSearchInput && mobSearchInput.value !== '') {
+            mobSearchInput.value = '';
+            if (headerSearchInput) {
+              headerSearchInput.value = '';
+            }
+            applySearchQuery('');
+            syncSearchUi();
+            focusMobSearchInput();
+          } else {
+            closeSearchBar(false);
+          }
+        });
       }
 
       booksBtn.addEventListener('click', function(e) {
@@ -779,14 +955,19 @@
       });
 
       document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && activeSheet) {
-          closeSheet(false);
+        if (e.key === 'Escape') {
+          if (activeSheet) {
+            closeSheet(false);
+          } else if (searchOpen) {
+            closeSearchBar(false);
+          }
         }
       });
 
       const onViewportChange = function(ev) {
-        if (!ev.matches && activeSheet) {
-          closeSheet(false);
+        if (!ev.matches) {
+          if (activeSheet) closeSheet(false);
+          if (searchOpen) closeSearchBar(false);
         }
       };
       if (typeof mobNavMq.addEventListener === 'function') {
@@ -794,6 +975,27 @@
       } else if (typeof mobNavMq.addListener === 'function') {
         mobNavMq.addListener(onViewportChange);
       }
+
+      // Sync initial placeholder/value from page DataTables setup
+      syncSearchFromHeader();
+      setTimeout(syncSearchFromHeader, 0);
+
+      // Handle /?open_search=1 fallback redirect from non-listing pages
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('open_search') === '1') {
+          urlParams.delete('open_search');
+          const rest = urlParams.toString();
+          const cleanUrl = window.location.pathname + (rest ? '?' + rest : '') + window.location.hash;
+          window.history.replaceState(window.history.state, '', cleanUrl);
+          if (mobNavMq.matches && hasActiveSearchOnPage()) {
+            openSearchBar(true);
+            setTimeout(function() {
+              if (searchOpen) focusMobSearchInput();
+            }, 60);
+          }
+        }
+      } catch (err) {}
     })();
   });
 </script>
