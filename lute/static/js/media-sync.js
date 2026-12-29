@@ -2393,7 +2393,14 @@
     // Isolate subtitle box completely from video click-shield & touch gestures,
     // and suppress synthetic mobile click on touchend when a subtitle word handled the touch.
     var suppressNextTouchEnd = false;
-    fsSubBox.addEventListener('click', function (e) { e.stopPropagation(); });
+    var fsSpoilerTap = null;
+    fsSubBox.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) {
+        if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    });
     fsSubBox.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     fsSubBox.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
     fsSubBox.addEventListener('touchend', function (e) {
@@ -2405,11 +2412,13 @@
     }, { passive: false });
     fsSubBox.addEventListener('touchcancel', function () {
       suppressNextTouchEnd = false;
+      fsSpoilerTap = null;
     }, { passive: true });
 
     // PC Fullscreen hover quick definition tooltip (~180ms delay)
     fsSubBox.addEventListener('pointerover', function (e) {
       if (!state.isFullscreen || state.fsLookupOpen || dragSel) return;
+      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) return;
       if (e.pointerType !== 'mouse') return;
       var wordEl = e.target && e.target.closest ? e.target.closest('span.word') : null;
       if (wordEl && fsSubBox.contains(wordEl) && window.LuteQuickTooltip) {
@@ -2433,8 +2442,20 @@
       e.stopPropagation();
       if (!state.isFullscreen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (prefs.subSpoiler) {
-        fsSubBox.classList.add('is-spoiler-revealed');
+      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) {
+        if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.pointerType === 'touch') {
+          state.lastTouchTs = Date.now();
+          suppressNextTouchEnd = true;
+        }
+        fsSpoilerTap = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          moved: false
+        };
+        return;
       }
       var inheritedHoverPlay = false;
       if (e.pointerType === 'mouse' && window.LuteQuickTooltip) {
@@ -2479,6 +2500,13 @@
     });
 
     fsSubBox.addEventListener('pointermove', function (e) {
+      if (fsSpoilerTap && e.pointerId === fsSpoilerTap.pointerId) {
+        e.stopPropagation();
+        if (Math.hypot(e.clientX - fsSpoilerTap.startX, e.clientY - fsSpoilerTap.startY) > 10) {
+          fsSpoilerTap.moved = true;
+        }
+        return;
+      }
       if (!dragSel || e.pointerId !== dragSel.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
@@ -2493,6 +2521,22 @@
     });
 
     var finishDrag = function (e, cancelled) {
+      if (fsSpoilerTap && e.pointerId === fsSpoilerTap.pointerId) {
+        e.stopPropagation();
+        if (e.pointerType === 'touch') {
+          if (e.cancelable) e.preventDefault();
+          state.lastTouchTs = Date.now();
+        }
+        var spSnap = fsSpoilerTap;
+        fsSpoilerTap = null;
+        if (!cancelled && !spSnap.moved && Math.hypot(e.clientX - spSnap.startX, e.clientY - spSnap.startY) <= 10) {
+          fsSubBox.classList.add('is-spoiler-revealed');
+        }
+        if (cancelled) {
+          suppressNextTouchEnd = false;
+        }
+        return;
+      }
       if (!dragSel || e.pointerId !== dragSel.pointerId) return;
       e.stopPropagation();
       if (e.pointerType === 'touch') {
@@ -2900,6 +2944,8 @@
     dock.classList.toggle('is-podcast', podcastActive);
     dock.classList.toggle('is-podcast-bottom', podcastBottom);
     dock.classList.toggle('is-audio-only', audioOnly);
+    document.body.classList.toggle('has-media-audio-only', audioOnly);
+    document.body.classList.toggle('has-media-video', !audioOnly);
     document.body.classList.toggle('media-podcast-active', podcastActive);
     document.body.classList.toggle('media-podcast-bottom', podcastBottom);
     if (podcastBar) {
@@ -4826,6 +4872,9 @@
 
   function mountPlayer(info) {
     document.body.classList.add('has-media-book');
+    var audioOnlyInit = Boolean(info && info.media_type === 'local_audio');
+    document.body.classList.toggle('has-media-audio-only', audioOnlyInit);
+    document.body.classList.toggle('has-media-video', !audioOnlyInit);
     if (rightPane) rightPane.classList.add('has-media-panel');
     ensurePlayerVisibleOverFocusMode();
     applyTooltipScale(prefs.tooltipScale);
@@ -5992,17 +6041,197 @@
     wireMobDockReorder();
     wireSubtitleLineEmptySpaceJump();
 
-    // Window-mode tap-to-reveal for Spoiler / Blur
-    var theTextSpoilerEl = document.getElementById('thetext');
-    if (theTextSpoilerEl) {
-      theTextSpoilerEl.addEventListener('pointerdown', function (e) {
-        if (!prefs.subSpoiler || !isMobileViewport() || state.isFullscreen) return;
-        var p = e.target && e.target.closest ? e.target.closest('p') : null;
-        if (p && theTextSpoilerEl.contains(p)) {
-          p.classList.add('is-spoiler-revealed');
+    // Window-mode 2-step Spoiler / Blur shield (zero reveal on scroll, 1st tap reveals only)
+    function wireWindowSpoilerShield() {
+      var theTextSpoilerEl = document.getElementById('thetext');
+      if (!theTextSpoilerEl) return;
+
+      var TAP_MAX_MOVE_PX = 10;
+      var spoilerTap = null;
+      var suppressUntil = 0;
+
+      var isWindowSpoilerActive = function () {
+        return Boolean(
+          prefs.subSpoiler &&
+          document.body.classList.contains('lute-sub-spoiler-active') &&
+          isMobileViewport() &&
+          !state.isFullscreen
+        );
+      };
+
+      var findUnrevealedParagraph = function (target) {
+        if (!target || !target.closest) return null;
+        if (target.closest('.media-ts-pill, button, a, input, select, textarea')) return null;
+        var p = target.closest('p');
+        if (!p || !theTextSpoilerEl.contains(p)) return null;
+        if (p.classList.contains('is-spoiler-revealed')) return null;
+        return p;
+      };
+
+      var markScrolled = function () {
+        if (spoilerTap) {
+          spoilerTap.scrolled = true;
+          spoilerTap.moved = true;
+        }
+      };
+
+      if (textScroll) {
+        textScroll.addEventListener('scroll', markScrolled, { passive: true });
+      }
+      window.addEventListener('scroll', markScrolled, { passive: true });
+
+      var findTouchById = function (touchList, id) {
+        if (!touchList) return null;
+        for (var i = 0; i < touchList.length; i++) {
+          if (touchList[i].identifier === id) return touchList[i];
+        }
+        return null;
+      };
+
+      theTextSpoilerEl.addEventListener('touchstart', function (e) {
+        if (!isWindowSpoilerActive()) {
+          spoilerTap = null;
+          suppressUntil = 0;
+          return;
+        }
+        if (!e.touches || e.touches.length !== 1) {
+          spoilerTap = null;
+          return;
+        }
+        var p = findUnrevealedParagraph(e.target);
+        if (!p) {
+          spoilerTap = null;
+          suppressUntil = 0;
+          return;
+        }
+        var t = e.touches[0];
+        spoilerTap = {
+          mode: 'touch',
+          id: t.identifier,
+          startX: t.clientX,
+          startY: t.clientY,
+          p: p,
+          moved: false,
+          scrolled: false
+        };
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }, { capture: true, passive: true });
+
+      window.addEventListener('touchmove', function (e) {
+        if (!spoilerTap || spoilerTap.mode !== 'touch') return;
+        var t = findTouchById(e.touches, spoilerTap.id);
+        if (!t) return;
+        if (Math.hypot(t.clientX - spoilerTap.startX, t.clientY - spoilerTap.startY) > TAP_MAX_MOVE_PX) {
+          spoilerTap.moved = true;
         }
       }, { capture: true, passive: true });
+
+      theTextSpoilerEl.addEventListener('touchend', function (e) {
+        if (!spoilerTap || spoilerTap.mode !== 'touch') return;
+        var t = findTouchById(e.changedTouches, spoilerTap.id);
+        if (!t) return;
+        var dist = Math.hypot(t.clientX - spoilerTap.startX, t.clientY - spoilerTap.startY);
+        var snap = spoilerTap;
+        spoilerTap = null;
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (!snap.moved && !snap.scrolled && dist <= TAP_MAX_MOVE_PX && snap.p && snap.p.isConnected) {
+          if (e.cancelable) e.preventDefault();
+          suppressUntil = Date.now() + 450;
+          snap.p.classList.add('is-spoiler-revealed');
+        }
+      }, { capture: true, passive: false });
+
+      window.addEventListener('touchcancel', function () {
+        if (spoilerTap && spoilerTap.mode === 'touch') {
+          spoilerTap = null;
+        }
+      }, { capture: true, passive: true });
+
+      theTextSpoilerEl.addEventListener('pointerdown', function (e) {
+        if (!isWindowSpoilerActive()) return;
+        var p = findUnrevealedParagraph(e.target);
+        if (!p) {
+          if (e.pointerType !== 'touch') {
+            suppressUntil = 0;
+          }
+          return;
+        }
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        if (e.pointerType !== 'touch') {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          spoilerTap = {
+            mode: 'pointer',
+            id: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            p: p,
+            moved: false,
+            scrolled: false
+          };
+        }
+      }, { capture: true, passive: true });
+
+      window.addEventListener('pointermove', function (e) {
+        if (!spoilerTap || spoilerTap.mode !== 'pointer' || e.pointerId !== spoilerTap.id) return;
+        if (Math.hypot(e.clientX - spoilerTap.startX, e.clientY - spoilerTap.startY) > TAP_MAX_MOVE_PX) {
+          spoilerTap.moved = true;
+        }
+      }, { capture: true, passive: true });
+
+      theTextSpoilerEl.addEventListener('pointerup', function (e) {
+        if (Date.now() < suppressUntil) {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          return;
+        }
+        if (spoilerTap && spoilerTap.mode === 'pointer' && e.pointerId === spoilerTap.id) {
+          var dist = Math.hypot(e.clientX - spoilerTap.startX, e.clientY - spoilerTap.startY);
+          var snap = spoilerTap;
+          spoilerTap = null;
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          if (!snap.moved && !snap.scrolled && dist <= TAP_MAX_MOVE_PX && snap.p && snap.p.isConnected) {
+            if (e.cancelable) e.preventDefault();
+            suppressUntil = Date.now() + 450;
+            snap.p.classList.add('is-spoiler-revealed');
+          }
+          return;
+        }
+        if (isWindowSpoilerActive() && findUnrevealedParagraph(e.target)) {
+          if (e.pointerType !== 'touch' && e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        }
+      }, { capture: true, passive: false });
+
+      window.addEventListener('pointercancel', function (e) {
+        if (spoilerTap && spoilerTap.mode === 'pointer' && e.pointerId === spoilerTap.id) {
+          spoilerTap = null;
+        }
+      }, { capture: true, passive: true });
+
+      var blockBubbleMouseClick = function (e) {
+        if (Date.now() < suppressUntil) {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          return;
+        }
+        if (isWindowSpoilerActive() && findUnrevealedParagraph(e.target)) {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        }
+      };
+      theTextSpoilerEl.addEventListener('mousedown', blockBubbleMouseClick, { capture: true, passive: false });
+      theTextSpoilerEl.addEventListener('mouseup', blockBubbleMouseClick, { capture: true, passive: false });
+      theTextSpoilerEl.addEventListener('click', blockBubbleMouseClick, { capture: true, passive: false });
     }
+    wireWindowSpoilerShield();
 
     // Collapsible topbar scroll detection
     if (textScroll) {
@@ -6038,6 +6267,21 @@
       if (textScroll) state.topbarLastScrollTop = textScroll.scrollTop || 0;
       syncMobileTopbarState();
       updateMobileLayoutMetrics();
+    });
+
+    var videoWidthRafId = null;
+    window.addEventListener('lute-mobile-video-width-changed', function () {
+      if (typeof window.requestAnimationFrame === 'function') {
+        if (videoWidthRafId !== null) return;
+        videoWidthRafId = window.requestAnimationFrame(function () {
+          videoWidthRafId = null;
+          syncMobileTopbarState();
+          updateMobileLayoutMetrics();
+        });
+      } else {
+        syncMobileTopbarState();
+        updateMobileLayoutMetrics();
+      }
     });
 
     if (fsPagePrompt) {
