@@ -19436,11 +19436,20 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         box-shadow: 0 16px 42px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     }
 
-    html[data-color-scheme="light"] .lute-quick-tooltip.is-interactive,
-    html[data-color-scheme="light"] body.media-fullscreen-active .lute-quick-tooltip.is-interactive {
-        background-color: rgba(255, 255, 255, 0.72) !important;
+    html[data-color-scheme="light"] .lute-quick-tooltip.is-interactive {
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body.media-fullscreen-active .lute-quick-tooltip.is-interactive {
+        background-color: rgba(255, 255, 255, 0.91) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
     }
 
     .lqt-undo-toast.is-visible,
@@ -19452,11 +19461,20 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     }
 
-    html[data-color-scheme="light"] .lqt-undo-toast.is-visible,
-    html[data-color-scheme="light"] body.media-fullscreen-active .lqt-undo-toast.is-visible {
-        background-color: rgba(255, 255, 255, 0.72) !important;
+    html[data-color-scheme="light"] .lqt-undo-toast.is-visible {
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body.media-fullscreen-active .lqt-undo-toast.is-visible {
+        background-color: rgba(255, 255, 255, 0.91) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
     }
 
     /* 3. Expanded Term Card (.lute-mobile-term-card) — Window & Fullscreen */
@@ -19476,16 +19494,30 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         -webkit-backface-visibility: visible !important;
     }
 
-    html[data-color-scheme="light"] .lute-mobile-term-card.is-open,
-    html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open {
-        --lmc-bg: rgba(255, 255, 255, 0.72);
-        --lmc-card: rgba(15, 23, 42, 0.055);
+    html[data-color-scheme="light"] .lute-mobile-term-card.is-open {
+        --lmc-bg: rgba(255, 255, 255, 0.88);
+        --lmc-card: rgba(15, 23, 42, 0.045);
         --lmc-border: rgba(15, 23, 42, 0.12);
-        --lmc-capsule-bg: rgba(255, 255, 255, 0.70);
-        --lmc-input-bg: rgba(255, 255, 255, 0.78);
-        background-color: rgba(255, 255, 255, 0.72) !important;
+        --lmc-capsule-bg: rgba(255, 255, 255, 0.88);
+        --lmc-input-bg: rgba(255, 255, 255, 0.92);
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 22px 52px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 22px 52px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open {
+        --lmc-bg: rgba(255, 255, 255, 0.91);
+        --lmc-card: rgba(15, 23, 42, 0.045);
+        --lmc-border: rgba(15, 23, 42, 0.12);
+        --lmc-capsule-bg: rgba(255, 255, 255, 0.90);
+        --lmc-input-bg: rgba(255, 255, 255, 0.94);
+        background-color: rgba(255, 255, 255, 0.91) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 22px 52px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
     }
 
     /* Status capsule (Window & Fullscreen) */
@@ -19520,25 +19552,44 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         stroke: rgba(255, 255, 255, 0.14) !important;
     }
 
-    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule:not(.has-sense-dots),
-    html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lute-mob-status-capsule:not(.has-sense-dots) {
-        background-color: rgba(255, 255, 255, 0.70) !important;
+    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule:not(.has-sense-dots) {
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lute-mob-status-capsule:not(.has-sense-dots) {
+        background-color: rgba(255, 255, 255, 0.90) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
     }
 
     html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lmc-capsule-glass-top,
-    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lmc-capsule-glass-tab,
+    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lmc-capsule-glass-tab {
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+    }
+
     html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lmc-capsule-glass-top,
     html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lmc-capsule-glass-tab {
-        background-color: rgba(255, 255, 255, 0.70) !important;
+        background-color: rgba(255, 255, 255, 0.90) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
     }
 
     html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-fillet-l,
-    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-fillet-r,
+    html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-fillet-r {
+        fill: rgba(255, 255, 255, 0.88) !important;
+    }
+
     html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-fillet-l,
     html[data-color-scheme="light"] body.media-fullscreen-active .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-fillet-r {
-        fill: rgba(255, 255, 255, 0.70) !important;
+        fill: rgba(255, 255, 255, 0.90) !important;
     }
 
     html[data-color-scheme="light"] .lute-mobile-term-card.is-open .lute-mob-status-capsule .lmc-capsule-border-path,
@@ -19559,12 +19610,21 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     }
 
     html[data-color-scheme="light"] .exp-settings-popover.is-open,
-    html[data-color-scheme="light"] .lmc-delete-popover.is-open,
+    html[data-color-scheme="light"] .lmc-delete-popover.is-open {
+        background-color: rgba(255, 255, 255, 0.89) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.12) !important;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
     html[data-color-scheme="light"] .lmc-settings-subview.is-open,
     html[data-color-scheme="light"] .lmc-prompt-subview.is-open {
-        background-color: rgba(255, 255, 255, 0.74) !important;
+        background-color: rgba(255, 255, 255, 0.90) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 16px 38px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
     }
 
     /* Keep subview borders clean (edge-to-edge inside card) */
@@ -19588,14 +19648,96 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
 
     html[data-color-scheme="light"] .lmc-toast.is-visible,
     html[data-color-scheme="light"] .lmc-sense-feedback-pill.is-visible {
-        background-color: rgba(255, 255, 255, 0.72) !important;
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+
+    /* 2b. Video bottom edge: remove hard cut & add subtle 12px fade (Dark & Light) */
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot {
+        padding: 4px 6px 0 6px !important;
+        overflow: visible !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-left-slot::after {
+        content: "" !important;
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: 100% !important;
+        height: 12px !important;
+        pointer-events: none !important;
+        z-index: 2 !important;
+        background: linear-gradient(to bottom, var(--bg-color) 0%, transparent 100%) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-text-scroll {
+        padding-top: 4px !important;
+    }
+
+    /* 2c. Floating "Return to audio" button (#media-jump-active-btn, LingQ-style) */
+    #media-jump-active-btn:not(.is-visible),
+    body.media-fullscreen-active #media-jump-active-btn,
+    body.reading-menu-open #media-jump-active-btn,
+    body.lute-mob-card-open #media-jump-active-btn,
+    body.lute-mobile-lookup-open #media-jump-active-btn,
+    body.media-mobile-lookup-open #media-jump-active-btn {
+        display: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible {
+        position: fixed !important;
+        right: 16px !important;
+        bottom: calc(var(--mobile-bottom-dock-h, 76px) + 18px + env(safe-area-inset-bottom, 0px)) !important;
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 999px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        z-index: 966 !important;
+        cursor: pointer !important;
+        color: rgba(255, 255, 255, 0.92) !important;
+        -webkit-tap-highlight-color: transparent !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+        transform-origin: bottom right !important;
+        animation: media-pop-snap-up var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible:active {
+        transform: scale(0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible {
+        color: #161922 !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible {
+            animation: none !important;
+            transition: none !important;
+        }
+        body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible:active {
+            transform: none !important;
+        }
     }
 
     /* 4. Reader floating docks & #reading_menu (open only) */
     body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
     body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible,
     body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
     body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container #audio-player-container {
         background-color: rgba(20, 23, 30, 0.60) !important;
@@ -19607,16 +19749,20 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
 
     html[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
     html[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    html[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible,
     html[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
     html[data-color-scheme="light"] body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container #audio-player-container {
-        background-color: rgba(255, 255, 255, 0.70) !important;
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
     }
 
-    /* Preserve dock blur release while #reading_menu sheet is open */
+    /* Preserve dock blur release while #reading_menu sheet is open (and release #reading_menu blur under standalone AI Settings) */
     body.has-media-book.reading-menu-open:not(.media-fullscreen-active) .media-mobile-dock,
-    body.reading-menu-open #read_pane_container #audio-player-container {
+    body.reading-menu-open #read_pane_container #audio-player-container,
+    body.lute-mob-card-open #reading_menu.open-menu {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
     }
@@ -19630,9 +19776,11 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     }
 
     html[data-color-scheme="light"] #reading_menu.open-menu {
-        background-color: rgba(255, 255, 255, 0.72) !important;
+        background-color: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
         border-top: 1px solid rgba(15, 23, 42, 0.12) !important;
-        box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+        box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
     }
 
     /* 5. High-specificity alpha-1 html.lute-no-blur overrides (Dark & Light, Window & Fullscreen) */
@@ -19659,6 +19807,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     html.lute-no-blur .lmc-sense-feedback-pill.is-visible,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
     html.lute-no-blur body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container #audio-player-container,
     html.lute-no-blur #reading_menu.open-menu {
@@ -19678,6 +19827,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     html.lute-no-blur .lmc-sense-feedback-pill.is-visible,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible,
     html.lute-no-blur body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
     html.lute-no-blur body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container #audio-player-container {
         background-color: #1c2028 !important;
@@ -19734,6 +19884,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     html.lute-no-blur[data-color-scheme="light"] .lmc-sense-feedback-pill.is-visible,
     html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-mobile-dock,
     html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-mob-dock-anchor.is-editing #media-mob-edit-close,
+    html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) #media-jump-active-btn.is-visible,
     html.lute-no-blur[data-color-scheme="light"] body.has-media-book:not(.media-fullscreen-active) .media-settings-popover.is-open,
     html.lute-no-blur[data-color-scheme="light"] body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container #audio-player-container {
         background-color: #ffffff !important;
