@@ -461,10 +461,15 @@
     }
   }
 
+  const inFlightTermLookup = Object.create(null);
+
   function fetchTermLookupJson(opts) {
     const key = termCacheKey(opts.termId, opts.langId, opts.text);
     if (!opts.force && Object.prototype.hasOwnProperty.call(termLookupCache, key)) {
       return Promise.resolve(termLookupCache[key]);
+    }
+    if (!opts.force && inFlightTermLookup[key]) {
+      return inFlightTermLookup[key];
     }
     let url = "/read/term_lookup_json?";
     if (opts.termId && Number(opts.termId) > 0) {
@@ -473,7 +478,7 @@
       url += "lang_id=" + encodeURIComponent(String(opts.langId || getBookLangId())) +
         "&text=" + encodeURIComponent(cleanZws(opts.text).replace(/\//g, "LUTESLASH"));
     }
-    return fetch(url, { credentials: "same-origin" })
+    const p = fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || d.error) return null;
@@ -482,7 +487,13 @@
         if (d.lang_id && d.text) termLookupCache[termCacheKey(null, d.lang_id, d.text)] = d;
         return d;
       })
-      .catch(function () { return null; });
+      .catch(function () { return null; })
+      .then(function (res) {
+        delete inFlightTermLookup[key];
+        return res;
+      });
+    inFlightTermLookup[key] = p;
+    return p;
   }
 
   function fetchAiLookup(term, sentence, langId, langName, forceRefresh) {
@@ -692,6 +703,354 @@
   function regenTermSenseApi(senseId, term, sentence, langName) {
     return regenTermSenseDetailed(senseId, term, sentence, langName).then(function (res) {
       return res && res.sense ? res.sense : null;
+    });
+  }
+
+  // =========================================================================
+  // SHARED IN-FLIGHT SENSE COORDINATOR (Tooltip <-> Expanded Card handoff)
+  // =========================================================================
+  let senseFlightSeq = 0;
+  const SENSE_OP_SETTLED_TTL_MS = 20000;
+  const inFlightFetchSensesByKey = Object.create(null);
+  const inFlightSenseOps = Object.create(null);
+  const inFlightOpsBySenseId = Object.create(null);
+  const inFlightOpsByFlowKey = Object.create(null);
+  const settledSenseOps = Object.create(null);
+  const settledOpsBySenseId = Object.create(null);
+
+  function senseFlightKey(langId, term, sentence) {
+    const lid = parseInt(langId, 10) || getBookLangId();
+    return String(lid) + "|" + cleanZws(term).toLowerCase() + "|" + cleanZws(sentence);
+  }
+
+  function cloneSenseObj(s) {
+    if (!s || typeof s !== "object") return s;
+    const copy = Object.assign({}, s);
+    if (s.ai && typeof s.ai === "object") {
+      try {
+        copy.ai = JSON.parse(JSON.stringify(s.ai));
+      } catch (e) {
+        copy.ai = Object.assign({}, s.ai);
+      }
+    }
+    return copy;
+  }
+
+  function notifySenseOp(op, phase) {
+    if (!op || !Array.isArray(op.listeners) || op.listeners.length === 0) return;
+    const snap = op.listeners.slice();
+    for (let i = 0; i < snap.length; i++) {
+      try {
+        snap[i](phase, op);
+      } catch (e) {
+        console.warn("Sense op listener error:", e);
+      }
+    }
+  }
+
+  function scheduleSettledOpCleanup(op) {
+    setTimeout(function () {
+      if (settledSenseOps[op.opId] === op) {
+        delete settledSenseOps[op.opId];
+      }
+      if (op.senseId != null && settledOpsBySenseId[String(op.senseId)] === op) {
+        delete settledOpsBySenseId[String(op.senseId)];
+      }
+    }, SENSE_OP_SETTLED_TTL_MS);
+  }
+
+  function settleSenseOp(op, status, sense, error, errorCode) {
+    if (!op || op.status !== "pending") return;
+    op.status = status;
+    if (sense) {
+      op.sense = cloneSenseObj(sense);
+      if (sense.id != null) op.senseId = Number(sense.id);
+    }
+    op.error = cleanZws(error || "");
+    op.errorCode = errorCode || null;
+
+    if (status === "resolved" && op.sense && hasMeaningfulAi(op.sense.ai)) {
+      aiCache[aiCacheKey(op.langId, op.term)] = op.sense.ai;
+    }
+
+    delete inFlightSenseOps[op.opId];
+    if (op.flowKey && inFlightOpsByFlowKey[op.flowKey] === op) {
+      delete inFlightOpsByFlowKey[op.flowKey];
+    }
+    if (op.senseId != null && inFlightOpsBySenseId[String(op.senseId)] === op) {
+      delete inFlightOpsBySenseId[String(op.senseId)];
+    }
+
+    if (status !== "cancelled") {
+      settledSenseOps[op.opId] = op;
+      if (op.senseId != null) {
+        settledOpsBySenseId[String(op.senseId)] = op;
+      }
+      scheduleSettledOpCleanup(op);
+    }
+
+    const listeners = op.listeners ? op.listeners.slice() : [];
+    op.listeners = [];
+    for (let i = 0; i < listeners.length; i++) {
+      try {
+        listeners[i]("settled", op);
+      } catch (e) {
+        console.warn("Sense op settled listener error:", e);
+      }
+    }
+  }
+
+  function getSenseOp(opId, senseId, flowKey) {
+    if (opId && inFlightSenseOps[opId]) return inFlightSenseOps[opId];
+    if (opId && settledSenseOps[opId]) return settledSenseOps[opId];
+    if (senseId != null) {
+      const sid = String(senseId);
+      if (inFlightOpsBySenseId[sid]) return inFlightOpsBySenseId[sid];
+      if (settledOpsBySenseId[sid]) return settledOpsBySenseId[sid];
+    }
+    if (flowKey && inFlightOpsByFlowKey[flowKey]) return inFlightOpsByFlowKey[flowKey];
+    return null;
+  }
+
+  function subscribeSenseOp(op, listener) {
+    if (!op || typeof listener !== "function") return;
+    if (op.status === "pending") {
+      op.listeners.push(listener);
+    } else {
+      try {
+        listener("settled", op);
+      } catch (e) {
+        console.warn("Sense op immediate listener error:", e);
+      }
+    }
+  }
+
+  function runSharedSenseCreateAndRegen(opts) {
+    const o = opts || {};
+    const flowKey = o.flowKey || "";
+    if (flowKey && inFlightOpsByFlowKey[flowKey] && inFlightOpsByFlowKey[flowKey].status === "pending") {
+      return inFlightOpsByFlowKey[flowKey];
+    }
+    const lid = parseInt(o.langId, 10) || getBookLangId();
+    const lname = String(o.langName || getBookLangName() || "English");
+    const termText = cleanZws(o.term);
+    const sentText = cleanZws(o.sentence);
+    const op = {
+      opId: "sop:" + String(++senseFlightSeq),
+      kind: "create-and-regen",
+      flowKey: flowKey,
+      term: termText,
+      sentence: sentText,
+      langId: lid,
+      langName: lname,
+      owner: o.owner === "parent" ? "parent" : "child",
+      senseId: null,
+      sense: null,
+      status: "pending",
+      error: "",
+      errorCode: null,
+      listeners: []
+    };
+    inFlightSenseOps[op.opId] = op;
+    if (flowKey) {
+      inFlightOpsByFlowKey[flowKey] = op;
+    }
+
+    const createToken = o.createToken || null;
+    const isCancelled = function () {
+      return Boolean(createToken && createToken.cancelled);
+    };
+
+    Promise.resolve(o.beforeCreatePromise)
+      .catch(function () { return null; })
+      .then(function () {
+        if (isCancelled()) {
+          settleSenseOp(op, "cancelled", null, "", "CANCELLED");
+          return null;
+        }
+        return createTermSenseDetailed(termText, sentText, lid, lname, {
+          skipAi: true,
+          userTranslation: o.userTranslation !== undefined ? cleanZws(o.userTranslation) : undefined,
+          image: o.image !== undefined ? (o.image === null ? null : cleanZws(o.image)) : undefined
+        });
+      })
+      .then(function (cres) {
+        if (op.status !== "pending") return null;
+        if (isCancelled()) {
+          if (cres && cres.sense && cres.sense.id) {
+            deleteTermSenseApi(cres.sense.id);
+            invalidateTermCaches(null, lid, termText);
+          }
+          settleSenseOp(op, "cancelled", null, "", "CANCELLED");
+          return null;
+        }
+        if (!cres || !cres.sense || !cres.sense.id) {
+          settleSenseOp(
+            op,
+            "error",
+            null,
+            (cres && cres.error) || "Couldn't load AI definition",
+            (cres && cres.errorCode) || "ERROR"
+          );
+          return null;
+        }
+        op.senseId = Number(cres.sense.id);
+        op.sense = cloneSenseObj(cres.sense);
+        inFlightOpsBySenseId[String(op.senseId)] = op;
+        notifySenseOp(op, "created");
+
+        return regenTermSenseDetailed(op.senseId, termText, sentText, lname)
+          .then(function (rres) {
+            if (op.status !== "pending") return;
+            if (isCancelled()) {
+              deleteTermSenseApi(op.senseId);
+              invalidateTermCaches(null, lid, termText);
+              settleSenseOp(op, "cancelled", null, "", "CANCELLED");
+              return;
+            }
+            if (rres && rres.sense) {
+              settleSenseOp(op, "resolved", rres.sense, "", null);
+            } else {
+              settleSenseOp(
+                op,
+                "error",
+                op.sense,
+                (rres && rres.error) || "Couldn't load AI definition",
+                (rres && rres.errorCode) || "ERROR"
+              );
+            }
+          });
+      })
+      .catch(function (err) {
+        if (op.status !== "pending") return;
+        const msg = isAbortError(err) ? formatAiErrorMessage("timeout") : "Couldn't load AI definition";
+        settleSenseOp(op, "error", op.sense, msg, isAbortError(err) ? "timeout" : "network");
+      });
+
+    return op;
+  }
+
+  function runSharedSenseRegen(senseId, term, sentence, langId, langName, owner) {
+    const sidNum = Number(senseId);
+    if (!sidNum) {
+      return {
+        opId: "sop:" + String(++senseFlightSeq),
+        kind: "regen",
+        flowKey: "",
+        term: cleanZws(term),
+        sentence: cleanZws(sentence),
+        langId: parseInt(langId, 10) || getBookLangId(),
+        langName: String(langName || getBookLangName() || "English"),
+        owner: owner === "parent" ? "parent" : "child",
+        senseId: null,
+        sense: null,
+        status: "error",
+        error: "Invalid sense id",
+        errorCode: "PARAM_ERROR",
+        listeners: []
+      };
+    }
+    const sidKey = String(sidNum);
+    if (inFlightOpsBySenseId[sidKey] && inFlightOpsBySenseId[sidKey].status === "pending") {
+      return inFlightOpsBySenseId[sidKey];
+    }
+    const lid = parseInt(langId, 10) || getBookLangId();
+    const lname = String(langName || getBookLangName() || "English");
+    const termText = cleanZws(term);
+    const sentText = cleanZws(sentence);
+    const op = {
+      opId: "sop:" + String(++senseFlightSeq),
+      kind: "regen",
+      flowKey: "",
+      term: termText,
+      sentence: sentText,
+      langId: lid,
+      langName: lname,
+      owner: owner === "parent" ? "parent" : "child",
+      senseId: sidNum,
+      sense: null,
+      status: "pending",
+      error: "",
+      errorCode: null,
+      listeners: []
+    };
+    inFlightSenseOps[op.opId] = op;
+    inFlightOpsBySenseId[sidKey] = op;
+
+    regenTermSenseDetailed(sidNum, termText, sentText, lname)
+      .then(function (rres) {
+        if (op.status !== "pending") return;
+        if (rres && rres.sense) {
+          settleSenseOp(op, "resolved", rres.sense, "", null);
+        } else {
+          settleSenseOp(
+            op,
+            "error",
+            null,
+            (rres && rres.error) || "Couldn't load AI definition",
+            (rres && rres.errorCode) || "ERROR"
+          );
+        }
+      })
+      .catch(function (err) {
+        if (op.status !== "pending") return;
+        const msg = isAbortError(err) ? formatAiErrorMessage("timeout") : "Couldn't load AI definition";
+        settleSenseOp(op, "error", null, msg, isAbortError(err) ? "timeout" : "network");
+      });
+
+    return op;
+  }
+
+  function fetchTermSensesCoordinated(term, sentence, langId, senseOpts) {
+    const flowKey = senseFlightKey(langId, term, sentence);
+    let basePromise = inFlightFetchSensesByKey[flowKey];
+    if (!basePromise) {
+      basePromise = fetchTermSenses(term, sentence, langId, senseOpts)
+        .then(function (res) {
+          delete inFlightFetchSensesByKey[flowKey];
+          return res;
+        }, function () {
+          delete inFlightFetchSensesByKey[flowKey];
+          return { senses: [], match_index: -1, error: "Couldn't load AI definition" };
+        });
+      inFlightFetchSensesByKey[flowKey] = basePromise;
+    }
+    return basePromise.then(function (rawRes) {
+      const sensesRaw = (rawRes && Array.isArray(rawRes.senses)) ? rawRes.senses : [];
+      const senses = sensesRaw.map(function (s) {
+        const copy = cloneSenseObj(s);
+        if (copy && copy.id != null) {
+          const sid = String(copy.id);
+          const activeOp = inFlightOpsBySenseId[sid];
+          const settledOp = settledOpsBySenseId[sid];
+          if (activeOp && activeOp.status === "pending" && !hasMeaningfulAi(copy.ai)) {
+            copy.loading = true;
+            copy._flightOpId = activeOp.opId;
+          } else if (
+            settledOp &&
+            settledOp.status === "resolved" &&
+            settledOp.sense &&
+            hasMeaningfulAi(settledOp.sense.ai) &&
+            !hasMeaningfulAi(copy.ai)
+          ) {
+            copy.ai = cloneSenseObj(settledOp.sense).ai;
+            copy.context_hash = settledOp.sense.context_hash || copy.context_hash;
+            copy.context_sentence = settledOp.sense.context_sentence || copy.context_sentence;
+            copy.loading = false;
+            copy.error = "";
+          }
+        }
+        return copy;
+      }).filter(Boolean);
+      const pendingInitialOp = (senses.length === 0 && inFlightOpsByFlowKey[flowKey] && inFlightOpsByFlowKey[flowKey].status === "pending")
+        ? inFlightOpsByFlowKey[flowKey]
+        : null;
+      return {
+        senses: senses,
+        match_index: rawRes && typeof rawRes.match_index === "number" ? rawRes.match_index : -1,
+        error: rawRes ? (rawRes.error || null) : null,
+        pendingInitialOp: pendingInitialOp
+      };
     });
   }
 
@@ -4472,71 +4831,23 @@
       const langName = state.language_name;
 
       // Step 1: Ensure any prior unpersisted legacy pages are saved first (preserves ID order),
-      // then persist the new sense row in ai_cache.db immediately (skip_ai: true, image: "")
-      persistUnpersistedPriorPages(pages, placeholder, sentText, langName).then(function () {
-        if (createToken.cancelled) return null;
-        return createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true, image: "" });
-      }).then(function (cres) {
-        if (createToken.cancelled) {
-          if (cres && cres.sense && cres.sense.id) {
-            deleteTermSenseApi(cres.sense.id);
-            if (state && state.id) invalidateTermCaches(state.id, langId, termText);
-          }
-          return;
+      // then persist & regenerate via the shared coordinator (survives close/switch safely).
+      const beforeCreate = persistUnpersistedPriorPages(pages, placeholder, sentText, langName);
+      const op = runSharedSenseCreateAndRegen({
+        term: termText,
+        sentence: sentText,
+        langId: langId,
+        langName: langName,
+        image: "",
+        owner: "child",
+        beforeCreatePromise: beforeCreate,
+        createToken: createToken
+      });
+      attachCardOp(mySeq, placeholder, op, function (pageObj) {
+        createToken.createdSense = pageObj;
+        if (isOpen && mySeq === reqSeq && pages[activePageIdx] === pageObj && pageObj.id) {
+          saveTermSensePref(termText, langId, pageObj.id);
         }
-        if (!cres || !cres.sense || !cres.sense.id) {
-          if (!isOpen || mySeq !== reqSeq) return;
-          placeholder.loading = false;
-          placeholder.error = (cres && cres.error) || "Couldn't persist sense";
-          syncActivePageToState();
-          renderHeader();
-          if (!isEditorTranslationFocused()) renderEditorCol();
-          renderDictCol();
-          renderSentencesPanel();
-          renderStatusCapsule();
-          return;
-        }
-
-        placeholder.id = cres.sense.id;
-        placeholder.context_hash = cres.sense.context_hash;
-        placeholder.context_sentence = cres.sense.context_sentence;
-        createToken.createdSense = placeholder;
-        if (isOpen && mySeq === reqSeq && pages[activePageIdx] === placeholder) {
-          saveTermSensePref(termText, langId, placeholder.id);
-        }
-
-        // Step 2: Populate AI definition asynchronously without discarding the row on failure
-        regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
-          if (createToken.cancelled) {
-            deleteTermSenseApi(placeholder.id);
-            if (state && state.id) invalidateTermCaches(state.id, langId, termText);
-            return;
-          }
-          if (!isOpen || mySeq !== reqSeq) return;
-          placeholder.loading = false;
-          if (rres && rres.sense) {
-            placeholder.ai = rres.sense.ai;
-            placeholder.context_hash = rres.sense.context_hash;
-            placeholder.context_sentence = rres.sense.context_sentence;
-            placeholder.error = "";
-          } else {
-            placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
-          }
-          const focused = isEditorTranslationFocused();
-          const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
-          if (focused && savedTransVal !== null && pages[activePageIdx] === placeholder) {
-            placeholder.translation = savedTransVal;
-          }
-          syncActivePageToState();
-          if (focused && savedTransVal !== null && state) {
-            state.translation = savedTransVal;
-          }
-          renderHeader();
-          if (!focused) renderEditorCol();
-          renderDictCol();
-          renderSentencesPanel();
-          renderStatusCapsule();
-        });
       });
     }
 
@@ -4757,6 +5068,105 @@
       }
     }
 
+    function attachCardOp(mySeq, pageObj, op, onCreated) {
+      if (!pageObj || !op) return;
+      pageObj._flightOpId = op.opId;
+      subscribeSenseOp(op, function (phase, settledOp) {
+        if (!isOpen || mySeq !== reqSeq) return;
+        if (pageObj._discardedByParent || pages.indexOf(pageObj) === -1) {
+          if (pageObj._discardedByParent && settledOp.senseId && !pageObj._deletedInDb) {
+            pageObj._deletedInDb = true;
+            deleteTermSenseApi(settledOp.senseId);
+          }
+          return;
+        }
+        if (phase === "created") {
+          if (settledOp.sense && settledOp.sense.id) {
+            pageObj.id = settledOp.sense.id;
+            pageObj.context_hash = settledOp.sense.context_hash;
+            pageObj.context_sentence = settledOp.sense.context_sentence;
+            pageObj.isVirtual = false;
+            pageObj.legacySeeded = false;
+          }
+          if (typeof onCreated === "function") {
+            onCreated(pageObj, settledOp);
+          }
+          return;
+        }
+        pageObj.loading = false;
+        delete pageObj._flightOpId;
+        if (settledOp.status === "resolved" && settledOp.sense) {
+          pageObj.id = settledOp.sense.id || pageObj.id;
+          pageObj.ai = settledOp.sense.ai;
+          pageObj.context_hash = settledOp.sense.context_hash;
+          pageObj.context_sentence = settledOp.sense.context_sentence;
+          pageObj.isVirtual = false;
+          pageObj.legacySeeded = false;
+          pageObj.error = "";
+        } else if (settledOp.status === "error") {
+          if (settledOp.sense && settledOp.sense.id) {
+            pageObj.id = settledOp.sense.id;
+          }
+          pageObj.error = settledOp.error || "Couldn't load AI definition";
+        }
+        const focused = isEditorTranslationFocused();
+        const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
+        if (focused && savedTransVal !== null && pages[activePageIdx] === pageObj) {
+          pageObj.translation = savedTransVal;
+        }
+        syncActivePageToState();
+        if (focused && savedTransVal !== null && state) {
+          state.translation = savedTransVal;
+        }
+        renderNavTabs(false);
+        renderHeader();
+        if (!focused) renderEditorCol();
+        renderDictCol();
+        renderSentencesPanel();
+        renderStatusCapsule();
+        if (cardEl) {
+          const curSlot = cardEl.querySelector(".lmc-img-current-slot");
+          if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
+        }
+      });
+    }
+
+    function reconcileInFlightCardPages(mySeq, flowKey) {
+      if (!Array.isArray(pages) || pages.length === 0 || !state) return;
+      for (let i = 0; i < pages.length; i++) {
+        const p = pages[i];
+        if (!p) continue;
+        const hasPendingById = Boolean(p.id && !hasMeaningfulAi(p.ai) && inFlightOpsBySenseId[String(p.id)]);
+        const needsCheck = Boolean(p._flightOpId || p.loading || hasPendingById);
+        if (!needsCheck) continue;
+        const existingOp = getSenseOp(p._flightOpId, p.id, (!p.id && pages.length === 1) ? flowKey : "");
+        if (existingOp) {
+          p.loading = (existingOp.status === "pending");
+          attachCardOp(mySeq, p, existingOp);
+        } else if (p.loading) {
+          // Never leave an orphaned loading spinner with no active in-flight op
+          if (p.id) {
+            const regenTerm = p.owner === "parent" ? cleanZws(p.owner_term || p.term || state.text) : state.text;
+            const regenOp = runSharedSenseRegen(p.id, regenTerm, state.sentence || p.context_sentence || "", p.lang_id || state.lang_id, state.language_name, p.owner);
+            attachCardOp(mySeq, p, regenOp);
+          } else {
+            const createTerm = p.owner === "parent" ? cleanZws(p.owner_term || p.term || state.text) : state.text;
+            const createOp = runSharedSenseCreateAndRegen({
+              term: createTerm,
+              sentence: state.sentence || p.context_sentence || "",
+              langId: p.lang_id || state.lang_id,
+              langName: state.language_name,
+              userTranslation: cleanZws(p.translation || ""),
+              image: cleanZws(p.image || ""),
+              owner: p.owner,
+              flowKey: p.owner === "parent" ? "" : flowKey
+            });
+            attachCardOp(mySeq, p, createOp);
+          }
+        }
+      }
+    }
+
     function regenerateAi(targetIdx) {
       if (!state) return;
       const idx = (typeof targetIdx === "number" && !isNaN(targetIdx) && pages[targetIdx]) ? targetIdx : activePageIdx;
@@ -4768,43 +5178,18 @@
       const langId = state.lang_id;
       const langName = state.language_name;
 
-      const applyRegenResult = function (pageObj, rres) {
-        if (!isOpen || mySeq !== reqSeq) return;
-        const focused = isEditorTranslationFocused();
-        const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
-        pageObj.loading = false;
-        aiLoading = pages.some(function (p) { return p && p.loading; });
-        if (rres && rres.sense) {
-          pageObj.ai = rres.sense.ai;
-          pageObj.context_hash = rres.sense.context_hash;
-          pageObj.context_sentence = rres.sense.context_sentence;
-          pageObj.error = "";
-          if (isParentSense) showToast('Updated sense on "' + termText + '"');
-        } else {
-          pageObj.error = (rres && rres.error) || "Couldn't load AI definition";
-        }
-        if (focused && savedTransVal !== null && pages[activePageIdx] === pageObj) {
-          pageObj.translation = savedTransVal;
-        }
-        syncActivePageToState();
-        if (focused && savedTransVal !== null && state) {
-          state.translation = savedTransVal;
-        }
-        renderHeader();
-        if (!focused) renderEditorCol();
-        renderDictCol();
-        renderSentencesPanel();
-        renderStatusCapsule();
-      };
-
       if (curPage && curPage.id) {
         curPage.loading = true;
         curPage.error = "";
         aiLoading = true;
         renderDictCol();
         renderSentencesPanel();
-        regenTermSenseDetailed(curPage.id, termText, sentText, langName).then(function (rres) {
-          applyRegenResult(curPage, rres);
+        const op = runSharedSenseRegen(curPage.id, termText, sentText, langId, langName, curPage.owner);
+        attachCardOp(mySeq, curPage, op);
+        subscribeSenseOp(op, function (phase, settledOp) {
+          if (phase === "settled" && settledOp.status === "resolved" && isOpen && mySeq === reqSeq && isParentSense) {
+            showToast('Updated sense on "' + termText + '"');
+          }
         });
         return;
       }
@@ -4834,25 +5219,24 @@
       aiLoading = true;
       renderDictCol();
       renderSentencesPanel();
-      createTermSenseDetailed(termText, sentText, langId, langName, {
-        skipAi: true,
+      const op = runSharedSenseCreateAndRegen({
+        term: termText,
+        sentence: sentText,
+        langId: langId,
+        langName: langName,
         userTranslation: cleanZws(targetPage.translation || ""),
-        image: cleanZws(targetPage.image || "")
-      }).then(function (cres) {
-        if (!isOpen || mySeq !== reqSeq) return;
-        if (!cres || !cres.sense || !cres.sense.id) {
-          applyRegenResult(targetPage, { sense: null, error: (cres && cres.error) || "Couldn't create sense" });
-          return;
-        }
-        targetPage.id = cres.sense.id;
-        targetPage.context_hash = cres.sense.context_hash;
-        targetPage.context_sentence = cres.sense.context_sentence;
-        targetPage.isVirtual = false;
-        targetPage.legacySeeded = false;
-        regenTermSenseDetailed(targetPage.id, termText, sentText, langName).then(function (rres) {
-          applyRegenResult(targetPage, rres);
-        });
+        image: cleanZws(targetPage.image || ""),
+        owner: targetPage.owner,
+        flowKey: isParentSense ? "" : senseFlightKey(langId, termText, sentText)
       });
+      attachCardOp(mySeq, targetPage, op);
+      if (isParentSense) {
+        subscribeSenseOp(op, function (phase, settledOp) {
+          if (phase === "settled" && settledOp.status === "resolved" && isOpen && mySeq === reqSeq) {
+            showToast('Updated sense on "' + termText + '"');
+          }
+        });
+      }
     }
 
     function performSave() {
@@ -5670,6 +6054,7 @@
       };
 
       const hasPassedPages = Array.isArray(payload.pages) && payload.pages.length > 0;
+      const openFlowKey = payload.flightKey || senseFlightKey(state.lang_id, state.text, state.sentence);
       if (hasPassedPages) {
         pages = payload.pages.map(function (p) { return Object.assign({}, p); });
         activePageIdx = Math.max(0, Math.min(pages.length - 1, Number(payload.activePageIdx) || 0));
@@ -5729,6 +6114,9 @@
       renderImagesPanel();
       renderSentencesPanel();
       renderStatusCapsule();
+      if (hasPassedPages) {
+        reconcileInFlightCardPages(mySeq, openFlowKey);
+      }
       if (state && state.language_name) {
         preloadAutoplaySetting(state.language_name);
       }
@@ -5823,7 +6211,7 @@
         renderStatusCapsule();
 
         if (!hasPassedPages) {
-          fetchTermSenses(state.text, state.sentence, state.lang_id, {
+          fetchTermSensesCoordinated(state.text, state.sentence, state.lang_id, {
             parentTerm: (d.parent_data && d.parent_data.text) || "",
             childLegacyImage: d.image || "",
             parentLegacyImage: (d.parent_data && d.parent_data.image) || ""
@@ -5844,6 +6232,31 @@
                 if (curSlot) curSlot.innerHTML = renderCurrentImageSlotHtml();
               }
               if (activeTab === "sentences") renderSentencesPanel();
+              reconcileInFlightCardPages(mySeq, openFlowKey);
+              return;
+            }
+            if (res && res.pendingInitialOp) {
+              const placeholder = {
+                id: res.pendingInitialOp.senseId || null,
+                term: state.text,
+                context_hash: "",
+                lang_id: state.lang_id,
+                ai: null,
+                translation: state.legacyTranslation || "",
+                context_sentence: state.sentence || "",
+                image: state.image || "",
+                image_url: state.image_url || null,
+                owner: "child",
+                owner_term: state.text,
+                loading: true,
+                error: ""
+              };
+              pages = [placeholder];
+              activePageIdx = 0;
+              syncActivePageToState();
+              renderDictCol();
+              renderSentencesPanel();
+              attachCardOp(mySeq, placeholder, res.pendingInitialOp);
               return;
             }
             if (res && res.error) {
@@ -5939,69 +6352,17 @@
             syncActivePageToState();
             renderDictCol();
             renderSentencesPanel();
-            const initTerm = state.text;
-            const initSent = state.sentence;
-            const initLangId = state.lang_id;
-            const initLangName = state.language_name;
-            createTermSenseDetailed(initTerm, initSent, initLangId, initLangName, {
-              skipAi: true,
+            const initOp = runSharedSenseCreateAndRegen({
+              term: state.text,
+              sentence: state.sentence,
+              langId: state.lang_id,
+              langName: state.language_name,
               userTranslation: placeholder.translation,
-              image: placeholder.image
-            }).then(function (cres) {
-              if (!isOpen || mySeq !== reqSeq) return;
-              if (placeholder._discardedByParent || pages.indexOf(placeholder) === -1) {
-                if (cres && cres.sense && cres.sense.id && !placeholder._deletedInDb) {
-                  placeholder._deletedInDb = true;
-                  deleteTermSenseApi(cres.sense.id);
-                }
-                return;
-              }
-              if (!cres || !cres.sense || !cres.sense.id) {
-                placeholder.loading = false;
-                placeholder.error = (cres && cres.error) || "Couldn't load AI definition";
-                syncActivePageToState();
-                renderHeader();
-                if (!isEditorTranslationFocused()) renderEditorCol();
-                renderDictCol();
-                renderSentencesPanel();
-                return;
-              }
-              placeholder.id = cres.sense.id;
-              placeholder.context_hash = cres.sense.context_hash;
-              placeholder.context_sentence = cres.sense.context_sentence;
-              regenTermSenseDetailed(placeholder.id, initTerm, initSent, initLangName).then(function (rres) {
-                if (!isOpen || mySeq !== reqSeq) return;
-                if (placeholder._discardedByParent || pages.indexOf(placeholder) === -1) {
-                  if (placeholder.id && !placeholder._deletedInDb) {
-                    placeholder._deletedInDb = true;
-                    deleteTermSenseApi(placeholder.id);
-                  }
-                  return;
-                }
-                placeholder.loading = false;
-                if (rres && rres.sense) {
-                  placeholder.ai = rres.sense.ai;
-                  placeholder.context_hash = rres.sense.context_hash;
-                  placeholder.context_sentence = rres.sense.context_sentence;
-                  placeholder.error = "";
-                } else {
-                  placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
-                }
-                const focused = isEditorTranslationFocused();
-                const savedTransVal = focused && document.activeElement ? document.activeElement.value : null;
-                if (focused && savedTransVal !== null && pages[activePageIdx] === placeholder) {
-                  placeholder.translation = savedTransVal;
-                }
-                syncActivePageToState();
-                if (focused && savedTransVal !== null && state) {
-                  state.translation = savedTransVal;
-                }
-                renderHeader();
-                if (!focused) renderEditorCol();
-                renderDictCol();
-                renderSentencesPanel();
-              });
+              image: placeholder.image,
+              owner: "child",
+              flowKey: openFlowKey
             });
+            attachCardOp(mySeq, placeholder, initOp);
           });
         }
       });
@@ -6494,59 +6855,23 @@
       }
 
       // Step 1: Ensure any prior unpersisted legacy pages are saved first (preserves ID order),
-      // then persist the new sense row in ai_cache.db immediately (skip_ai: true, image: "")
-      persistUnpersistedPriorPages(pages, placeholder, sentText, langName).then(function () {
-        if (createToken.cancelled) return null;
-        return createTermSenseDetailed(termText, sentText, langId, langName, { skipAi: true, image: "" });
-      }).then(function (cres) {
-        if (createToken.cancelled) {
-          if (cres && cres.sense && cres.sense.id) {
-            deleteTermSenseApi(cres.sense.id);
-            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
-          }
-          return;
+      // then persist & regenerate via the shared coordinator (never dropped on expandToCard/hide).
+      const beforeCreate = persistUnpersistedPriorPages(pages, placeholder, sentText, langName);
+      const op = runSharedSenseCreateAndRegen({
+        term: termText,
+        sentence: sentText,
+        langId: langId,
+        langName: langName,
+        image: "",
+        owner: "child",
+        beforeCreatePromise: beforeCreate,
+        createToken: createToken
+      });
+      attachTooltipOp(myReq, placeholder, op, function (pageObj) {
+        createToken.createdSense = pageObj;
+        if (isOpen && mode === "touch" && myReq === activeRequestId && pages[activePageIdx] === pageObj && pageObj.id) {
+          saveTermSensePref(termText, langId, pageObj.id);
         }
-        if (!cres || !cres.sense || !cres.sense.id) {
-          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-          placeholder.loading = false;
-          placeholder.error = (cres && cres.error) || "Couldn't create sense";
-          const p = getActivePage();
-          currentAi = p ? p.ai : null;
-          aiLoading = Boolean(p && p.loading);
-          renderInteractive(false);
-          return;
-        }
-
-        placeholder.id = cres.sense.id;
-        placeholder.context_hash = cres.sense.context_hash;
-        placeholder.context_sentence = cres.sense.context_sentence;
-        createToken.createdSense = placeholder;
-        if (isOpen && mode === "touch" && myReq === activeRequestId && pages[activePageIdx] === placeholder) {
-          saveTermSensePref(termText, langId, placeholder.id);
-        }
-
-        // Step 2: Populate AI definition asynchronously without discarding the row on failure
-        regenTermSenseDetailed(placeholder.id, termText, sentText, langName).then(function (rres) {
-          if (createToken.cancelled) {
-            deleteTermSenseApi(placeholder.id);
-            if (currentTerm && currentTerm.id) invalidateTermCaches(currentTerm.id, langId, termText);
-            return;
-          }
-          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-          placeholder.loading = false;
-          if (rres && rres.sense) {
-            placeholder.ai = rres.sense.ai;
-            placeholder.context_hash = rres.sense.context_hash;
-            placeholder.context_sentence = rres.sense.context_sentence;
-            placeholder.error = "";
-          } else {
-            placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
-          }
-          const p = getActivePage();
-          currentAi = p ? p.ai : null;
-          aiLoading = Boolean(p && p.loading);
-          renderInteractive(false);
-        });
       });
     }
 
@@ -7020,6 +7345,54 @@
       }
     }
 
+    function attachTooltipOp(myReq, pageObj, op, onCreated) {
+      if (!pageObj || !op) return;
+      pageObj._flightOpId = op.opId;
+      subscribeSenseOp(op, function (phase, settledOp) {
+        if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
+        if (pages.indexOf(pageObj) === -1) return;
+        if (phase === "created") {
+          if (settledOp.sense && settledOp.sense.id) {
+            pageObj.id = settledOp.sense.id;
+            pageObj.context_hash = settledOp.sense.context_hash;
+            pageObj.context_sentence = settledOp.sense.context_sentence;
+            pageObj.isVirtual = false;
+            pageObj.legacySeeded = false;
+          }
+          if (typeof onCreated === "function") {
+            onCreated(pageObj, settledOp);
+          }
+          return;
+        }
+        pageObj.loading = false;
+        delete pageObj._flightOpId;
+        aiLoading = pages.some(function (p) { return p && p.loading; });
+        if (settledOp.status === "resolved" && settledOp.sense) {
+          pageObj.id = settledOp.sense.id || pageObj.id;
+          pageObj.ai = settledOp.sense.ai;
+          pageObj.context_hash = settledOp.sense.context_hash;
+          pageObj.context_sentence = settledOp.sense.context_sentence;
+          pageObj.isVirtual = false;
+          pageObj.legacySeeded = false;
+          pageObj.error = "";
+          if (pages[activePageIdx] === pageObj) {
+            currentAi = pageObj.ai || null;
+            const pTags = (currentTerm && currentTerm.parent_data && Array.isArray(currentTerm.parent_data.tags)) ? currentTerm.parent_data.tags : [];
+            if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech) && !hasTagCI(pTags, currentAi.part_of_speech)) {
+              pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
+            }
+          }
+        } else if (settledOp.status === "error") {
+          if (settledOp.sense && settledOp.sense.id) {
+            pageObj.id = settledOp.sense.id;
+          }
+          pageObj.error = settledOp.error || "Couldn't load AI definition";
+          if (pages[activePageIdx] === pageObj) currentAi = null;
+        }
+        renderInteractive(false);
+      });
+    }
+
     function loadInteractiveSenses(myReq, cleanText, sentence, lid, lname, termSnapshot) {
       const tSnap = termSnapshot || currentTerm || {};
       const parentData = tSnap.parent_data || null;
@@ -7028,7 +7401,8 @@
         childLegacyImage: tSnap.image || "",
         parentLegacyImage: (parentData && parentData.image) || ""
       };
-      fetchTermSenses(cleanText, sentence, lid, senseOpts).then(function (res) {
+      const flowKey = senseFlightKey(lid, cleanText, sentence);
+      fetchTermSensesCoordinated(cleanText, sentence, lid, senseOpts).then(function (res) {
         if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
         if (res && Array.isArray(res.senses) && res.senses.length > 0) {
           pages = res.senses;
@@ -7039,7 +7413,7 @@
             (currentTerm && currentTerm.parent_data) ? currentTerm.parent_data.translation : ""
           );
           sensesLoaded = true;
-          aiLoading = false;
+          aiLoading = pages.some(function (p) { return p && p.loading; });
           const activeP = getActivePage();
           currentAi = activeP ? activeP.ai : null;
           const pTags = (currentTerm && currentTerm.parent_data && Array.isArray(currentTerm.parent_data.tags)) ? currentTerm.parent_data.tags : [];
@@ -7053,12 +7427,43 @@
             pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
           }
           renderInteractive(false);
+          for (let i = 0; i < pages.length; i++) {
+            const p = pages[i];
+            if (p && p._flightOpId) {
+              const op = getSenseOp(p._flightOpId, p.id, "");
+              if (op) attachTooltipOp(myReq, p, op);
+            }
+          }
           return;
         }
         const childTrans = cleanZws(currentTerm ? currentTerm.translation : (tSnap.translation || ""));
         const childImg = cleanZws(tSnap.image || (currentTerm && currentTerm.image) || "");
         const childImgUrl = tSnap.image_url || (currentTerm && currentTerm.image_url) || (childImg && lid > 0 ? ("/userimages/" + lid + "/" + childImg) : null);
         const termStatus = Number(tSnap.status != null ? tSnap.status : (currentTerm && currentTerm.status != null ? currentTerm.status : 0));
+        if (res && res.pendingInitialOp) {
+          const placeholder = {
+            id: res.pendingInitialOp.senseId || null,
+            term: cleanText,
+            context_hash: "",
+            lang_id: lid,
+            ai: null,
+            translation: childTrans,
+            context_sentence: sentence,
+            image: childImg,
+            image_url: childImgUrl,
+            owner: "child",
+            owner_term: cleanText,
+            loading: true,
+            error: ""
+          };
+          pages = [placeholder];
+          activePageIdx = 0;
+          sensesLoaded = true;
+          aiLoading = true;
+          renderInteractive(false);
+          attachTooltipOp(myReq, placeholder, res.pendingInitialOp);
+          return;
+        }
         if (res && res.error) {
           aiLoading = false;
           pages = [{
@@ -7107,7 +7512,7 @@
           renderInteractive(false);
           return;
         }
-        // No cached sense yet -> persist first sense immediately (skip_ai: true), then populate AI
+        // No cached sense yet -> persist & regenerate via shared coordinator (survives expandToCard/hide)
         const placeholder = {
           id: null,
           term: cleanText,
@@ -7126,44 +7531,19 @@
         pages = [placeholder];
         activePageIdx = 0;
         sensesLoaded = true;
+        aiLoading = true;
         renderInteractive(false);
-        createTermSenseDetailed(cleanText, sentence, lid, lname, {
-          skipAi: true,
+        const initOp = runSharedSenseCreateAndRegen({
+          term: cleanText,
+          sentence: sentence,
+          langId: lid,
+          langName: lname,
           userTranslation: placeholder.translation,
-          image: childImg
-        }).then(function (cres) {
-          if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-          if (!cres || !cres.sense || !cres.sense.id) {
-            aiLoading = false;
-            placeholder.loading = false;
-            placeholder.error = (cres && cres.error) || "Couldn't load AI definition";
-            currentAi = null;
-            renderInteractive(false);
-            return;
-          }
-          placeholder.id = cres.sense.id;
-          placeholder.context_hash = cres.sense.context_hash;
-          placeholder.context_sentence = cres.sense.context_sentence;
-          regenTermSenseDetailed(placeholder.id, cleanText, sentence, lname).then(function (rres) {
-            if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-            aiLoading = false;
-            placeholder.loading = false;
-            if (rres && rres.sense) {
-              placeholder.ai = rres.sense.ai;
-              placeholder.context_hash = rres.sense.context_hash;
-              placeholder.context_sentence = rres.sense.context_sentence;
-              placeholder.error = "";
-              currentAi = placeholder.ai || null;
-              if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-                pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-              }
-            } else {
-              placeholder.error = (rres && rres.error) || "Couldn't load AI definition";
-              currentAi = null;
-            }
-            renderInteractive(false);
-          });
+          image: childImg,
+          owner: "child",
+          flowKey: flowKey
         });
+        attachTooltipOp(myReq, placeholder, initOp);
       });
     }
 
@@ -7354,6 +7734,7 @@
         pages: pages.map(function (p) { return Object.assign({}, p); }),
         activePageIdx: activePageIdx,
         sentence: activeSentence,
+        flightKey: senseFlightKey(currentTerm.lang_id, currentTerm.text, activeSentence),
         anchorEl: activeEl
       };
       // Keep video paused, selection border visible, and any playing audio alive when expanding
@@ -7544,40 +7925,21 @@
           const myReq = activeRequestId;
           const curPage = getActivePage();
           if (curPage && curPage.id) {
+            const targetTerm = curPage.owner === "parent" ? cleanZws(curPage.owner_term || curPage.term || currentTerm.text) : cleanZws(currentTerm.text);
+            const targetSent = activeSentence || curPage.context_sentence;
+            const targetLid = curPage.lang_id || currentTerm.lang_id || getBookLangId();
+            const targetLname = currentTerm.language_name || getBookLangName();
             curPage.loading = true;
             curPage.error = "";
             aiLoading = true;
             renderInteractive(false);
-            regenTermSenseDetailed(
-              curPage.id,
-              curPage.owner === "parent" ? cleanZws(curPage.owner_term || curPage.term || currentTerm.text) : cleanZws(currentTerm.text),
-              activeSentence || curPage.context_sentence,
-              currentTerm.language_name || getBookLangName()
-            ).then(function (rres) {
-              if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-              curPage.loading = false;
-              aiLoading = pages.some(function (p) { return p && p.loading; });
-              if (rres && rres.sense) {
-                curPage.ai = rres.sense.ai;
-                curPage.context_hash = rres.sense.context_hash;
-                curPage.context_sentence = rres.sense.context_sentence;
-                curPage.error = "";
-                if (pages[activePageIdx] === curPage) {
-                  currentAi = curPage.ai || null;
-                  if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-                    pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-                  }
-                }
-              } else {
-                curPage.error = (rres && rres.error) || "Couldn't load AI definition";
-                if (pages[activePageIdx] === curPage) currentAi = null;
-              }
-              renderInteractive(false);
-            });
+            const op = runSharedSenseRegen(curPage.id, targetTerm, targetSent, targetLid, targetLname, curPage.owner);
+            attachTooltipOp(myReq, curPage, op);
             return;
           }
           if (curPage && !curPage.id) {
-            const targetTerm = curPage.owner === "parent"
+            const isParentSense = curPage.owner === "parent";
+            const targetTerm = isParentSense
               ? cleanZws(curPage.owner_term || curPage.term || currentTerm.text)
               : cleanZws(currentTerm.text);
             const targetSent = activeSentence || curPage.context_sentence || "";
@@ -7587,47 +7949,17 @@
             curPage.error = "";
             aiLoading = true;
             renderInteractive(false);
-            createTermSenseDetailed(targetTerm, targetSent, targetLid, targetLname, {
-              skipAi: true,
+            const op = runSharedSenseCreateAndRegen({
+              term: targetTerm,
+              sentence: targetSent,
+              langId: targetLid,
+              langName: targetLname,
               userTranslation: cleanZws(curPage.translation || ""),
-              image: cleanZws(curPage.image || "")
-            }).then(function (cres) {
-              if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-              if (!cres || !cres.sense || !cres.sense.id) {
-                curPage.loading = false;
-                aiLoading = pages.some(function (p) { return p && p.loading; });
-                curPage.error = (cres && cres.error) || "Couldn't load AI definition";
-                if (pages[activePageIdx] === curPage) currentAi = null;
-                renderInteractive(false);
-                return;
-              }
-              curPage.id = cres.sense.id;
-              curPage.context_hash = cres.sense.context_hash;
-              curPage.context_sentence = cres.sense.context_sentence;
-              curPage.isVirtual = false;
-              curPage.legacySeeded = false;
-              regenTermSenseDetailed(curPage.id, targetTerm, targetSent, targetLname).then(function (rres) {
-                if (myReq !== activeRequestId || !isOpen || mode !== "touch") return;
-                curPage.loading = false;
-                aiLoading = pages.some(function (p) { return p && p.loading; });
-                if (rres && rres.sense) {
-                  curPage.ai = rres.sense.ai;
-                  curPage.context_hash = rres.sense.context_hash;
-                  curPage.context_sentence = rres.sense.context_sentence;
-                  curPage.error = "";
-                  if (pages[activePageIdx] === curPage) {
-                    currentAi = curPage.ai || null;
-                    if (currentAi && currentAi.part_of_speech && currentTerm && !hasTagCI(currentTerm.tags, currentAi.part_of_speech)) {
-                      pendingPosTag = String(currentAi.part_of_speech).trim().slice(0, 20);
-                    }
-                  }
-                } else {
-                  curPage.error = (rres && rres.error) || "Couldn't load AI definition";
-                  if (pages[activePageIdx] === curPage) currentAi = null;
-                }
-                renderInteractive(false);
-              });
+              image: cleanZws(curPage.image || ""),
+              owner: curPage.owner,
+              flowKey: isParentSense ? "" : senseFlightKey(targetLid, targetTerm, targetSent)
             });
+            attachTooltipOp(myReq, curPage, op);
             return;
           }
           const newReq = ++fetchSeq;

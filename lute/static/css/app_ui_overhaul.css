@@ -1268,7 +1268,7 @@
     flex: 1 1 0;
   }
 
-  /* API Keys Modal (mobile: NO backdrop-filter for 60fps Android) */
+  /* API Keys & Quick Import Modals (mobile: backdrop stays blur-free; active dialog uses official glass) */
   body.lute-app-ui.lute-media-import-page .mi-modal {
     position: fixed;
     inset: 0;
@@ -1277,23 +1277,59 @@
     align-items: center;
     justify-content: center;
     padding: 14px;
-    background: rgba(0, 0, 0, 0.72);
+    background: rgba(0, 0, 0, 0.56);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-sizing: border-box;
   }
 
   html[data-color-scheme="light"] body.lute-app-ui.lute-media-import-page .mi-modal {
-    background: rgba(15, 23, 42, 0.55);
+    background: rgba(15, 23, 42, 0.42);
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-modal[hidden] .mi-modal-dialog {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.lute-app-ui.lute-media-import-page .mi-modal:not([hidden]) .mi-modal-dialog {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(20, 23, 30, 0.62);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui.lute-media-import-page .mi-modal:not([hidden]) .mi-modal-dialog {
+    background-color: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+
+  html.lute-no-blur body.lute-app-ui.lute-media-import-page .mi-modal .mi-modal-dialog {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #25262B !important;
+    border: 1px solid #373A40 !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42) !important;
+  }
+
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui.lute-media-import-page .mi-modal .mi-modal-dialog {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #DEE2E6 !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
   }
 
   body.lute-app-ui.lute-media-import-page .mi-modal-dialog {
     width: 100%;
     max-width: 100%;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background-color: var(--surface);
-    box-shadow: var(--shadow-lg);
+    border-radius: 16px;
     overflow: hidden;
   }
 
@@ -6149,10 +6185,12 @@
     max-height: 60vh !important;
     overflow-y: auto !important;
     padding: 6px !important;
-    border-radius: 10px !important;
-    border: 1px solid var(--border) !important;
-    background-color: var(--surface) !important;
-    box-shadow: var(--shadow-lg) !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background-color: rgba(20, 23, 30, 0.62) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     z-index: 1200 !important;
     display: flex !important;
     flex-direction: column !important;
@@ -6160,8 +6198,39 @@
     box-sizing: border-box !important;
   }
 
+  body.lute-app-ui #lang-known-menu:not([hidden]) {
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  }
+
+  html[data-color-scheme="light"] body.lute-app-ui #lang-known-menu:not([hidden]) {
+    background-color: rgba(255, 255, 255, 0.72) !important;
+    border: 1px solid rgba(15, 23, 42, 0.12) !important;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  }
+
   body.lute-app-ui #lang-known-menu[hidden] {
     display: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  html.lute-no-blur body.lute-app-ui #lang-known-menu,
+  html.lute-no-blur body.lute-app-ui #lang-known-menu:not([hidden]) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #25262B !important;
+    border: 1px solid #373A40 !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42) !important;
+  }
+
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lang-known-menu,
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #lang-known-menu:not([hidden]) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #DEE2E6 !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
   }
 
   body.lute-app-ui .lang-known-option {
@@ -6589,20 +6658,29 @@
     display: none !important;
   }
 
-  /* Actions dropdown popover: frosted glass + monochrome icons + Snappy Spring */
+  /* Actions dropdown popover: official frosted glass + monochrome icons + Snappy Spring */
   body.lute-app-ui #term_actions .term-action-content {
-    background-color: rgba(37, 38, 43, 0.88) !important;
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    border: 1px solid var(--border) !important;
-    border-radius: 10px !important;
+    background-color: rgba(20, 23, 30, 0.62) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     transform-origin: top left;
   }
-  html[data-color-scheme="light"] body.lute-app-ui #term_actions .term-action-content {
-    background-color: rgba(255, 255, 255, 0.9) !important;
+  body.lute-app-ui #term_actions:not(.dropdown-open) .term-action-content {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   body.lute-app-ui #term_actions.term-action-dropdown.dropdown-open .term-action-content {
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
     animation: media-pop-snap-down var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1));
+  }
+  html[data-color-scheme="light"] body.lute-app-ui #term_actions .term-action-content {
+    background-color: rgba(255, 255, 255, 0.72) !important;
+    border: 1px solid rgba(15, 23, 42, 0.12) !important;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
   }
   @media (prefers-reduced-motion: reduce) {
     body.lute-app-ui #term_actions.term-action-dropdown.dropdown-open .term-action-content {
@@ -6791,21 +6869,38 @@
   body.lute-app-ui .term-new-sheet-backdrop[hidden] {
     display: none !important;
   }
+  body.lute-app-ui .term-new-sheet-backdrop[hidden] .term-new-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
   body.lute-app-ui .term-new-sheet {
     width: 100%;
     max-width: 380px;
     padding: 16px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    background-color: rgba(37, 38, 43, 0.9);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    box-shadow: var(--shadow-md);
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background-color: rgba(20, 23, 30, 0.62);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     box-sizing: border-box;
     animation: media-pop-snap-up var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1));
   }
+  body.lute-app-ui .term-new-sheet-backdrop:not([hidden]) .term-new-sheet {
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+  }
+  html[data-color-scheme="light"] body.lute-app-ui .term-new-sheet-backdrop:not([hidden]) .term-new-sheet,
   html[data-color-scheme="light"] body.lute-app-ui .term-new-sheet {
-    background-color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+  body.lute-app-ui .term-new-sheet input,
+  body.lute-app-ui .term-new-sheet select,
+  body.lute-app-ui .term-new-sheet button {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   @media (prefers-reduced-motion: reduce) {
     body.lute-app-ui .term-new-sheet {
@@ -6904,28 +6999,36 @@
 
   /* Global html.lute-no-blur compliance for Terms mobile surfaces (Dark & Light) */
   html.lute-no-blur body.lute-app-ui #term_actions .term-action-content,
-  html.lute-no-blur body.lute-app-ui .term-new-sheet {
+  html.lute-no-blur body.lute-app-ui #term_actions.term-action-dropdown.dropdown-open .term-action-content,
+  html.lute-no-blur body.lute-app-ui .term-new-sheet,
+  html.lute-no-blur body.lute-app-ui .term-new-sheet-backdrop:not([hidden]) .term-new-sheet {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: var(--surface-elevated) !important;
-    border: 1px solid var(--border) !important;
+    background-color: #25262B !important;
+    border: 1px solid #373A40 !important;
   }
   html.lute-no-blur body.lute-app-ui #bulkEditDiv,
   html.lute-no-blur body.lute-app-ui #filterControls {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    background-color: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background-color: #1A1B1E !important;
+    border: 1px solid #2C2E33 !important;
   }
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #term_actions .term-action-content,
-  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .term-new-sheet {
-    background-color: var(--surface-elevated) !important;
-    border: 1px solid var(--border) !important;
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #term_actions.term-action-dropdown.dropdown-open .term-action-content,
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .term-new-sheet,
+  html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .term-new-sheet-backdrop:not([hidden]) .term-new-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #DEE2E6 !important;
   }
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #bulkEditDiv,
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui #filterControls {
-    background-color: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid #DEE2E6 !important;
   }
   html.lute-no-blur body.lute-app-ui .term-new-sheet-backdrop {
     backdrop-filter: none !important;
@@ -6975,7 +7078,7 @@
     margin-top: 8px !important;
   }
 
-  /* 1. Fixed compact single-row top bar (frosted glass matching .lute-mob-status-capsule) */
+  /* 1. Fixed compact single-row top bar (100% solid & static, zero blur) */
   body.lute-app-ui .menu-bar {
     position: fixed !important;
     top: 0 !important;
@@ -6995,18 +7098,20 @@
     border-top: none !important;
     border-left: none !important;
     border-right: none !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
-    background-color: rgba(20, 23, 30, 0.58) !important;
-    backdrop-filter: blur(22px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    border-bottom: 1px solid #2C2E33 !important;
+    background-color: #1A1B1E !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22) !important;
     z-index: 1100 !important;
   }
 
   html[data-color-scheme="light"] body.lute-app-ui .menu-bar {
-    background-color: rgba(255, 255, 255, 0.70) !important;
-    border-bottom: 1px solid rgba(15, 23, 42, 0.12) !important;
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.70) !important;
+    background-color: #FFFFFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid #DEE2E6 !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06) !important;
   }
 
   /* Move legacy top menu links out of top bar into bottom dock */
@@ -7082,6 +7187,8 @@
   /* 1b. Integrated floating mobile search bar (below fixed topbar, Snappy Spring) */
   body.lute-app-ui #lute-mob-search-bar[hidden] {
     display: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
   body.lute-app-ui.lute-mob-search-open .container:has(> .menu-bar) {
@@ -7349,6 +7456,8 @@
   body.lute-app-ui #lute-more-popover[hidden],
   body.lute-app-ui .lute-mob-sheet-item[hidden] {
     display: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
   body.lute-app-ui #lute-books-sheet,
@@ -7538,7 +7647,7 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #1A1B1E !important;
-    border-bottom: 1px solid #373A40 !important;
+    border-bottom: 1px solid #2C2E33 !important;
   }
 
   html.lute-no-blur[data-color-scheme="light"] body.lute-app-ui .menu-bar {
