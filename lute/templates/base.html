@@ -293,6 +293,182 @@
 
 </div>
 
+{% if not hide_top_menu and not is_reader_view %}
+<div id="lute-mob-sheet-backdrop" class="lute-mob-sheet-backdrop" hidden></div>
+
+<div id="lute-books-sheet" class="lute-mob-sheet lute-books-sheet" role="dialog" aria-modal="true" aria-labelledby="lute-books-sheet-title" hidden>
+  <div class="lute-mob-sheet-header">
+    <span id="lute-books-sheet-title" class="lute-mob-sheet-title">Books &amp; Terms</span>
+    <button type="button" class="lute-mob-sheet-close" data-lute-sheet-close aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+  <div class="lute-mob-sheet-list">
+    <a href="/book/archived" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Book Archive</span>
+        <span class="lute-mob-sheet-sub">Archived books</span>
+      </span>
+    </a>
+    <a href="/term/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Terms</span>
+        <span class="lute-mob-sheet-sub">Browse &amp; edit vocabulary</span>
+      </span>
+    </a>
+    <a href="/termimport/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Import Terms</span>
+        <span class="lute-mob-sheet-sub">Import CSV word list</span>
+      </span>
+    </a>
+    <a href="/termtag/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Term Tags</span>
+        <span class="lute-mob-sheet-sub">Manage term tags</span>
+      </span>
+    </a>
+  </div>
+</div>
+
+<div id="lute-create-sheet" class="lute-mob-sheet lute-create-sheet" role="dialog" aria-modal="true" aria-labelledby="lute-create-sheet-title" hidden>
+  <div class="lute-mob-sheet-header">
+    <span id="lute-create-sheet-title" class="lute-mob-sheet-title">Create &amp; Import</span>
+    <button type="button" class="lute-mob-sheet-close" data-lute-sheet-close aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+  <div class="lute-mob-sheet-list">
+    <a href="/media/import" id="lute-create-media-link" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Import Media / YouTube</span>
+        <span class="lute-mob-sheet-sub">Video, audio or YouTube URL</span>
+      </span>
+    </a>
+    <a href="/book/new" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path><line x1="12" y1="7" x2="12" y2="13"></line><line x1="9" y1="10" x2="15" y2="10"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">New Book</span>
+        <span class="lute-mob-sheet-sub">Paste text or upload a file</span>
+      </span>
+    </a>
+    <a href="/book/import_webpage" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Import Web Page</span>
+        <span class="lute-mob-sheet-sub">Extract article from a link</span>
+      </span>
+    </a>
+    <a href="/term/new" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">New Term</span>
+        <span class="lute-mob-sheet-sub">Add vocabulary manually</span>
+      </span>
+    </a>
+  </div>
+</div>
+
+<div id="lute-more-popover" class="lute-mob-sheet lute-more-popover" role="dialog" aria-modal="true" aria-labelledby="lute-more-popover-title" hidden>
+  <div class="lute-mob-sheet-header">
+    <span id="lute-more-popover-title" class="lute-mob-sheet-title">More</span>
+    <button type="button" class="lute-mob-sheet-close" data-lute-sheet-close aria-label="Close">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+  <div class="lute-mob-sheet-list">
+    {% if backup_enabled and backup_directory != '' %}
+    <a href="/backup/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Backup</span>
+        {% if backup_time_since is not none %}
+        <span class="lute-mob-sheet-sub">Last: {{ backup_time_since }}</span>
+        {% endif %}
+      </span>
+    </a>
+    {% endif %}
+    <a href="/stats/" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Stats</span>
+      </span>
+    </a>
+    <a href="/language/index" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Languages</span>
+      </span>
+    </a>
+    <a href="/version" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">About</span>
+      </span>
+    </a>
+    <a href="/ankiexport/index" id="lute-more-anki-link" class="lute-mob-sheet-item">
+      <span class="lute-mob-sheet-icon" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><polyline points="7 9 12 14 17 9"></polyline></svg>
+      </span>
+      <span class="lute-mob-sheet-text">
+        <span class="lute-mob-sheet-label">Anki Exports</span>
+      </span>
+    </a>
+  </div>
+</div>
+
+<nav id="lute-mobile-dock" class="lute-mobile-dock" aria-label="Primary navigation" style="display: none;">
+  <a href="/" class="lute-dock-item" data-dock-tab="home">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"></path></svg>
+    <span class="lute-dock-label">Home</span>
+  </a>
+  <button type="button" id="lute-dock-books-btn" class="lute-dock-item" data-dock-tab="books" aria-label="Books and Terms" aria-expanded="false" aria-controls="lute-books-sheet">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+    <span class="lute-dock-label">Books</span>
+  </button>
+  <button type="button" id="lute-dock-create-btn" class="lute-dock-create-btn" aria-label="Create or Import" aria-expanded="false" aria-controls="lute-create-sheet">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+  </button>
+  <a href="/settings/index" class="lute-dock-item" data-dock-tab="settings">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+    <span class="lute-dock-label">Settings</span>
+  </a>
+  <button type="button" id="lute-dock-more-btn" class="lute-dock-item" data-dock-tab="more" aria-label="More options" aria-expanded="false" aria-controls="lute-more-popover">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle><circle cx="19" cy="12" r="1.5" fill="currentColor"></circle></svg>
+    <span class="lute-dock-label">More</span>
+  </button>
+</nav>
+{% endif %}
+
 {% include 'ai/_settings_modal.html' %}
 
 </body>
@@ -301,6 +477,7 @@
   $(document).ready(function() {
     if (LUTE_USER_SETTINGS["use_ankiconnect"] == false) {
       $("#anki_export_index").css('display', 'none');
+      $("#lute-more-anki-link").prop('hidden', true);
     }
 
     // Highlight active section in the top navigation bar (used on mobile)
@@ -435,6 +612,189 @@
         $('.dt-search input, .dataTables_filter input').val(val).trigger('input');
       }
     });
+
+    // Mobile LingQ Floating Dock + Books/Create/More sheets
+    (function initMobileLingqNavbar() {
+      const dock = document.getElementById('lute-mobile-dock');
+      const backdrop = document.getElementById('lute-mob-sheet-backdrop');
+      const booksSheet = document.getElementById('lute-books-sheet');
+      const createSheet = document.getElementById('lute-create-sheet');
+      const morePopover = document.getElementById('lute-more-popover');
+      const booksBtn = document.getElementById('lute-dock-books-btn');
+      const createBtn = document.getElementById('lute-dock-create-btn');
+      const moreBtn = document.getElementById('lute-dock-more-btn');
+      if (!dock || !backdrop || !booksSheet || !createSheet || !morePopover || !booksBtn || !createBtn || !moreBtn) {
+        return;
+      }
+
+      const mobNavMq = window.matchMedia('(max-width: 768px)');
+      const BACK_NAV_ID = 'lute-mobile-nav-sheet';
+      let activeSheet = null; // 'books' | 'create' | 'more' | null
+
+      // Highlight active dock tab based on current route
+      let activeDockTab = null;
+      if (path === '/') {
+        activeDockTab = 'home';
+      } else if (
+        path.startsWith('/book/archived') ||
+        path === '/term' ||
+        path.startsWith('/term/') ||
+        path.startsWith('/termimport') ||
+        path.startsWith('/termtag')
+      ) {
+        activeDockTab = 'books';
+      } else if (path.startsWith('/settings') || path.startsWith('/ankiexport')) {
+        activeDockTab = 'settings';
+      } else if (
+        path.startsWith('/backup') ||
+        path.startsWith('/stats') ||
+        path.startsWith('/language') ||
+        path.startsWith('/version')
+      ) {
+        activeDockTab = 'more';
+      }
+      if (activeDockTab) {
+        const activeEl = dock.querySelector('[data-dock-tab="' + activeDockTab + '"]');
+        if (activeEl) {
+          activeEl.classList.add('is-active');
+          if (activeEl.tagName === 'A') {
+            activeEl.setAttribute('aria-current', 'page');
+          }
+        }
+      }
+
+      function syncSheetUi() {
+        const isBooks = activeSheet === 'books';
+        const isCreate = activeSheet === 'create';
+        const isMore = activeSheet === 'more';
+        booksSheet.hidden = !isBooks;
+        createSheet.hidden = !isCreate;
+        morePopover.hidden = !isMore;
+        backdrop.hidden = !isBooks && !isCreate && !isMore;
+
+        booksBtn.classList.toggle('is-open', isBooks);
+        booksBtn.setAttribute('aria-expanded', isBooks ? 'true' : 'false');
+        createBtn.classList.toggle('is-open', isCreate);
+        createBtn.setAttribute('aria-expanded', isCreate ? 'true' : 'false');
+        moreBtn.classList.toggle('is-open', isMore);
+        moreBtn.setAttribute('aria-expanded', isMore ? 'true' : 'false');
+      }
+
+      function closeSheet(fromBack) {
+        if (!activeSheet) return;
+        activeSheet = null;
+        syncSheetUi();
+        if (!fromBack && window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.popManual(BACK_NAV_ID);
+        }
+      }
+
+      function openSheet(which) {
+        if (!mobNavMq.matches) return;
+        if (activeSheet === which) {
+          closeSheet(false);
+          return;
+        }
+        // Close language picker dropdown if open so overlays never stack awkwardly
+        const langMenu = document.getElementById('lang-known-menu');
+        const langTrigger = document.getElementById('lang-known-trigger');
+        if (langMenu && !langMenu.hidden) {
+          langMenu.hidden = true;
+          if (langTrigger) {
+            langTrigger.classList.remove('is-open');
+            langTrigger.setAttribute('aria-expanded', 'false');
+          }
+        }
+        activeSheet = which;
+        syncSheetUi();
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.push(BACK_NAV_ID, function() {
+            closeSheet(true);
+          });
+        }
+      }
+
+      booksBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSheet('books');
+      });
+
+      createBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSheet('create');
+      });
+
+      moreBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openSheet('more');
+      });
+
+      backdrop.addEventListener('click', function(e) {
+        e.preventDefault();
+        closeSheet(false);
+      });
+
+      document.querySelectorAll('[data-lute-sheet-close]').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          closeSheet(false);
+        });
+      });
+
+      // Import Media / YouTube: open Quick Import modal if present on page, else navigate to /media/import
+      const mediaLink = document.getElementById('lute-create-media-link');
+      if (mediaLink) {
+        mediaLink.addEventListener('click', function(e) {
+          const quickModal = document.getElementById('mi-quick-import-modal');
+          const quickTrigger = document.getElementById('mi-open-quick-import-btn');
+          if (quickModal) {
+            e.preventDefault();
+            closeSheet(false);
+            if (quickTrigger) {
+              quickTrigger.click();
+            } else {
+              quickModal.hidden = false;
+            }
+            return;
+          }
+          if (window.LuteMobileBackNav) {
+            window.LuteMobileBackNav.clearForNavigation();
+          }
+        });
+      }
+
+      // Clear back-nav history stack before following real navigation links
+      [dock, booksSheet, createSheet, morePopover].forEach(function(container) {
+        container.querySelectorAll('a[href]').forEach(function(link) {
+          if (link.id === 'lute-create-media-link') return;
+          link.addEventListener('click', function() {
+            if (window.LuteMobileBackNav) {
+              window.LuteMobileBackNav.clearForNavigation();
+            }
+          });
+        });
+      });
+
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && activeSheet) {
+          closeSheet(false);
+        }
+      });
+
+      const onViewportChange = function(ev) {
+        if (!ev.matches && activeSheet) {
+          closeSheet(false);
+        }
+      };
+      if (typeof mobNavMq.addEventListener === 'function') {
+        mobNavMq.addEventListener('change', onViewportChange);
+      } else if (typeof mobNavMq.addListener === 'function') {
+        mobNavMq.addListener(onViewportChange);
+      }
+    })();
   });
 </script>
 
