@@ -153,6 +153,22 @@
       <input type="range" id="rm-reader-padx-range" class="media-menu-range" min="4" max="32" step="2" value="14" aria-label="Reader horizontal padding" />
     </div>
 
+    <div id="rm-topbar-mode-row" class="rm-mob-only rm-reader-opt-row">
+      <div class="rm-reader-font-head">
+        <span id="rm-topbar-mode-label" class="rm-reader-opt-label">
+          <span class="rm-mob-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+          </span>
+          <span>Top bar</span>
+        </span>
+      </div>
+      <div id="rm-topbar-mode-group" class="rm-topbar-mode-group" role="radiogroup" aria-labelledby="rm-topbar-mode-label">
+        <button type="button" class="rm-topbar-chip is-active" role="radio" aria-checked="true" data-topbar-mode="compact">Compact</button>
+        <button type="button" class="rm-topbar-chip" role="radio" aria-checked="false" data-topbar-mode="overlay">Overlay</button>
+        <button type="button" class="rm-topbar-chip" role="radio" aria-checked="false" data-topbar-mode="collapsible">Collapsible</button>
+      </div>
+    </div>
+
     <div id="rm-audio-seek-row" class="rm-mob-only rm-reader-opt-row rm-classic-audio-only">
       <label for="rm-audio-seek-select" class="rm-reader-opt-label">
         <span class="rm-mob-ico" aria-hidden="true">
@@ -285,6 +301,20 @@
             <option value="10000">10s</option>
             <option value="15000">15s</option>
           </select>
+        </div>
+      </div>
+
+      <div class="media-menu-row rm-mob-only" id="media-menu-loop-row">
+        <span class="theme-mode-label">
+          <span class="rm-mob-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </span>
+          <span>Loop cue</span>
+        </span>
+        <div class="theme-mode-group" id="media-menu-loop-group" role="group" aria-label="Loop cue">
+          <button type="button" class="theme-mode-pill is-active" data-media-loop="off">Off</button>
+          <button type="button" class="theme-mode-pill" data-media-loop="3x">3×</button>
+          <button type="button" class="theme-mode-pill" data-media-loop="inf">∞</button>
         </div>
       </div>
 
@@ -922,6 +952,44 @@
       } catch (e) {}
       padRange.addEventListener("input", function () {
         applyReaderWindowPadX(padRange.value, true);
+      });
+    }
+
+    const topbarModeGroup = document.getElementById("rm-topbar-mode-group");
+    const VALID_TOPBAR_MODES = { compact: true, overlay: true, collapsible: true };
+    const applyMobileTopbarMode = function (rawMode, persist) {
+      const nextMode = Object.prototype.hasOwnProperty.call(VALID_TOPBAR_MODES, rawMode) ? rawMode : "compact";
+      document.documentElement.setAttribute("data-mobile-topbar-mode", nextMode);
+      if (topbarModeGroup) {
+        const chips = topbarModeGroup.querySelectorAll(".rm-topbar-chip[data-topbar-mode]");
+        for (let i = 0; i < chips.length; i++) {
+          const chip = chips[i];
+          const isActive = chip.getAttribute("data-topbar-mode") === nextMode;
+          chip.classList.toggle("is-active", isActive);
+          chip.setAttribute("aria-checked", isActive ? "true" : "false");
+        }
+      }
+      if (persist !== false) {
+        try {
+          localStorage.setItem("lute_mobile_topbar_mode", nextMode);
+        } catch (e) {}
+      }
+      try {
+        window.dispatchEvent(new CustomEvent("lute-mobile-topbar-mode-changed", {
+          detail: { mode: nextMode }
+        }));
+      } catch (e) {}
+    };
+    if (topbarModeGroup) {
+      try {
+        const savedTbMode = localStorage.getItem("lute_mobile_topbar_mode") || "compact";
+        applyMobileTopbarMode(savedTbMode, false);
+      } catch (e) {}
+      topbarModeGroup.addEventListener("click", function (e) {
+        const chip = e.target && e.target.closest ? e.target.closest(".rm-topbar-chip[data-topbar-mode]") : null;
+        if (!chip) return;
+        e.preventDefault();
+        applyMobileTopbarMode(chip.getAttribute("data-topbar-mode"), true);
       });
     }
 

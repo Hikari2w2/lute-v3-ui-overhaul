@@ -1348,6 +1348,17 @@
       };
       syncHdrHeight();
       window.addEventListener("resize", syncHdrHeight, { passive: true });
+      window.addEventListener("lute-mobile-topbar-mode-changed", function() {
+        syncHdrHeight();
+        if (window.LuteMediaSync && typeof window.LuteMediaSync.updateMobileLayoutMetrics === "function") {
+          window.LuteMediaSync.updateMobileLayoutMetrics();
+        }
+      });
+      hdr.addEventListener("pointerdown", function() {
+        if (window.innerWidth <= 980 && window.LuteMediaSync && typeof window.LuteMediaSync.pokeTopbar === "function") {
+          window.LuteMediaSync.pokeTopbar(true);
+        }
+      }, { capture: true, passive: true });
       if (window.ResizeObserver) {
         new ResizeObserver(syncHdrHeight).observe(hdr);
       }
