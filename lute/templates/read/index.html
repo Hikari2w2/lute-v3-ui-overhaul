@@ -95,6 +95,7 @@
               id="navPrev"
               onclick="goto_relative_page(-1)">◀<svg class="media-desktop-only" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></div>
             <input type="range" id="read-slider" class="read_page_disabled" max="{{ page_count - 1 }}" value="{{ page_num }}" step="1">
+            <span id="pc-slider-tooltip" class="pc-slider-tooltip media-desktop-only" aria-hidden="true"></span>
             <div class="read_page_nav read_page_disabled"
               id="navNext"
               onclick="goto_relative_page(1)">▶<svg class="media-desktop-only" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></div>
@@ -1237,6 +1238,100 @@
     readSlider.value = p - 1;
     readSlider.style.backgroundSize = `${100 / (maxpage - 1) * readSlider.value}% 100%`;
   }
+
+  // PC Reader Header: Title hover marquee + LingQ-style slider tooltip
+  (function initPcHeaderPolish() {
+    const pcMQ = window.matchMedia("(min-width: 981px)");
+    const titleEl = document.getElementById("headertexttitle");
+    const sliderWrap = readSlider ? readSlider.closest(".read-slide-container") : null;
+    const tipEl = document.getElementById("pc-slider-tooltip");
+    let titleInner = null;
+    let isDraggingSlider = false;
+
+    function syncTitleMarquee() {
+      if (!titleEl) return;
+      if (!pcMQ.matches) {
+        titleEl.classList.remove("is-marquee-ready");
+        return;
+      }
+      if (!titleInner) {
+        const raw = titleEl.textContent || "";
+        titleInner = document.createElement("span");
+        titleInner.className = "pc-title-marquee-inner";
+        titleInner.textContent = raw;
+        titleEl.textContent = "";
+        titleEl.appendChild(titleInner);
+      }
+      const overflow = Math.ceil(titleInner.scrollWidth - titleEl.clientWidth);
+      if (overflow > 4) {
+        const dx = -(overflow + 12);
+        const dur = Math.max(2.6, Math.min(12, Math.abs(dx) / 42));
+        titleEl.style.setProperty("--marquee-dx", dx + "px");
+        titleEl.style.setProperty("--marquee-dur", dur.toFixed(2) + "s");
+        titleEl.classList.add("is-marquee-ready");
+      } else {
+        titleEl.classList.remove("is-marquee-ready");
+        titleEl.style.removeProperty("--marquee-dx");
+        titleEl.style.removeProperty("--marquee-dur");
+      }
+    }
+
+    function updateSliderTip(pageVal, clientX) {
+      if (!pcMQ.matches || !tipEl || !readSlider || !sliderWrap || maxpage <= 1) return;
+      const clampedPage = Math.max(1, Math.min(maxpage, pageVal));
+      tipEl.textContent = `Page ${clampedPage} / ${maxpage}`;
+      const wrapRect = sliderWrap.getBoundingClientRect();
+      const sRect = readSlider.getBoundingClientRect();
+      let ratio = maxpage > 1 ? (clampedPage - 1) / (maxpage - 1) : 0;
+      if (typeof clientX === "number" && sRect.width > 0) {
+        ratio = Math.max(0, Math.min(1, (clientX - sRect.left) / sRect.width));
+      }
+      const rawLeft = (sRect.left - wrapRect.left) + ratio * sRect.width;
+      const minLeft = 36;
+      const maxLeft = Math.max(minLeft, wrapRect.width - 36);
+      tipEl.style.left = Math.max(minLeft, Math.min(maxLeft, rawLeft)) + "px";
+      tipEl.classList.add("is-visible");
+    }
+
+    function hideSliderTip() {
+      if (tipEl && !isDraggingSlider) tipEl.classList.remove("is-visible");
+    }
+
+    if (readSlider && tipEl && sliderWrap) {
+      readSlider.addEventListener("pointermove", function (e) {
+        if (!pcMQ.matches || maxpage <= 1) return;
+        const sRect = readSlider.getBoundingClientRect();
+        const ratio = sRect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - sRect.left) / sRect.width)) : 0;
+        const hoverPage = isDraggingSlider ? (Number(readSlider.value) + 1) : (Math.round(ratio * (maxpage - 1)) + 1);
+        updateSliderTip(hoverPage, isDraggingSlider ? null : e.clientX);
+      });
+      readSlider.addEventListener("pointerdown", function () {
+        isDraggingSlider = true;
+        updateSliderTip(Number(readSlider.value) + 1, null);
+      });
+      readSlider.addEventListener("input", function () {
+        if (!pcMQ.matches) return;
+        const pagenum = parseInt($('#page_num').val());
+        const p = Number(readSlider.value) + 1 - pagenum;
+        updateSliderTip(getActualPage(p), null);
+      });
+      readSlider.addEventListener("pointerleave", hideSliderTip);
+      window.addEventListener("pointerup", function () {
+        if (isDraggingSlider) {
+          isDraggingSlider = false;
+          if (!readSlider.matches(":hover")) hideSliderTip();
+        }
+      });
+      readSlider.addEventListener("blur", hideSliderTip);
+    }
+
+    if (titleEl) {
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTitleMarquee) : null;
+      if (ro) ro.observe(titleEl);
+      window.addEventListener("resize", syncTitleMarquee);
+      setTimeout(syncTitleMarquee, 60);
+    }
+  })();
   
   function getActualPage(p) {
     const pagenum = parseInt($('#page_num').val());

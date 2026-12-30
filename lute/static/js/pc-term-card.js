@@ -199,9 +199,15 @@
     if (!el || !el.closest) return false;
     if (!document.body.classList.contains("lute-sub-spoiler-active")) return false;
     const fsBox = el.closest("#media-fs-subtitle-box");
-    if (fsBox) return !fsBox.classList.contains("is-spoiler-revealed");
+    if (fsBox) {
+      if (isPcActive() && fsBox.matches && fsBox.matches(":hover")) return false;
+      return !fsBox.classList.contains("is-spoiler-revealed");
+    }
     const p = el.closest("#thetext p[data-media-decorated='1']");
-    if (p) return !p.classList.contains("is-spoiler-revealed");
+    if (p) {
+      if (isPcActive() && p.matches && p.matches(":hover")) return false;
+      return !p.classList.contains("is-spoiler-revealed");
+    }
     return false;
   }
 
@@ -1027,6 +1033,7 @@
   let hostResizeObserver = null;
   let dictSlotResizeObserver = null;
   let observedDictSlot = null;
+  let parentBackStack = [];
 
   const state = {
     open: false,
@@ -1802,6 +1809,10 @@
 
     if (!text && !termId) return;
 
+    if (!opts.preserveParentStack) {
+      parentBackStack = [];
+    }
+
     state.open = true;
     state.bulkEditActive = false;
     state.id = termId;
@@ -2129,6 +2140,56 @@
     }
   }
 
+  function buildCurrentSnapshot() {
+    return {
+      termId: Number(state.id || 0),
+      langId: Number(state.lang_id || getBookLangId()),
+      text: cleanZws(state.text || ""),
+      sentence: cleanZws(state.sentence || ""),
+      status: state.status,
+      anchorEl: state.anchorEl || null,
+      isMultiword: Boolean(state.isMultiword)
+    };
+  }
+
+  function openParentTerm(parentText) {
+    const cleanParent = cleanZws(parentText || "");
+    if (!cleanParent) return;
+    if (normKey(cleanParent) === normKey(state.text)) return;
+    const snap = buildCurrentSnapshot();
+    const matchedParentId = (state.parent_data && normKey(state.parent_data.text) === normKey(cleanParent) && state.parent_data.id)
+      ? Number(state.parent_data.id)
+      : 0;
+    parentBackStack.push(snap);
+    state.editingInlineField = null;
+    state.inlineParentDraft = [];
+    openTermPayload({
+      termId: matchedParentId,
+      langId: state.lang_id || getBookLangId(),
+      text: cleanParent,
+      sentence: state.sentence || "",
+      status: 0,
+      anchorEl: state.anchorEl || null,
+      isMultiword: cleanParent.indexOf(" ") !== -1
+    }, {
+      preserveParentStack: true,
+      preserveTab: true,
+      skipAutoplay: false
+    });
+  }
+
+  function backToChildTerm() {
+    if (!parentBackStack.length) return;
+    const snap = parentBackStack.pop();
+    state.editingInlineField = null;
+    state.inlineParentDraft = [];
+    openTermPayload(snap, {
+      preserveParentStack: true,
+      preserveTab: true,
+      skipAutoplay: true
+    });
+  }
+
   function hideInspector(opts) {
     const o = opts || {};
     cancelAutoSave();
@@ -2141,11 +2202,13 @@
     state.bulkEditActive = false;
     if (isEffectiveFloating()) {
       state.floatingVisible = false;
+      parentBackStack = [];
     } else if (o.clearSelection) {
       state.open = false;
       state.id = 0;
       state.text = "";
       state.pages = [];
+      parentBackStack = [];
       clearOpUnsubs();
     }
     stopTtsAudio();
@@ -3400,9 +3463,10 @@
         '<div class="pcd-top-chrome" data-pc-drag-handle="1">' +
           '<div class="pcd-term-bar">' +
             '<div class="pcd-term-bar-left">' +
+              '<button type="button" class="pcd-back-child-btn is-hidden" data-pc-action="back-to-child" aria-label="Return to previous term"></button>' +
               '<button type="button" class="pcd-title-btn" data-pc-action="toggle-title-mode" title="Term"></button>' +
               '<input type="text" class="pcd-term-edit-input" data-pc-role="title-edit" style="display:none;" autocomplete="off" aria-label="Edit term text">' +
-              '<button type="button" class="pcd-circle-btn is-sm pcd-audio-btn" data-pc-action="play-term-tts" title="Listen (A)" aria-label="Listen">' + ICONS.speakerSm + '</button>' +
+              '<button type="button" class="pcd-circle-btn is-sm pcd-audio-btn" data-pc-action="play-term-tts" title="Listen (A)" aria-label="Listen">' + ICONS.speaker + '</button>' +
             '</div>' +
             '<button type="button" class="pcd-sense-pill is-hidden" data-pc-action="next-sense" title="Next sense"></button>' +
           '</div>' +
@@ -3426,9 +3490,10 @@
             '<div class="pcd-left-pane">' +
               '<div class="pcd-single-term-row">' +
                 '<div class="pcd-term-bar-left">' +
+                  '<button type="button" class="pcd-back-child-btn is-hidden" data-pc-action="back-to-child" aria-label="Return to previous term"></button>' +
                   '<button type="button" class="pcd-title-btn" data-pc-action="toggle-title-mode" title="Term"></button>' +
                   '<input type="text" class="pcd-term-edit-input" data-pc-role="title-edit" style="display:none;" autocomplete="off" aria-label="Edit term text">' +
-                  '<button type="button" class="pcd-circle-btn is-sm pcd-audio-btn" data-pc-action="play-term-tts" title="Listen (A)" aria-label="Listen">' + ICONS.speakerSm + '</button>' +
+                  '<button type="button" class="pcd-circle-btn is-sm pcd-audio-btn" data-pc-action="play-term-tts" title="Listen (A)" aria-label="Listen">' + ICONS.speaker + '</button>' +
                 '</div>' +
                 '<button type="button" class="pcd-sense-pill is-hidden" data-pc-action="next-sense" title="Next sense"></button>' +
               '</div>' +
@@ -3523,8 +3588,24 @@
     if (!root) return;
     const titleBtn = root.querySelector(".pcd-title-btn");
     const titleInput = root.querySelector(".pcd-term-edit-input");
+    const backChildBtn = root.querySelector(".pcd-back-child-btn");
     const sensePill = root.querySelector(".pcd-sense-pill");
     const effParents = getEffectiveParents();
+
+    if (backChildBtn) {
+      if (parentBackStack.length > 0 && !state.editingTitle) {
+        const prev = parentBackStack[parentBackStack.length - 1];
+        const prevLabel = cleanZws(prev && prev.text ? prev.text : "");
+        const shortLabel = prevLabel.length > 14 ? prevLabel.slice(0, 14) + "…" : prevLabel;
+        backChildBtn.classList.remove("is-hidden");
+        backChildBtn.innerHTML = ICONS.arrowBack + '<span>' + escHtml(shortLabel) + '</span>';
+        backChildBtn.title = "Return to " + prevLabel;
+        backChildBtn.setAttribute("aria-label", "Return to " + prevLabel);
+      } else {
+        backChildBtn.classList.add("is-hidden");
+        backChildBtn.innerHTML = "";
+      }
+    }
 
     if (titleBtn && titleInput) {
       if (state.editingTitle) {
@@ -3625,7 +3706,7 @@
   function renderDraftParentChipsHtml() {
     return state.inlineParentDraft.map(function (p) {
       return '<span class="pcd-inline-parent-chip">' +
-        '<span>' + escHtml(p) + '</span>' +
+        '<button type="button" class="pcd-inline-chip-link" data-pc-action="open-parent-term" data-val="' + escHtml(p) + '" title="Open parent term: ' + escHtml(p) + '">' + escHtml(p) + '</button>' +
         '<button type="button" class="pcd-inline-chip-rm" data-pc-action="rm-draft-parent" data-val="' + escHtml(p) + '" title="Remove parent" aria-label="Remove ' + escHtml(p) + '">×</button>' +
       '</span>';
     }).join("");
@@ -4137,7 +4218,7 @@
         '<div class="pcd-dict-hdr">' +
           '<span class="pcd-dict-title-wrap">' +
             '<span class="pcd-dict-title">Definition</span>' +
-            (isInherited && originLabel ? '<span class="pcd-parent-origin-badge" title="Inherited from parent">↳ ' + escHtml(originLabel) + '</span>' : '') +
+            (isInherited && originLabel ? '<button type="button" class="pcd-parent-origin-badge is-clickable" data-pc-action="open-parent-term" data-val="' + escHtml(originLabel) + '" title="Open parent term: ' + escHtml(originLabel) + '">↳ ' + escHtml(originLabel) + '</button>' : '') +
             senseSwitcherHtml +
           '</span>' +
           '<span class="pcd-dict-hdr-actions">' +
@@ -4167,7 +4248,7 @@
           '<div class="pcd-img-current-left">' +
             '<img src="' + escHtml(imgUrl) + '" class="pcd-img-curr-thumb" data-pc-action="open-lightbox" data-url="' + escHtml(imgUrl) + '" alt="' + escHtml(state.text) + '">' +
             '<div><div class="pcd-img-curr-label">Current Image</div>' +
-              (page && page.owner === "parent" ? '<span class="pcd-parent-origin-badge">↳ ' + escHtml(page.owner_term || "Parent") + '</span>' : '') +
+              (page && page.owner === "parent" ? '<button type="button" class="pcd-parent-origin-badge is-clickable" data-pc-action="open-parent-term" data-val="' + escHtml(page.owner_term || "Parent") + '" title="Open parent term">↳ ' + escHtml(page.owner_term || "Parent") + '</button>' : '') +
             '</div>' +
           '</div>' +
           '<button type="button" class="pcd-circle-btn is-danger is-sm" data-pc-action="remove-image" title="Remove image" aria-label="Remove image">' + ICONS.trash + '</button>' +
@@ -4228,7 +4309,7 @@
                   '<div class="pcd-sent-orig">' + escHtml(ex.sentence) + '</div>' +
                   (ex.translation ? '<div class="pcd-sent-tr">' + escHtml(ex.translation) + '</div>' : '') +
                 '</div>' +
-                '<button type="button" class="pcd-circle-btn is-sm pcd-sent-tts-btn" data-pc-action="play-example-tts" data-sent="' + escHtml(ex.sentence) + '" title="Listen to original sentence" aria-label="Listen">' + ICONS.speakerSm + '</button>' +
+                '<button type="button" class="pcd-circle-btn is-sm pcd-sent-tts-btn" data-pc-action="play-example-tts" data-sent="' + escHtml(ex.sentence) + '" title="Listen to original sentence" aria-label="Listen">' + ICONS.speaker + '</button>' +
               '</div>'
             );
           }).join("") +
@@ -4246,7 +4327,7 @@
                   '<div class="pcd-sent-orig">' + (sent.sentence_html || "") + '</div>' +
                   '<div class="pcd-sent-src">' + escHtml(sent.title || "Book") + (sent.page_number ? " · p." + sent.page_number : "") + '</div>' +
                 '</div>' +
-                '<button type="button" class="pcd-circle-btn is-sm pcd-sent-tts-btn" data-pc-action="play-example-tts" data-sent="' + escHtml(plain) + '" title="Listen" aria-label="Listen">' + ICONS.speakerSm + '</button>' +
+                '<button type="button" class="pcd-circle-btn is-sm pcd-sent-tts-btn" data-pc-action="play-example-tts" data-sent="' + escHtml(plain) + '" title="Listen" aria-label="Listen">' + ICONS.speaker + '</button>' +
               '</div>'
             );
           }).join("") +
@@ -4658,6 +4739,12 @@
         if (inp) inp.value = "";
         refreshInlineParentChipsUi();
         if (inp) inp.focus();
+      } else if (action === "open-parent-term") {
+        e.stopPropagation();
+        openParentTerm(btn.getAttribute("data-val") || "");
+      } else if (action === "back-to-child") {
+        e.stopPropagation();
+        backToChildTerm();
       } else if (action === "rm-draft-parent") {
         removeDraftParentToken(btn.getAttribute("data-val") || "");
         refreshInlineParentChipsUi();
@@ -5257,7 +5344,7 @@
             '<span class="pc-tip-word">' + escHtml(dualTipState.text) + "</span>" +
             (curRom ? '<span class="pc-tip-ipa">/' + escHtml(curRom.replace(/^\/|\/$/g, "")) + "/</span>" : "") +
           "</div>" +
-          '<button type="button" class="pc-tip-ico-btn" data-tip-action="tts" title="Listen">' + ICONS.speakerSm + "</button>" +
+          '<button type="button" class="pc-tip-ico-btn" data-tip-action="tts" title="Listen">' + ICONS.speaker + "</button>" +
         "</div>" +
         (parentsStr ? '<div class="pc-tip-parent">' + escHtml(parentsStr) + "</div>" : "") +
         (dualTipState.loading
@@ -5298,7 +5385,7 @@
         '<div class="pc-tip-head">' +
           '<div class="pc-tip-title-wrap">' +
             '<span class="pc-tip-word">' + escHtml(dualTipState.text) + "</span>" +
-            '<button type="button" class="pc-tip-ico-btn" data-tip-action="tts" title="Listen">' + ICONS.speakerSm + "</button>" +
+            '<button type="button" class="pc-tip-ico-btn" data-tip-action="tts" title="Listen">' + ICONS.speaker + "</button>" +
           "</div>" +
           '<div class="pc-tip-head-right">' +
             pagerHtml +
