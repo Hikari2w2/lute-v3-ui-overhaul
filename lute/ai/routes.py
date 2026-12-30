@@ -23,6 +23,9 @@ from lute.ai.service import (
     get_all_settings,
     get_setting,
     set_setting,
+    get_translation_lang_map,
+    get_translation_language_for,
+    set_translation_language_for,
     get_cache_stats,
     get_cache_db_size,
     clear_cache,
@@ -57,7 +60,7 @@ def lookup_page():
         pass
 
     has_api_key = bool(get_gemini_api_key())
-    native_language = get_setting("native_language", "Spanish")
+    native_language = get_translation_language_for(language_name)
 
     # Autoplay audio check per language (defaults to True for French, False for others)
     audio_autoplay_key = f"audio_autoplay_{language_name}"
@@ -105,7 +108,7 @@ def api_lookup():
             return jsonify(cached)
 
     # 2. Query Gemini
-    native_language = get_setting("native_language", "Spanish")
+    native_language = get_translation_language_for(language_name)
     result = query_gemini_dictionary(term, sentence, language_name=language_name, native_language=native_language)
 
     # 3. Cache valid response
@@ -327,6 +330,8 @@ def get_settings():
         "api_key": api_key,
         "model_name": settings.get("model_name", DEFAULT_MODEL),
         "native_language": settings.get("native_language", "Spanish"),
+        "translation_lang_by_language": get_translation_lang_map(),
+        "translation_language_current": get_translation_language_for(lang_param),
         "system_prompt": settings.get("system_prompt", DEFAULT_SYSTEM_PROMPT),
         "default_system_prompt": DEFAULT_SYSTEM_PROMPT,
         "cache_count": get_cache_stats(),
@@ -396,6 +401,21 @@ def save_settings():
     if new_native_lang is not None:
         clean_native = new_native_lang.strip() or "Spanish"
         set_setting("native_language", clean_native)
+
+    trans_map = data.get("translation_lang_by_language")
+    if isinstance(trans_map, dict):
+        for lang_k, lang_v in trans_map.items():
+            set_translation_language_for(str(lang_k), str(lang_v or ""))
+
+    study_lang = (data.get("study_language") or data.get("lang") or "").strip()
+    if study_lang and "translation_language" in data:
+        set_translation_language_for(study_lang, str(data.get("translation_language") or ""))
+
+    for key, val in data.items():
+        if key.startswith("translation_lang_") and key != "translation_lang_by_language":
+            target_study_lang = key[len("translation_lang_"):].strip()
+            if target_study_lang:
+                set_translation_language_for(target_study_lang, str(val or ""))
 
     new_prompt = data.get("system_prompt")
     if new_prompt is not None:

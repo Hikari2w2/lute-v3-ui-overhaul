@@ -4,6 +4,7 @@ and manual UI settings storage. Zero dependency on system environment variables.
 """
 
 import os
+import re
 import json
 import hashlib
 import contextlib
@@ -16,6 +17,7 @@ from flask import current_app
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_NATIVE_LANGUAGE = "Spanish"
+TRANSLATION_LANG_MAP_KEY = "translation_lang_by_language"
 API_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
 
 DEFAULT_SYSTEM_PROMPT = (
@@ -23,9 +25,12 @@ DEFAULT_SYSTEM_PROMPT = (
     "Analyze the requested term within the given sentence context.\n"
     "CRITICAL REQUIREMENTS:\n"
     "- LANGUAGE RULES:\n"
-    "  * If {target_lang} is English: All definitions, synonyms, examples, and notes MUST be written strictly in English.\n"
-    "  * If {target_lang} is NOT English (e.g. French): All contextual definitions, explanations, and notes MUST be written in English for maximum learner clarity, while providing {target_lang} lemma/synonyms and {target_lang} examples with English translations in parentheses.\n"
-    "  * ONLY the 'translations' field MUST be written in the user's NATIVE language ({native_lang}).\n"
+    "  * 'contextual_meaning' and 'notes': Write concise, natural dictionary-style definitions and explanations in English for maximum learner clarity.\n"
+    "  * 'lemma' and 'synonyms': MUST be written strictly in {target_lang}.\n"
+    "  * 'translations': MUST be written strictly in the user's selected translation language ({native_lang}).\n"
+    "  * 'examples': Provide 2 natural example objects. Each object MUST have:\n"
+    "    - 'sentence': a natural example sentence written strictly in {target_lang}.\n"
+    "    - 'translation': an accurate, natural translation written strictly in {native_lang}. When {target_lang} and {native_lang} are different languages, 'translation' MUST be genuinely translated into {native_lang} and MUST NEVER repeat the {target_lang} sentence verbatim. If {target_lang} and {native_lang} are the same language, set 'translation' to \"\".\n"
     "- PART OF SPEECH & CANONICAL LEMMAS:\n"
     "  * The 'part_of_speech' MUST accurately identify the grammatical category of the term in context (e.g. 'adjective', 'verb', 'noun', 'adverb').\n"
     "  * 'translations' and 'synonyms' MUST match the term's part of speech and be in base dictionary form (lemma).\n"
@@ -47,7 +52,7 @@ DEFAULT_SYSTEM_PROMPT = (
     '  "contextual_meaning": "Concise, natural dictionary-style definition in English (1-2 sentences) matching the sense used in this context. Avoid narrating the scene (do NOT write e.g. \'the character here says...\').",\n'
     '  "translations": ["3-6 concise base-form translation equivalents in {native_lang} (4-6 for single words/short terms, 2-4 for longer idioms/phrasal verbs; infinitive for verbs, singular for nouns)"],\n'
     '  "synonyms": ["3-5 concise base-form synonyms in {target_lang} matching the exact part of speech."],\n'
-    '  "examples": ["2 natural example sentences in {target_lang} with English translations in parentheses demonstrating real usage"],\n'
+    '  "examples": [{"sentence": "natural example sentence strictly in {target_lang}", "translation": "accurate translation strictly in {native_lang}"}],\n'
     '  "notes": "1-2 concise sentences in English explaining the exact nuance in this specific sentence context plus any useful grammatical or register note (optional)."\n'
     "}"
 )
@@ -185,6 +190,76 @@ def set_setting(key, value):
         conn.commit()
 
 
+def _norm_lang_key(language_name):
+    """Normalize study language name for case-insensitive map lookups."""
+    return " ".join((language_name or "").replace("\u200b", "").split()).casefold()
+
+
+def get_translation_lang_map():
+    """Return normalized mapping of study language -> target translation language."""
+    raw = get_setting(TRANSLATION_LANG_MAP_KEY, "{}")
+    try:
+        parsed = json.loads(raw) if raw else {}
+    except Exception:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    cleaned = {}
+    for k, v in parsed.items():
+        nk = _norm_lang_key(str(k or ""))
+        nv = str(v or "").replace("\u200b", "").strip()
+        if nk and nv:
+            cleaned[nk] = nv
+    return cleaned
+
+
+def get_translation_language_for(language_name=None):
+    """Resolve target translation language for a study language with global fallback."""
+    nk = _norm_lang_key(language_name)
+    if nk:
+        mapping = get_translation_lang_map()
+        val = mapping.get(nk)
+        if val:
+            return val
+    return (get_setting("native_language", DEFAULT_NATIVE_LANGUAGE) or "").strip() or DEFAULT_NATIVE_LANGUAGE
+
+
+def set_translation_language_for(language_name, target_lang):
+    """Persist or clear per-language translation target atomically inside ai_cache.db."""
+    nk = _norm_lang_key(language_name)
+    if not nk:
+        return False
+    clean_target = str(target_lang or "").replace("\u200b", "").strip()
+    db_path = get_cache_db_path()
+    _init_cache_db(db_path)
+    with _connect_db(db_path, timeout=10.0) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM ai_settings WHERE key = ?", (TRANSLATION_LANG_MAP_KEY,))
+        row = cursor.fetchone()
+        mapping = {}
+        if row and row[0]:
+            try:
+                parsed = json.loads(row[0])
+                if isinstance(parsed, dict):
+                    for k, v in parsed.items():
+                        ek = _norm_lang_key(str(k or ""))
+                        ev = str(v or "").replace("\u200b", "").strip()
+                        if ek and ev:
+                            mapping[ek] = ev
+            except Exception:
+                mapping = {}
+        if clean_target:
+            mapping[nk] = clean_target
+        else:
+            mapping.pop(nk, None)
+        conn.execute(
+            "INSERT OR REPLACE INTO ai_settings (key, value) VALUES (?, ?)",
+            (TRANSLATION_LANG_MAP_KEY, json.dumps(mapping, ensure_ascii=False)),
+        )
+        conn.commit()
+    return True
+
+
 def get_all_settings():
     """Get all configured settings dictionary with defaults."""
     db_path = get_cache_db_path()
@@ -213,12 +288,14 @@ def get_all_settings():
         or "LANGUAGE RULES" not in cur_prompt
         or "1-3 concise base-form translation equivalents" in cur_prompt
         or "1 or 2 words AND is <= 24 characters" in cur_prompt
+        or "with English translations in parentheses" in cur_prompt
         or ('"ipa"' not in cur_prompt and "Return ONLY a JSON object with this exact schema:" in cur_prompt)
     ):
-        # Migrate prompt to include multilingual language rules and IPA schema field
+        # Migrate prompt to include multilingual language rules, structured examples, and IPA schema field
         settings["system_prompt"] = DEFAULT_SYSTEM_PROMPT
         set_setting("system_prompt", DEFAULT_SYSTEM_PROMPT)
 
+    settings[TRANSLATION_LANG_MAP_KEY] = get_translation_lang_map()
     return settings
 
 
@@ -670,7 +747,7 @@ def create_term_sense(
             "ai_error_message": "No Gemini API key configured. Please enter your API key in Settings.",
         }
 
-    native_language = get_setting("native_language", "Spanish")
+    native_language = get_translation_language_for(language_name)
     result = query_gemini_dictionary(
         clean_term,
         clean_context,
@@ -804,7 +881,7 @@ def regen_term_sense(sense_id, term=None, context_sentence=None, language_name="
     use_context = (context_sentence if context_sentence is not None else (existing[6] or "")).replace("\u200b", "").strip()
     context_hash = hashlib.sha256(use_context.encode("utf-8")).hexdigest()[:16] if use_context else existing[2]
 
-    native_language = get_setting("native_language", "Spanish")
+    native_language = get_translation_language_for(language_name)
     result = query_gemini_dictionary(
         use_term,
         use_context,
@@ -1025,6 +1102,103 @@ def restore_term_sense(snapshot):
 # GEMINI API QUERY
 # ==============================================================================
 
+def _cmp_key(text):
+    """Strip punctuation and whitespace and casefold for duplicate comparison."""
+    cleaned = re.sub(r"[^\w\s]", "", (text or "").replace("\u200b", ""), flags=re.UNICODE)
+    return " ".join(cleaned.split()).casefold()
+
+
+def _split_example_string(raw):
+    """Split legacy example strings into (sentence, translation)."""
+    s = str(raw or "").replace("\u200b", "").strip()
+    if not s:
+        return "", ""
+
+    # 1. Scan backwards for balanced trailing (...) group ignoring trailing punctuation/quotes
+    end = len(s)
+    while end > 0 and s[end - 1] in " \t\r\n.!?;:\"'»”’":
+        end -= 1
+    if end > 0 and s[end - 1] == ")":
+        depth = 0
+        open_idx = -1
+        for i in range(end - 1, -1, -1):
+            ch = s[i]
+            if ch == ")":
+                depth += 1
+            elif ch == "(":
+                depth -= 1
+                if depth == 0:
+                    open_idx = i
+                    break
+        if open_idx > 0:
+            left = s[:open_idx].strip()
+            inner = s[open_idx + 1 : end - 1].strip()
+            if left and inner:
+                return left, inner
+
+    # 2. Newline split
+    if "\n" in s:
+        parts = [p.strip() for p in s.split("\n") if p.strip()]
+        if len(parts) >= 2:
+            return parts[0], " ".join(parts[1:])
+
+    # 3. Em/en-dash or pipe separator split
+    for sep in (" — ", " – ", " → ", " | "):
+        if sep in s:
+            left, right = s.split(sep, 1)
+            left = left.strip()
+            right = right.strip()
+            if left and right:
+                return left, right
+
+    return s, ""
+
+
+def _normalize_examples(raw_ex, target_lang, native_lang):
+    """Normalize AI examples into (string_list, structured_items) with duplicate suppression."""
+    if isinstance(raw_ex, (str, dict)):
+        raw_list = [raw_ex]
+    elif isinstance(raw_ex, list):
+        raw_list = raw_ex
+    else:
+        raw_list = []
+
+    same_lang = bool(_norm_lang_key(target_lang) and _norm_lang_key(target_lang) == _norm_lang_key(native_lang))
+    examples = []
+    example_items = []
+
+    for item in raw_list:
+        sent = ""
+        tr = ""
+        if isinstance(item, dict):
+            sent = str(item.get("sentence") or item.get("text") or "").replace("\u200b", "").strip()
+            tr = str(item.get("translation") or item.get("meaning") or "").replace("\u200b", "").strip()
+            if sent:
+                split_sent, split_tr = _split_example_string(sent)
+                if split_tr:
+                    if not tr:
+                        sent, tr = split_sent, split_tr
+                    elif _cmp_key(split_tr) == _cmp_key(tr) or _cmp_key(split_tr) == _cmp_key(split_sent):
+                        sent = split_sent
+        else:
+            raw_str = str(item or "").strip().strip('"\'').strip()
+            sent, tr = _split_example_string(raw_str)
+
+        sent = sent.replace("\u200b", "").strip()
+        tr = tr.replace("\u200b", "").strip()
+        if not sent:
+            continue
+
+        # Never keep a translation identical to the source sentence or when target == native
+        if tr and (same_lang or _cmp_key(tr) == _cmp_key(sent)):
+            tr = ""
+
+        example_items.append({"sentence": sent, "translation": tr})
+        examples.append(f"{sent} ({tr})" if tr else sent)
+
+    return examples, example_items
+
+
 def query_gemini_dictionary(term, context_sentence, language_name="English", native_language=None):
     """
     Query configured Gemini model for contextual definition and explanation.
@@ -1041,7 +1215,7 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
     clean_context = context_sentence.replace("\u200b", "").strip()
 
     if not native_language:
-        native_language = get_setting("native_language", DEFAULT_NATIVE_LANGUAGE).strip() or DEFAULT_NATIVE_LANGUAGE
+        native_language = get_translation_language_for(language_name)
 
     model_name = get_setting("model_name", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     system_instruction = get_setting("system_prompt", DEFAULT_SYSTEM_PROMPT).strip() or DEFAULT_SYSTEM_PROMPT
@@ -1050,6 +1224,7 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
         or "LANGUAGE RULES" not in system_instruction
         or "1-3 concise base-form translation equivalents" in system_instruction
         or "1 or 2 words AND is <= 24 characters" in system_instruction
+        or "with English translations in parentheses" in system_instruction
         or ('"ipa"' not in system_instruction and "Return ONLY a JSON object with this exact schema:" in system_instruction)
     ):
         system_instruction = DEFAULT_SYSTEM_PROMPT
@@ -1135,18 +1310,12 @@ def query_gemini_dictionary(term, context_sentence, language_name="English", nat
                     clean_synonyms.append(clean_s)
             result["synonyms"] = clean_synonyms
 
-            # Normalize examples into clean list
-            raw_ex = result.get("examples")
-            if isinstance(raw_ex, str):
-                raw_ex = [raw_ex.strip()]
-            elif not isinstance(raw_ex, list):
-                raw_ex = []
-            clean_examples = []
-            for e in raw_ex:
-                clean_e = str(e).strip().strip('"\'').strip()
-                if clean_e:
-                    clean_examples.append(clean_e)
+            # Normalize examples into compatible string list + structured items with duplicate guard
+            clean_examples, clean_example_items = _normalize_examples(
+                result.get("examples"), language_name, native_language
+            )
             result["examples"] = clean_examples
+            result["example_items"] = clean_example_items
 
             # Normalize IPA: ONLY keep for 1-5 word terms <= 40 characters
             word_count = len([w for w in clean_term.split() if w])
