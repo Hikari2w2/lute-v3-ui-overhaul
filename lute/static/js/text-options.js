@@ -42,6 +42,9 @@ function incrementFontSize(delta) {
     item.style.fontSize = sizeRem;
   });
 
+  if (window.innerWidth > 980) {
+    document.documentElement.style.setProperty("--pc-font-size", `${newSize}px`);
+  }
   localStorage.setItem(STORAGE_KEY, newSize);
 }
 
@@ -62,6 +65,9 @@ function incrementLineHeight(delta) {
   let new_h = clamp(current_h + delta, 1.3, 5);
 
   paras.forEach((p) => { p.style.lineHeight = new_h; });
+  if (window.innerWidth > 980) {
+    document.documentElement.style.setProperty("--pc-line-height", String(new_h));
+  }
   localStorage.setItem(STORAGE_KEY, new_h);
 }
 
@@ -83,5 +89,8 @@ function setColumnCount(num) {
     columnCount = getFromLocalStorage("columnCount", s.columnCount);
   }
   theText.style.columnCount = columnCount;
+  if (window.innerWidth > 980) {
+    document.documentElement.style.setProperty("--pc-col-count", String(columnCount));
+  }
   localStorage.setItem("columnCount", columnCount);
 }
