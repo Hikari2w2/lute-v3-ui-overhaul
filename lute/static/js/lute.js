@@ -49,6 +49,14 @@ function reset_cursor_marker() {
 function start_hover_mode(preservePane = false) {
   reset_cursor_marker();
   _hide_element_message_tooltips();
+  if (window.LutePcTermCard && typeof window.LutePcTermCard.isActive === 'function' && window.LutePcTermCard.isActive()) {
+    window.LutePcTermCard.hideTooltip({ resume: false });
+    if (!preservePane) {
+      window.LutePcTermCard.hide({ clearSelection: false, resume: false });
+    }
+    clear_newmultiterm_elements();
+    return;
+  }
   if (!preservePane) {
     _hide_term_edit_form();
     _hide_dictionaries();
@@ -131,12 +139,38 @@ function prepareTextInteractions() {
   $(document).on('keydown', handle_keydown);
 
   if (!_isUserUsingMobile()) {
-    $('#thetext').tooltip({
-      position: _get_tooltip_pos(),
-      items: '.word',
-      show: { easing: 'easeOutCirc' },
-      content: function (setContent) { tooltip_textitem_hover_content($(this), setContent); }
-    });
+    if (window.LutePcTermCard && typeof window.LutePcTermCard.isActive === 'function' && window.LutePcTermCard.isActive()) {
+      const textEl = document.getElementById('thetext');
+      if (textEl && !textEl._lutePcHoverBound) {
+        textEl._lutePcHoverBound = true;
+        textEl.addEventListener('pointerover', function(ev) {
+          if (ev.pointerType !== 'mouse') return;
+          const w = ev.target && ev.target.closest ? ev.target.closest('span.word') : null;
+          if (w && textEl.contains(w)) {
+            window.LutePcTermCard.scheduleHover(w);
+          }
+        });
+        textEl.addEventListener('pointerout', function(ev) {
+          if (ev.pointerType !== 'mouse') return;
+          const fromW = ev.target && ev.target.closest ? ev.target.closest('span.word') : null;
+          if (!fromW) return;
+          const toW = ev.relatedTarget && ev.relatedTarget.closest ? ev.relatedTarget.closest('span.word') : null;
+          if (toW !== fromW) {
+            window.LutePcTermCard.cancelHover();
+          }
+        });
+        textEl.addEventListener('mouseleave', function() {
+          window.LutePcTermCard.cancelHover();
+        });
+      }
+    } else {
+      $('#thetext').tooltip({
+        position: _get_tooltip_pos(),
+        items: '.word',
+        show: { easing: 'easeOutCirc' },
+        content: function (setContent) { tooltip_textitem_hover_content($(this), setContent); }
+      });
+    }
   }
 }
 
@@ -547,6 +581,15 @@ function show_term_edit_form(el) {
     window.LuteQuickTooltip.handleMobileWordTap(el[0]);
     return;
   }
+  if (
+    window.LutePcTermCard &&
+    typeof window.LutePcTermCard.isActive === 'function' &&
+    window.LutePcTermCard.isActive() &&
+    el && el[0]
+  ) {
+    window.LutePcTermCard.openWord(el[0]);
+    return;
+  }
   try {
     const sentEl = el.closest('.textsentence');
     if (sentEl && sentEl.length) {
@@ -572,6 +615,14 @@ function show_term_edit_form(el) {
 }
 
 function show_bulk_term_edit_form(count_of_terms) {
+  if (
+    window.LutePcTermCard &&
+    typeof window.LutePcTermCard.isActive === 'function' &&
+    window.LutePcTermCard.isActive()
+  ) {
+    window.LutePcTermCard.showBulkEdit(count_of_terms);
+    return;
+  }
   const url = '/read/term_bulk_edit_form';
 
   const wordFrame = top.frames.wordframe;
@@ -596,6 +647,14 @@ function _hide_dictionaries() {
 
 /* Hide word editing form. */
 function _hide_term_edit_form() {
+  if (
+    window.LutePcTermCard &&
+    typeof window.LutePcTermCard.isActive === 'function' &&
+    window.LutePcTermCard.isActive()
+  ) {
+    window.LutePcTermCard.hideTooltip({ resume: false });
+    window.LutePcTermCard.hide({ clearSelection: false, resume: false });
+  }
   try {
     const gp = (window.top && window.top.LuteGlassPopup) || window.LuteGlassPopup;
     if (gp && typeof gp.markWordFrameLoading === 'function') {
@@ -623,6 +682,14 @@ function show_multiword_term_edit_form(selected) {
     typeof window.LuteQuickTooltip.handleMobileMultiwordSelection === 'function'
   ) {
     window.LuteQuickTooltip.handleMobileMultiwordSelection(selected, selected[0]);
+    return;
+  }
+  if (
+    window.LutePcTermCard &&
+    typeof window.LutePcTermCard.isActive === 'function' &&
+    window.LutePcTermCard.isActive()
+  ) {
+    window.LutePcTermCard.openMultiword(selected, selected[0]);
     return;
   }
   try {
@@ -738,6 +805,12 @@ function hover_over_add_status_class(e) {
 /** Hovering */
 
 function hover_over(e) {
+  if (document.body.classList.contains('lute-sub-spoiler-active')) {
+    const p = this.closest ? this.closest('p[data-media-decorated="1"]') : null;
+    if (p && !p.classList.contains('is-spoiler-revealed')) {
+      return;
+    }
+  }
   $('span.wordhover').removeClass('wordhover');
   const marked_count = $('span.kwordmarked').toArray().length;
   if (marked_count == 0) {
@@ -1456,6 +1529,12 @@ function handle_keydown (e) {
   if (modal && modal.classList.contains("open")) {
     return;
   }
+  if (window.LutePcTermCard && typeof window.LutePcTermCard.isAnyModalOpen === "function" && window.LutePcTermCard.isAnyModalOpen()) {
+    return;
+  }
+  if (document.body.classList.contains("media-fullscreen-active")) {
+    return;
+  }
 
   if ($('span.word').length == 0) {
     return; // Nothing to do.
@@ -1526,6 +1605,13 @@ function handle_keydown (e) {
  * the form status should also update.
  */
 function update_term_form(el, new_status) {
+  if (window.LutePcTermCard && typeof window.LutePcTermCard.isActive === 'function' && window.LutePcTermCard.isActive()) {
+    const wid = el ? parseInt($(el).data('wid'), 10) : 0;
+    if (wid > 0) {
+      window.LutePcTermCard.syncStatusFromHotkey([wid], new_status);
+    }
+    return;
+  }
   const sel = 'input[name="status"][value="' + new_status + '"]';
   var radioButton = top.frames.wordframe.document.querySelector(sel);
   if (radioButton) {

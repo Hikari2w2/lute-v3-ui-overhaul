@@ -79,6 +79,7 @@
         </div>
 
         <div class="media-bar-right">
+          <button type="button" class="media-icon-btn media-desktop-only" id="media-pc-spoiler-btn" title="Spoiler / Blur mode (S)" aria-label="Spoiler blur mode"></button>
           <button type="button" class="media-icon-btn media-cc-btn" id="media-cc-btn" title="Toggle subtitles (CC)" aria-label="Subtitles">CC</button>
           <button type="button" class="media-icon-btn media-loop-btn" id="media-loop-btn" title="Loop cue: Off" aria-label="Loop cue"></button>
           <button type="button" class="media-icon-btn" id="media-podcast-btn" title="Podcast mode (hide video)" aria-label="Hide video"></button>
@@ -88,6 +89,9 @@
       </div>
     </div>
   </div>
+
+  <!-- PC Video Height Drag-Resize Handle (hidden on mobile & podcast/fullscreen) -->
+  <div id="pc-video-resize-handle" class="pc-video-resize-handle media-desktop-only" title="Drag to resize video height" role="separator" aria-orientation="horizontal" aria-label="Resize video height"></div>
 
   <!-- High-Contrast Mini-Player Dock for Podcast Mode & Local Audio -->
   <div id="media-podcast-bar" class="media-podcast-bar" style="display: none;">
@@ -114,6 +118,7 @@
       </div>
 
       <div class="media-bar-right">
+        <button type="button" class="media-icon-btn media-desktop-only" id="media-pod-spoiler-btn" title="Spoiler / Blur mode (S)" aria-label="Spoiler blur mode"></button>
         <button type="button" class="media-icon-btn media-loop-btn" id="media-pod-loop-btn" title="Loop cue: Off" aria-label="Loop cue"></button>
         <button type="button" class="media-icon-btn" id="media-pod-settings-btn" title="Player settings" aria-label="Player settings"></button>
         <button type="button" class="media-icon-btn" id="media-pod-pos-btn" title="Move player to bottom" aria-label="Move player top or bottom"></button>

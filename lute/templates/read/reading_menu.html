@@ -211,6 +211,29 @@
     </div>
   </div>
 
+  <!-- PC Dictionary & Tooltip Card (hidden on mobile <= 980px via media-menu-desktop-only) -->
+  <div id="rm-pc-dict-card" class="rm-pc-card media-menu-desktop-only">
+    <div class="rm-pc-card-title">Dictionary &amp; Tooltip</div>
+    <div class="rm-pc-row">
+      <span>Mini-tooltip</span>
+      <div class="rm-pc-seg" role="group" aria-label="Mini-tooltip behavior mode">
+        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tooltip-mode="hover_panel">Hover + Panel</button>
+        <button type="button" class="rm-pc-seg-btn" data-pc-tooltip-mode="dual_sync">Dual Sync</button>
+      </div>
+    </div>
+    <div class="rm-pc-row is-col">
+      <div class="media-menu-slider-head">
+        <span>Tooltip size</span>
+        <span id="rm-pc-tip-scale-val" class="media-menu-val">100%</span>
+      </div>
+      <input type="range" id="rm-pc-tip-scale" class="media-menu-range" min="100" max="160" step="5" value="100" aria-label="Tooltip size" />
+    </div>
+    <button type="button" id="rm-pc-shortcuts-btn">
+      <span>Keyboard shortcuts</span>
+      <span aria-hidden="true">?</span>
+    </button>
+  </div>
+
   <div class="rm-mob-eyebrow rm-mob-only rm-media-only" data-rm-show="main">Media</div>
   <div id="media-menu-section" class="media-menu-section" style="display: none;">
     <div class="media-menu-title">Video &amp; Subtitles</div>
@@ -223,6 +246,16 @@
       </div>
     </div>
 
+    <div class="media-menu-row media-menu-desktop-only">
+      <label class="theme-mode-label" for="rm-pc-podcast-switch">Podcast mode</label>
+      <input type="checkbox" id="rm-pc-podcast-switch" class="rm-pc-switch" aria-label="Podcast mode" />
+    </div>
+
+    <div class="media-menu-row media-menu-desktop-only">
+      <label class="theme-mode-label" for="rm-pc-spoiler-switch">Spoiler / Blur</label>
+      <input type="checkbox" id="rm-pc-spoiler-switch" class="rm-pc-switch" aria-label="Spoiler blur mode" />
+    </div>
+
     <div class="rm-mob-eyebrow rm-mob-only rm-sub-only-subtitles">Video &amp; Layout</div>
     <div class="rm-mob-subcard rm-pc-contents rm-sub-only-subtitles">
       <div class="media-menu-row media-menu-slider-row">
@@ -230,7 +263,7 @@
           <span class="theme-mode-label">Video height</span>
           <span id="media-height-val" class="media-menu-val">220px</span>
         </div>
-        <input type="range" id="media-height-range" class="media-menu-range" min="150" max="360" step="10" value="220" />
+        <input type="range" id="media-height-range" class="media-menu-range" min="150" max="520" step="10" value="220" />
       </div>
 
       <div class="media-menu-row">
@@ -1077,18 +1110,20 @@
 
     // Subview navigation & AI Settings triggers
     document.addEventListener("click", function (e) {
-      if (!mobMQ.matches) return;
       const aiBtn = e.target.closest && e.target.closest("#rm-ai-settings-btn");
       if (aiBtn) {
         e.preventDefault();
         e.stopPropagation();
-        if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.openAiSettings === "function") {
+        if (!mobMQ.matches && window.LutePcTermCard && typeof window.LutePcTermCard.openAiSettings === "function") {
+          window.LutePcTermCard.openAiSettings();
+        } else if (mobMQ.matches && window.LuteMobileTermCard && typeof window.LuteMobileTermCard.openAiSettings === "function") {
           window.LuteMobileTermCard.openAiSettings();
         } else if (typeof closeMenu === "function") {
           closeMenu();
         }
         return;
       }
+      if (!mobMQ.matches) return;
       const openBtn = e.target.closest && e.target.closest("#reading_menu [data-rm-open-view]");
       if (openBtn) {
         e.preventDefault();

@@ -258,7 +258,7 @@
   var parsedWordColor = readPref('lute_media_word_hl_color', 'blue');
   if (ALLOWED_WORD_COLORS.indexOf(parsedWordColor) === -1) parsedWordColor = 'blue';
 
-  var clampedHeight = Math.max(150, Math.min(360, parseInt(readPref('lute_media_video_height', '220'), 10) || 220));
+  var clampedHeight = Math.max(140, Math.min(560, parseInt(readPref('lute_media_video_height', '220'), 10) || 220));
   var clampedSplitCol = Math.max(28, Math.min(72, parseFloat(readPref('lute_media_split_col_pct', '54')) || 54));
   var clampedGap = Math.max(2, Math.min(24, parseInt(readPref('lute_media_cue_gap', '10'), 10) || 10));
   var clampedOffset = Math.max(0, Math.min(240, parseInt(readPref('lute_media_text_offset', '0'), 10) || 0));
@@ -1004,7 +1004,10 @@
     document.body.classList.toggle('lute-sub-spoiler-active', Boolean(prefs.subSpoiler));
     var icon = prefs.subSpoiler ? ICONS.spoilerOn : ICONS.spoilerOff;
     var title = prefs.subSpoiler ? 'Reveal subtitles (Spoiler On)' : 'Blur subtitles (Spoiler)';
-    [mobSpoilerBtn, fsSpoilerBtn].forEach(function (b) {
+    var pcSpoilerBtn = document.getElementById('media-pc-spoiler-btn');
+    var podSpoilerBtn = document.getElementById('media-pod-spoiler-btn');
+    var rmPcSpoiler = document.getElementById('rm-pc-spoiler-switch');
+    [mobSpoilerBtn, fsSpoilerBtn, pcSpoilerBtn, podSpoilerBtn].forEach(function (b) {
       if (!b) return;
       b.innerHTML = icon;
       b.classList.toggle('is-active', Boolean(prefs.subSpoiler));
@@ -1012,6 +1015,9 @@
       b.setAttribute('title', title);
       b.setAttribute('aria-label', title);
     });
+    if (rmPcSpoiler) {
+      rmPcSpoiler.checked = Boolean(prefs.subSpoiler);
+    }
   }
 
   function setSubSpoiler(enabled, persist) {
@@ -1784,7 +1790,7 @@
       updateSkipUI();
     }
     if (ccBtn) {
-      if (isMobFs) {
+      if (isMobFs || !isMobileViewport()) {
         ccBtn.innerHTML = ICONS.subtitles;
         ccBtn.classList.add('is-svg-cc');
       } else {
@@ -2424,21 +2430,33 @@
       if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) return;
       if (e.pointerType !== 'mouse') return;
       var wordEl = e.target && e.target.closest ? e.target.closest('span.word') : null;
-      if (wordEl && fsSubBox.contains(wordEl) && window.LuteQuickTooltip) {
-        window.LuteQuickTooltip.scheduleHover(wordEl);
+      if (wordEl && fsSubBox.contains(wordEl)) {
+        if (!isMobileFsLookupLayout() && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
+          window.LutePcTermCard.scheduleHover(wordEl);
+        } else if (window.LuteQuickTooltip) {
+          window.LuteQuickTooltip.scheduleHover(wordEl);
+        }
       }
     });
     fsSubBox.addEventListener('pointerout', function (e) {
-      if (e.pointerType !== 'mouse' || !window.LuteQuickTooltip) return;
+      if (e.pointerType !== 'mouse') return;
       var fromWord = e.target && e.target.closest ? e.target.closest('span.word') : null;
       if (!fromWord) return;
       var toWord = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('span.word') : null;
       if (toWord !== fromWord) {
-        window.LuteQuickTooltip.cancelHover();
+        if (!isMobileFsLookupLayout() && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
+          window.LutePcTermCard.cancelHover();
+        } else if (window.LuteQuickTooltip) {
+          window.LuteQuickTooltip.cancelHover();
+        }
       }
     });
     fsSubBox.addEventListener('mouseleave', function () {
-      if (window.LuteQuickTooltip) window.LuteQuickTooltip.cancelHover();
+      if (!isMobileFsLookupLayout() && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
+        window.LutePcTermCard.cancelHover();
+      } else if (window.LuteQuickTooltip) {
+        window.LuteQuickTooltip.cancelHover();
+      }
     });
 
     fsSubBox.addEventListener('pointerdown', function (e) {
@@ -2566,6 +2584,8 @@
       if (minOrd === maxOrd) {
         if (isMobileTouch && window.LuteQuickTooltip && typeof window.LuteQuickTooltip.handleMobileWordTap === 'function') {
           window.LuteQuickTooltip.handleMobileWordTap(sel.startWord);
+        } else if (!isMobileTouch && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
+          window.LutePcTermCard.openWord(sel.startWord);
         } else {
           if (window.LuteQuickTooltip) window.LuteQuickTooltip.hide({ resume: false });
           triggerFsWordLookup(sel.startWord, sel.inheritedWasPlaying);
@@ -2577,6 +2597,12 @@
             return !isNaN(o) && o >= minOrd && o <= maxOrd;
           });
           window.LuteQuickTooltip.handleMobileMultiwordSelection($mwSel, sel.startWord);
+        } else if (!isMobileTouch && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
+          var $pcMwSel = window.$('#thetext span.textitem').filter(function () {
+            var o = parseInt(this.getAttribute('data-order'), 10);
+            return !isNaN(o) && o >= minOrd && o <= maxOrd;
+          });
+          window.LutePcTermCard.openMultiword($pcMwSel, sel.startWord);
         } else {
           if (window.LuteQuickTooltip) window.LuteQuickTooltip.hide({ resume: false });
           triggerFsMultiwordLookup(minOrd, maxOrd, sel.inheritedWasPlaying);
@@ -2858,7 +2884,7 @@
   }
 
   function syncFsPagePromptChrome() {
-    if (!fsPagePrompt || !isMobileViewport()) return;
+    if (!fsPagePrompt) return;
     var head = fsPagePrompt.querySelector('.media-fs-prompt-head');
     if (head) {
       var headActions = head.querySelector('.media-fs-prompt-head-actions');
@@ -2996,6 +3022,11 @@
     }
     if (podShowBtn) {
       podShowBtn.style.display = audioOnly ? 'none' : '';
+    }
+    var rmPcPod = document.getElementById('rm-pc-podcast-switch');
+    if (rmPcPod) {
+      rmPcPod.checked = Boolean(podcastActive);
+      rmPcPod.disabled = audioOnly;
     }
     if (mobPodcastBtn) {
       mobPodcastBtn.classList.toggle('is-active', podcastActive);
@@ -3174,7 +3205,7 @@
     if (popSkipModeSelect) {
       popSkipModeSelect.value = prefs.skipMode;
     }
-    var disableSkipInterval = isTouchOrMobileDevice() && prefs.skipMode === 'sentence';
+    var disableSkipInterval = isMobileViewport() && prefs.skipMode === 'sentence';
     if (popSkipRow) {
       popSkipRow.classList.toggle('is-disabled', disableSkipInterval);
       popSkipRow.title = disableSkipInterval ? 'Switch Skip mode to Seconds (Fullscreen) to change interval' : '';
@@ -3911,6 +3942,7 @@
       return;
     }
     dock.style.setProperty('--media-video-height', prefs.videoHeight + 'px');
+    document.documentElement.style.setProperty('--media-video-height', prefs.videoHeight + 'px');
 
     var heightRange = document.getElementById('media-height-range');
     var heightVal = document.getElementById('media-height-val');
@@ -4256,7 +4288,17 @@
   }
 
   function positionJumpActiveBtn() {
-    if (!jumpActiveBtn || !mobileDock || !isMobileViewport() || state.isFullscreen) return;
+    if (!jumpActiveBtn || state.isFullscreen) return;
+    if (!isMobileViewport()) {
+      var leftPane = document.getElementById('read_pane_left');
+      var lr = leftPane ? leftPane.getBoundingClientRect() : null;
+      var centerPx = (lr && lr.width > 0) ? (lr.left + lr.width / 2) : ((window.innerWidth || 1280) * 0.25);
+      var bottomPxPc = (document.body.classList.contains('media-podcast-bottom') && document.body.classList.contains('media-dock-left')) ? 92 : 26;
+      jumpActiveBtn.style.setProperty('--pc-jump-left', centerPx.toFixed(1) + 'px');
+      jumpActiveBtn.style.setProperty('--pc-jump-bottom', bottomPxPc + 'px');
+      return;
+    }
+    if (!mobileDock) return;
     var dockRect = mobileDock.getBoundingClientRect();
     if (!dockRect || dockRect.width <= 0 || dockRect.height <= 0) return;
     var vw = document.documentElement.clientWidth || window.innerWidth || 0;
@@ -4336,7 +4378,6 @@
     if (!jumpActiveBtn) return;
     if (
       !isPlaying() ||
-      !isMobileViewport() ||
       state.isFullscreen ||
       state.mobDockEditMode ||
       state.settingsOpen ||
@@ -4382,12 +4423,20 @@
       setJumpActiveBtnVisible(false);
       return;
     }
-    var cRect = textScroll ? textScroll.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-    var visTop = cRect.top + 8;
-    var visBottom = (mobileDock && mobileDock.offsetParent)
-      ? Math.min(cRect.bottom, mobileDock.getBoundingClientRect().top - 6)
-      : cRect.bottom;
     var pRect = p.getBoundingClientRect();
+    var visTop;
+    var visBottom;
+    if (!isMobileViewport()) {
+      var pcHdr = document.getElementById('reading-header');
+      visTop = pcHdr ? (pcHdr.getBoundingClientRect().bottom + 4) : 56;
+      visBottom = (window.innerHeight || document.documentElement.clientHeight || 800) - 16;
+    } else {
+      var cRect = textScroll ? textScroll.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      visTop = cRect.top + 8;
+      visBottom = (mobileDock && mobileDock.offsetParent)
+        ? Math.min(cRect.bottom, mobileDock.getBoundingClientRect().top - 6)
+        : cRect.bottom;
+    }
     var isCueVisible = pRect.bottom > visTop + 8 && pRect.top < visBottom - 8;
     setJumpActiveBtnVisible(!isCueVisible);
   }
@@ -5086,6 +5135,10 @@
       playerVars: pVars,
       events: {
         onReady: function (ev) {
+          try {
+            var ytIframe = ev.target && typeof ev.target.getIframe === 'function' ? ev.target.getIframe() : null;
+            if (ytIframe) ytIframe.setAttribute('tabindex', '-1');
+          } catch (e) {}
           applyVolumeToPlayer();
           try {
             ev.target.setPlaybackRate(playbackRate || prefs.speed || 1);
@@ -6084,6 +6137,138 @@
     wireMobDockReorder();
     wireSubtitleLineEmptySpaceJump();
 
+    // PC-only controls: Spoiler buttons, Menu switches, Video Height Drag Resize, Focus Recovery
+    (function wirePcMediaEnhancements() {
+      var pcSpoilerBtn = document.getElementById('media-pc-spoiler-btn');
+      var podSpoilerBtn = document.getElementById('media-pod-spoiler-btn');
+      var rmPcSpoiler = document.getElementById('rm-pc-spoiler-switch');
+      var rmPcPod = document.getElementById('rm-pc-podcast-switch');
+
+      var onSpoilerToggle = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSubSpoiler(!prefs.subSpoiler, true);
+        if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur();
+      };
+      if (pcSpoilerBtn) pcSpoilerBtn.addEventListener('click', onSpoilerToggle);
+      if (podSpoilerBtn) podSpoilerBtn.addEventListener('click', onSpoilerToggle);
+      if (rmPcSpoiler) {
+        rmPcSpoiler.addEventListener('change', function () {
+          setSubSpoiler(Boolean(rmPcSpoiler.checked), true);
+        });
+      }
+      if (rmPcPod) {
+        rmPcPod.addEventListener('change', function () {
+          if (isAudioOnly()) return;
+          prefs.podcastMode = Boolean(rmPcPod.checked);
+          writePref('lute_media_podcast_mode', prefs.podcastMode ? '1' : '0');
+          applyPodcastMode();
+        });
+      }
+
+      // PC Video Height Drag-Resize Handle (uses external shield, zero iframe pointer-events mutation on mobile)
+      var vidResizeHandle = document.getElementById('pc-video-resize-handle');
+      if (vidResizeHandle) {
+        vidResizeHandle.addEventListener('pointerdown', function (e) {
+          if (isMobileViewport() || state.isFullscreen || e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          var startY = e.clientY;
+          var mediaEl = stage ? (stage.querySelector('iframe, video') || stage) : viewport;
+          var measuredH = mediaEl ? Math.round(mediaEl.getBoundingClientRect().height) : 0;
+          var startH = (measuredH >= 80) ? measuredH : (prefs.videoHeight || 220);
+          var maxH = Math.max(240, Math.min(560, Math.round((window.innerHeight || 800) * 0.62)));
+          var activePid = e.pointerId;
+          try {
+            if (vidResizeHandle.setPointerCapture) vidResizeHandle.setPointerCapture(activePid);
+          } catch (err) {}
+          var shield = document.createElement('div');
+          shield.className = 'pc-drag-shield';
+          shield.style.cursor = 'row-resize';
+          document.body.appendChild(shield);
+          document.body.classList.add('pc-video-resizing');
+
+          var onMove = function (ev) {
+            var nextH = Math.max(140, Math.min(maxH, Math.round(startH + (ev.clientY - startY))));
+            prefs.videoHeight = nextH;
+            dock.style.setProperty('--media-video-height', nextH + 'px');
+            document.documentElement.style.setProperty('--media-video-height', nextH + 'px');
+            applyCustomization();
+          };
+          var onUp = function () {
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+            try {
+              if (vidResizeHandle.releasePointerCapture) vidResizeHandle.releasePointerCapture(activePid);
+            } catch (err) {}
+            if (shield.parentNode) shield.parentNode.removeChild(shield);
+            document.body.classList.remove('pc-video-resizing');
+            writePref('lute_media_video_height', prefs.videoHeight);
+          };
+          window.addEventListener('pointermove', onMove, true);
+          window.addEventListener('pointerup', onUp, true);
+          window.addEventListener('pointercancel', onUp, true);
+        });
+        vidResizeHandle.addEventListener('dblclick', function (e) {
+          if (isMobileViewport() || state.isFullscreen) return;
+          e.preventDefault();
+          e.stopPropagation();
+          var vpW = viewport ? Math.round(viewport.getBoundingClientRect().width) : 0;
+          var idealH = vpW > 180 ? Math.max(180, Math.min(360, Math.round(vpW * 9 / 16))) : 240;
+          prefs.videoHeight = idealH;
+          writePref('lute_media_video_height', prefs.videoHeight);
+          applyCustomization();
+        });
+      }
+
+      // Auto-blur PC player controls after mouse click so keyboard hotkeys keep working
+      if (dock) {
+        dock.addEventListener('click', function (e) {
+          if (isMobileViewport()) return;
+          var ctrl = e.target && e.target.closest ? e.target.closest('button, input[type="range"]') : null;
+          if (ctrl && typeof ctrl.blur === 'function') {
+            setTimeout(function () { try { ctrl.blur(); } catch (err) {} }, 0);
+          }
+        }, true);
+        dock.addEventListener('change', function (e) {
+          if (isMobileViewport()) return;
+          var sel = e.target && e.target.closest ? e.target.closest('select, input[type="range"], input[type="checkbox"]') : null;
+          if (sel && typeof sel.blur === 'function') {
+            setTimeout(function () { try { sel.blur(); } catch (err) {} }, 0);
+          }
+        }, true);
+      }
+
+      // Defeat YouTube iframe focus stealing on PC
+      var reclaimFocusFromYt = function () {
+        if (isMobileViewport() || !state.mounted) return;
+        var ae = document.activeElement;
+        if (ae && ae.tagName === 'IFRAME' && dock && dock.contains(ae)) {
+          try { window.focus(); } catch (e) {}
+        }
+      };
+      window.addEventListener('blur', function () {
+        if (isMobileViewport() || !state.mounted) return;
+        setTimeout(function () {
+          var ae = document.activeElement;
+          if (ae && ae.tagName === 'IFRAME' && dock && dock.contains(ae) && !state.nativeYtMode) {
+            try { window.focus(); } catch (e) {}
+          }
+        }, 40);
+      });
+      var txtScrollEl = document.getElementById('media-text-scroll');
+      if (txtScrollEl) {
+        txtScrollEl.addEventListener('pointerenter', reclaimFocusFromYt, { passive: true });
+      }
+      window.addEventListener('scroll', function () {
+        if (!isMobileViewport() && state.mounted) scheduleJumpActiveBtnUpdate();
+      }, { passive: true });
+      window.addEventListener('resize', function () {
+        if (!isMobileViewport() && state.mounted) positionJumpActiveBtn();
+      }, { passive: true });
+    })();
+
     // Window-mode 2-step Spoiler / Blur shield (zero reveal on scroll, 1st tap reveals only)
     function wireWindowSpoilerShield() {
       var theTextSpoilerEl = document.getElementById('thetext');
@@ -6097,7 +6282,6 @@
         return Boolean(
           prefs.subSpoiler &&
           document.body.classList.contains('lute-sub-spoiler-active') &&
-          isMobileViewport() &&
           !state.isFullscreen
         );
       };
@@ -6398,34 +6582,109 @@
     document.addEventListener('mozfullscreenchange', onFullscreenChange);
     document.addEventListener('MSFullscreenChange', onFullscreenChange);
 
-    // Desktop KeyF fullscreen toggle (normal + fullscreen) & Fullscreen-exclusive hotkeys (capture phase)
+    // Desktop PC Media Hotkeys (windowed + fullscreen, capture phase)
     window.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      // PC Video books: KeyF toggles Fullscreen cleanly instead of triggering Focus mode (which hides #read_pane_right)
-      if (e.code === 'KeyF' && state.mounted && !isMobileViewport() && !isAudioOnly() && !state.fsLookupOpen) {
-        var aiModal = document.getElementById('ai-global-settings-modal');
-        if (aiModal && aiModal.classList.contains('open')) return;
-        var tgtEl = e.target || document.activeElement;
-        var tgtTag = tgtEl && tgtEl.tagName ? tgtEl.tagName.toUpperCase() : '';
-        var tgtEditable = Boolean(
-          tgtEl && (
-            tgtTag === 'INPUT' ||
-            tgtTag === 'TEXTAREA' ||
-            tgtTag === 'SELECT' ||
-            tgtEl.isContentEditable
-          )
-        );
-        if (!tgtEditable) {
+      var aiModal = document.getElementById('ai-global-settings-modal');
+      if (aiModal && aiModal.classList.contains('open')) return;
+      if (window.LutePcTermCard && typeof window.LutePcTermCard.isAnyModalOpen === 'function' && window.LutePcTermCard.isAnyModalOpen()) return;
+
+      var tgtEl = e.target || document.activeElement;
+      var tgtTag = tgtEl && tgtEl.tagName ? tgtEl.tagName.toUpperCase() : '';
+      var tgtEditable = Boolean(
+        tgtEl && (
+          tgtTag === 'TEXTAREA' ||
+          tgtTag === 'SELECT' ||
+          tgtEl.isContentEditable ||
+          (tgtTag === 'INPUT' && ['range', 'checkbox', 'radio', 'button'].indexOf((tgtEl.type || '').toLowerCase()) === -1)
+        )
+      );
+
+      // PC Video books: KeyF toggles Fullscreen cleanly instead of triggering Focus mode
+      if (e.code === 'KeyF' && state.mounted && !isMobileViewport() && !isAudioOnly() && !state.fsLookupOpen && !tgtEditable) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (typeof state.fullscreenHandler === 'function') {
+          state.fullscreenHandler();
+        } else {
+          toggleFullscreen();
+        }
+        return;
+      }
+
+      // Windowed PC Media Sync hotkeys (> 980px, non-fullscreen, respects user-bound LUTE_USER_HOTKEYS)
+      if (!state.isFullscreen && state.mounted && !isMobileViewport() && !tgtEditable) {
+        var userHk = (typeof window.get_hotkey_name === 'function') ? window.get_hotkey_name(e) : null;
+        if (e.code === 'Space' || (!userHk && e.code === 'KeyK')) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (typeof state.fullscreenHandler === 'function') {
-            state.fullscreenHandler();
+          togglePlayPause(true);
+          return;
+        }
+        if (!userHk && e.code === 'KeyJ') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          seekTo(getEffectiveTime() - prefs.skipSec, false, { isManualSeek: true });
+          return;
+        }
+        if (!userHk && e.code === 'KeyL') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          seekTo(getEffectiveTime() + prefs.skipSec, false, { isManualSeek: true });
+          return;
+        }
+        if (!userHk && (e.code === 'BracketLeft' || e.code === 'Comma')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          jumpSmartPrevCue();
+          return;
+        }
+        if (!userHk && (e.code === 'BracketRight' || e.code === 'Period')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          jumpNextCue();
+          return;
+        }
+        if (!userHk && e.code === 'KeyR') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.shiftKey) {
+            cycleLoopMode();
           } else {
-            toggleFullscreen();
+            var curIdx = state.activeIdx >= 0 ? state.activeIdx : findCueIndexOnCurrentPage(getEffectiveTime());
+            if (curIdx >= 0 && state.cues && state.cues[curIdx]) {
+              seekTo(state.cues[curIdx].start, false, { isManualSeek: true });
+            } else {
+              jumpSmartPrevCue();
+            }
           }
           return;
         }
+        if (!userHk && e.code === 'KeyS') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setSubSpoiler(!prefs.subSpoiler, true);
+          return;
+        }
+        if (!userHk && e.code === 'KeyV' && !isAudioOnly()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          prefs.podcastMode = !prefs.podcastMode;
+          writePref('lute_media_podcast_mode', prefs.podcastMode ? '1' : '0');
+          applyPodcastMode();
+          return;
+        }
+        if (!userHk && e.code === 'KeyP') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          prefs.autoPause = !prefs.autoPause;
+          writePref('lute_media_autopause', prefs.autoPause ? '1' : '0');
+          state.lastAutoPausedCueKey = null;
+          syncSettingsPopoverUI();
+          return;
+        }
+        return;
       }
 
       if (!state.isFullscreen) return;
@@ -6443,26 +6702,16 @@
         return;
       }
 
-      var active = document.activeElement;
-      if (active) {
-        var tag = (active.tagName || '').toUpperCase();
-        var isTextInput = (
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          active.isContentEditable ||
-          (tag === 'INPUT' && ['range', 'checkbox', 'radio', 'button'].indexOf((active.type || '').toLowerCase()) === -1)
-        );
-        if (isTextInput) return;
-      }
+      if (tgtEditable) return;
 
       var code = e.code;
-      if (code === 'Space') {
+      if (code === 'Space' || code === 'KeyK') {
         e.preventDefault();
         e.stopImmediatePropagation();
         togglePlayPause(true);
         return;
       }
-      if (code === 'ArrowLeft') {
+      if (code === 'ArrowLeft' || code === 'KeyJ') {
         e.preventDefault();
         e.stopImmediatePropagation();
         seekTo(getEffectiveTime() - prefs.skipSec, false, { isManualSeek: true });
@@ -6473,6 +6722,40 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         seekTo(getEffectiveTime() + prefs.skipSec, false, { isManualSeek: true });
+        showOverlayBar(true);
+        return;
+      }
+      if (code === 'BracketLeft' || code === 'Comma') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        jumpSmartPrevCue();
+        showOverlayBar(true);
+        return;
+      }
+      if (code === 'BracketRight' || code === 'Period') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        jumpNextCue();
+        showOverlayBar(true);
+        return;
+      }
+      if (code === 'KeyS') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setSubSpoiler(!prefs.subSpoiler, true);
+        showOverlayBar(true);
+        return;
+      }
+      if (code === 'KeyR') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.shiftKey) cycleLoopMode();
+        else {
+          var fsIdx = state.activeIdx >= 0 ? state.activeIdx : findCueIndexOnCurrentPage(getEffectiveTime());
+          if (fsIdx >= 0 && state.cues && state.cues[fsIdx]) {
+            seekTo(state.cues[fsIdx].start, false, { isManualSeek: true });
+          }
+        }
         showOverlayBar(true);
         return;
       }
@@ -6517,6 +6800,9 @@
         return;
       }
       if (code === 'Escape') {
+        if (window.LutePcTermCard && window.LutePcTermCard.isActive() && (window.LutePcTermCard.isTooltipOpen() || window.LutePcTermCard.isInspectorOpen())) {
+          return;
+        }
         if (window.LuteQuickTooltip && window.LuteQuickTooltip.isOpen && window.LuteQuickTooltip.isOpen()) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -6770,6 +7056,9 @@
         var val = Math.max(100, Math.min(160, parseInt(popTipScale.value, 10) || 100));
         writePref('lute_quick_tooltip_scale', String(val));
         applyTooltipScale(val);
+        if (window.LutePcTermCard && typeof window.LutePcTermCard.applyTooltipScale === 'function') {
+          window.LutePcTermCard.applyTooltipScale(val);
+        }
       };
       popTipScale.addEventListener('input', onTipScaleChange);
       popTipScale.addEventListener('change', onTipScaleChange);
@@ -6897,7 +7186,7 @@
       var heightRange = document.getElementById('media-height-range');
       if (heightRange) {
         heightRange.addEventListener('input', function () {
-          prefs.videoHeight = Math.max(150, Math.min(360, parseInt(heightRange.value, 10) || 220));
+          prefs.videoHeight = Math.max(150, Math.min(520, parseInt(heightRange.value, 10) || 220));
           writePref('lute_media_video_height', prefs.videoHeight);
           applyCustomization();
         });

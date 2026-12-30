@@ -79,12 +79,14 @@ class LookupButton {
         window.localStorage.setItem(LUTE_ACTIVE_DICT_TAB_KEY, this.tabKey);
       } catch (e) {}
     }
-    try {
-      this.frame.focus();
-      if (this.frame.contentWindow) {
-        this.frame.contentWindow.focus();
-      }
-    } catch(e) {}
+    if (persist) {
+      try {
+        this.frame.focus();
+        if (this.frame.contentWindow) {
+          this.frame.contentWindow.focus();
+        }
+      } catch(e) {}
+    }
   }
 
 };
@@ -370,7 +372,7 @@ class DictButton extends LookupButton {
     let settings = 'width=800, height=600, scrollbars=yes, menubar=no, resizable=yes, status=no'
     if (LUTE_USER_SETTINGS.open_popup_in_new_tab)
       settings = null;
-    LutePopups.open_popup(url, settings);
+    LutePopups.open_popup(lookup_url, settings);
   }
 
   _load_frame(dicturl, text) {

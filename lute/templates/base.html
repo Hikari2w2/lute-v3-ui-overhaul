@@ -96,6 +96,27 @@
         } else {
           document.documentElement.removeAttribute('data-mobile-video-edge');
         }
+        // PC Reader (> 980px) synchronous pre-paint restoration (zero FOUC)
+        if (window.innerWidth > 980 && location.pathname && location.pathname.indexOf('/read/') === 0) {
+          var pcFs = parseFloat(localStorage.getItem('fontSize'));
+          if (!isNaN(pcFs) && pcFs >= 10 && pcFs <= 50) {
+            document.documentElement.style.setProperty('--pc-font-size', pcFs + 'px');
+          }
+          var pcLh = parseFloat(localStorage.getItem('paraLineHeight'));
+          if (!isNaN(pcLh) && pcLh >= 1.2 && pcLh <= 4) {
+            document.documentElement.style.setProperty('--pc-line-height', String(pcLh));
+          }
+          var pcCols = parseInt(localStorage.getItem('columnCount'), 10);
+          if (pcCols === 1 || pcCols === 2) {
+            document.documentElement.style.setProperty('--pc-col-count', String(pcCols));
+          }
+          var pcVidH = parseInt(localStorage.getItem('lute_media_video_height'), 10);
+          if (!isNaN(pcVidH) && pcVidH >= 150 && pcVidH <= 520) {
+            document.documentElement.style.setProperty('--media-video-height', pcVidH + 'px');
+          }
+          var pcPanelStyle = localStorage.getItem('lute_pc_panel_style') === 'docked' ? 'docked' : 'cards';
+          document.documentElement.setAttribute('data-pc-panel-style', pcPanelStyle);
+        }
       } catch (e) {}
     })();
   </script>
@@ -122,6 +143,8 @@
   {% if not is_reader_view %}
   <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/app_ui_overhaul.css') }}" />
   <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/app_ui_desktop.css') }}" />
+  {% else %}
+  <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/pc_reader_overhaul.css') }}" />
   {% endif %}
 
   {% block preloadassets %}{% endblock %}

@@ -30,6 +30,11 @@ function resizeCol(e){
   readPaneRight.style.width = `${rtWidthPct}%`;
 
   localStorage.setItem("textWidth", lfWidthPct);
+
+  if (lockedPillTarget && isCardsPanelStyle() && pcColResizeHandle) {
+    const res = computePillTargetAndY(e.clientY || e.y, lockedPillTarget);
+    pcColResizeHandle.style.setProperty("--pc-pill-y", `${Math.round(res.y)}px`);
+  }
 }
 
 function isMediaSideBySideSplit() {
@@ -305,17 +310,151 @@ if (dictDragHandle) {
 }
 
 // Desktop Desktop-Only Left/Right column resizing
+const pcColResizeHandle = document.getElementById("pc-col-resize-handle");
+let lockedPillTarget = null;
+let isHoveringColRail = false;
+let colDragShieldEl = null;
+
+if (pcColResizeHandle && !pcColResizeHandle.querySelector(".pc-col-resize-pill")) {
+  const pillSpan = document.createElement("span");
+  pillSpan.className = "pc-col-resize-pill";
+  pillSpan.setAttribute("aria-hidden", "true");
+  pcColResizeHandle.appendChild(pillSpan);
+}
+
+function isCardsPanelStyle() {
+  return window.innerWidth > 980 &&
+    !document.body.classList.contains("media-fullscreen-active") &&
+    document.documentElement.getAttribute("data-pc-panel-style") !== "docked";
+}
+
+function getVisibleVideoCardEl() {
+  const slot = document.getElementById("media-right-slot");
+  if (!slot) return null;
+  const slotRect = slot.getBoundingClientRect();
+  if (slotRect.height <= 20) return null;
+  const dock = slot.querySelector(".media-sync-dock");
+  const isPod = Boolean(dock && dock.classList.contains("is-podcast"));
+  if (!isPod) {
+    const vp = slot.querySelector("#media-player-viewport");
+    if (vp && vp.getBoundingClientRect().height > 20) return vp;
+  }
+  const podBar = slot.querySelector(".media-podcast-bar");
+  if (podBar && podBar.getBoundingClientRect().height > 20) return podBar;
+  return null;
+}
+
+function distToVerticalRange(y, top, bottom) {
+  if (y < top) return top - y;
+  if (y > bottom) return y - bottom;
+  return 0;
+}
+
+function computePillTargetAndY(clientY, forcedTarget) {
+  if (!pcColResizeHandle) return { target: "dict", y: 200 };
+  const railRect = pcColResizeHandle.getBoundingClientRect();
+  const videoEl = getVisibleVideoCardEl();
+  const dictEl = document.getElementById("pc-term-inspector-host");
+  const videoRect = videoEl ? videoEl.getBoundingClientRect() : null;
+  const dictRect = dictEl ? dictEl.getBoundingClientRect() : null;
+  const validVideo = videoRect && videoRect.height > 20 ? videoRect : null;
+  const validDict = dictRect && dictRect.height > 20 ? dictRect : null;
+
+  if (forcedTarget === "video" && validVideo) {
+    return { target: "video", y: (validVideo.top + validVideo.height / 2) - railRect.top };
+  }
+  if (forcedTarget === "dict" || !validVideo) {
+    return {
+      target: "dict",
+      y: validDict ? (validDict.top + validDict.height / 2) - railRect.top : railRect.height / 2
+    };
+  }
+  if (!validDict) {
+    return { target: "video", y: (validVideo.top + validVideo.height / 2) - railRect.top };
+  }
+
+  const py = typeof clientY === "number" ? clientY : railRect.top + railRect.height / 2;
+  const dVideo = distToVerticalRange(py, validVideo.top, validVideo.bottom);
+  const dDict = distToVerticalRange(py, validDict.top, validDict.bottom);
+  if (dVideo < dDict) {
+    return { target: "video", y: (validVideo.top + validVideo.height / 2) - railRect.top };
+  }
+  return { target: "dict", y: (validDict.top + validDict.height / 2) - railRect.top };
+}
+
+function startDesktopColResize(e) {
+  if (window.innerWidth <= 980) return;
+  if (document.body.classList.contains("media-fullscreen-active")) return;
+  isColOrRowResizing = true;
+  document.body.classList.add("pc-col-resizing");
+  if (isCardsPanelStyle() && pcColResizeHandle) {
+    const res = computePillTargetAndY(e.clientY || e.y, null);
+    lockedPillTarget = res.target;
+    pcColResizeHandle.style.setProperty("--pc-pill-y", `${Math.round(res.y)}px`);
+    pcColResizeHandle.classList.add("is-pill-visible");
+  }
+  if (!colDragShieldEl) {
+    colDragShieldEl = document.createElement("div");
+    colDragShieldEl.className = "pc-drag-shield";
+    colDragShieldEl.style.cursor = "col-resize";
+    document.body.appendChild(colDragShieldEl);
+  }
+  mouse_pos = e.x;
+  document.addEventListener("mousemove", resizeCol);
+  e.preventDefault();
+}
+
+function toggleDesktopColWide() {
+  if (window.innerWidth <= 980) return;
+  if (document.body.classList.contains("media-fullscreen-active")) return;
+  if (readPaneLeft.style.width == "95%") {
+    const width = getFromLocalStorage("textWidth", widthDefault);
+    readPaneLeft.style.width = `${width}%`;
+    readPaneRight.style.width = `${(100 - width) * getReadPaneWidthRatio()}%`;
+  } else {
+    readPaneLeft.style.width = "95%";
+    readPaneRight.style.width = `${5 * getReadPaneWidthRatio()}%`;
+  }
+}
+
+if (pcColResizeHandle) {
+  const updateHoverPill = function(ev) {
+    isHoveringColRail = true;
+    if (!isCardsPanelStyle()) {
+      pcColResizeHandle.classList.remove("is-pill-visible");
+      return;
+    }
+    if (isColOrRowResizing) return;
+    const res = computePillTargetAndY(ev.clientY || ev.y, null);
+    pcColResizeHandle.style.setProperty("--pc-pill-y", `${Math.round(res.y)}px`);
+    pcColResizeHandle.classList.add("is-pill-visible");
+  };
+  pcColResizeHandle.addEventListener("pointerenter", updateHoverPill);
+  pcColResizeHandle.addEventListener("pointermove", updateHoverPill);
+  pcColResizeHandle.addEventListener("pointerleave", function() {
+    isHoveringColRail = false;
+    if (!isColOrRowResizing) {
+      pcColResizeHandle.classList.remove("is-pill-visible");
+    }
+  });
+  pcColResizeHandle.addEventListener("mousedown", function(e) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    startDesktopColResize(e);
+  });
+  pcColResizeHandle.addEventListener("dblclick", function(e) {
+    e.stopPropagation();
+    toggleDesktopColWide();
+  });
+}
+
 readPaneRight.addEventListener("mousedown", function(e){
   if (window.innerWidth <= 980) return;
   if (document.body.classList.contains("media-fullscreen-active")) return;
-  if (e.target && e.target.closest && e.target.closest("#media-sync-dock")) return;
+  if (e.target && e.target.closest && e.target.closest("#media-sync-dock, #pc-term-inspector-host")) return;
   const rect = readPaneRight.getBoundingClientRect();
   if (e.clientX - rect.left < borderWidth) {
-    isColOrRowResizing = true;
-    setIFrameStatus("none");
-    mouse_pos = e.x;
-    document.addEventListener("mousemove", resizeCol);
-    e.preventDefault();
+    startDesktopColResize(e);
   }
 });
 
@@ -326,14 +465,7 @@ readPaneRight.addEventListener("dblclick", function(e){
   if (e.target != e.currentTarget) return;
   
   if (e.offsetX < borderWidth) {
-    if (readPaneLeft.style.width == "95%") {
-      const width = getFromLocalStorage("textWidth", widthDefault);
-      readPaneLeft.style.width = `${width}%`;
-      readPaneRight.style.width = `${(100 - width) * getReadPaneWidthRatio()}%`;
-    } else {
-      readPaneLeft.style.width = "95%";
-      readPaneRight.style.width = `${5 * getReadPaneWidthRatio()}%`;
-    }
+    toggleDesktopColWide();
   }
 });
 
@@ -374,6 +506,15 @@ if (dictContainer) {
 function onPointerUpGlobal(){
   if (!isColOrRowResizing) return;
   isColOrRowResizing = false;
+  lockedPillTarget = null;
+  if (colDragShieldEl && colDragShieldEl.parentNode) {
+    colDragShieldEl.parentNode.removeChild(colDragShieldEl);
+  }
+  colDragShieldEl = null;
+  if (!isHoveringColRail && pcColResizeHandle) {
+    pcColResizeHandle.classList.remove("is-pill-visible");
+  }
+  document.body.classList.remove("pc-col-resizing");
   document.removeEventListener("mousemove", resizeCol);
   document.removeEventListener("pointermove", resizeRow);
   setIFrameStatus("auto");
@@ -428,6 +569,8 @@ function applyInitialPaneSizes() {
   if (document.body.classList.contains("media-fullscreen-active")) return;
   widthDefault = getTextWidthPercentage();
   trHeightDefault = getWordFrameHeightPercentage();
+  if (!Number.isFinite(widthDefault)) widthDefault = 55;
+  if (!Number.isFinite(trHeightDefault)) trHeightDefault = 42;
 
   const width = getFromLocalStorage("textWidth", widthDefault);
   const height = getFromLocalStorage("trHeight", trHeightDefault);
@@ -440,6 +583,8 @@ function applyInitialPaneSizes() {
     readPaneRightBody.style.gridTemplateRows = `${height}% 1fr`;
   }
 }
+
+window.LutePcSyncPaneLayout = applyInitialPaneSizes;
 
 function getFromLocalStorage(item, defaultVal) {
   // return Number(localStorage.getItem(item) ?? defaultVal);

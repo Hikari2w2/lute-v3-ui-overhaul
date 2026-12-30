@@ -16,6 +16,7 @@
 <script type="text/javascript" src="{{ url_for('static', filename='js/dict-tabs.js') }}" charset="utf-8"></script>
 <script type="text/javascript" src="/static/js/never_cache/media-sync.js" charset="utf-8" defer></script>
 <script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+<script type="text/javascript" src="/static/js/never_cache/pc-term-card.js" charset="utf-8" defer></script>
 
 <div id="rendering_controls" style="display: none">
   <pre>
@@ -79,6 +80,11 @@
               <!-- </div> -->
             </div>
             <div id="page_indicator">{{ page_num }}/{{ page_count }}</div>
+            <div class="pc-hdr-quick-actions media-desktop-only">
+              <button type="button" id="pc-hdr-shortcuts-btn" class="pc-hdr-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
+              </button>
+            </div>
             <button type="button" id="reading-mob-menu-btn" class="reading-mob-menu-btn" onclick="toggleMenu()" aria-label="Book menu" title="Book menu">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
             </button>
@@ -87,11 +93,11 @@
           <div class="read-slide-container">
             <div class="read_page_nav read_page_disabled"
               id="navPrev"
-              onclick="goto_relative_page(-1)">◀</div>
+              onclick="goto_relative_page(-1)">◀<svg class="media-desktop-only" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></div>
             <input type="range" id="read-slider" class="read_page_disabled" max="{{ page_count - 1 }}" value="{{ page_num }}" step="1">
             <div class="read_page_nav read_page_disabled"
               id="navNext"
-              onclick="goto_relative_page(1)">▶</div>
+              onclick="goto_relative_page(1)">▶<svg class="media-desktop-only" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></div>
           </div>
         </div>
     </div>
@@ -112,7 +118,7 @@
     </div>
 
   <div id="reading-footer" style="text-align: center">
-    <div id="mid_page_controls">
+    <div id="mid_page_controls"{% if page_num == page_count %} class="hide"{% endif %}>
       <p class="rf-btn-row">
         <span
           id="footerMarkRestAsKnownNextPage"
@@ -134,7 +140,7 @@
       </p>
     </div>
 
-    <div id="final_page_controls" class="hide">
+    <div id="final_page_controls"{% if page_num != page_count %} class="hide"{% endif %}>
       <p class="rf-btn-row">
         <span
           id="footerMarkRestAsKnown"
@@ -191,12 +197,14 @@
 <div id="lute-mobile-lookup-backdrop" class="lute-mobile-lookup-backdrop" aria-hidden="true"></div>
 
 <div id="read_pane_right">
+  <div id="pc-col-resize-handle" class="pc-col-resize-handle media-desktop-only" title="Drag to resize · Double-click to toggle"></div>
   <div id="read_pane_top_handle" class="read-pane-top-handle" title="Drag to move, tap to expand/collapse">
     <div class="sheet-handle-pill"></div>
   </div>
   <button class="read-pane-right-close-btn" onclick="closeRightPane()" title="Close pane"></button>
   <button type="button" id="lute-mobile-card-close" class="lute-mobile-card-close" title="Close" aria-label="Close lookup">&#10005;</button>
   <div id="media-right-slot" class="media-right-slot" style="display: none;"></div>
+  <div id="pc-term-inspector-host" class="pc-term-inspector-host media-desktop-only"></div>
   <div id="media-fs-lookup-backdrop" class="media-fs-lookup-backdrop" aria-hidden="true"></div>
   <div id="media-fs-lookup-shell" class="media-fs-lookup-shell">
     <div id="media-fs-lookup-header" class="media-fs-lookup-header">
@@ -1041,6 +1049,10 @@
         window.LuteQuickTooltip.invalidateCache();
         window.LuteQuickTooltip.hide({ resume: false });
       }
+      if (window.LutePcTermCard && typeof window.LutePcTermCard.invalidateCaches === "function") {
+        window.LutePcTermCard.invalidateCaches();
+        window.LutePcTermCard.hide({ resume: false });
+      }
 
       if (!document.body.classList.contains("has-media-book")) {
         $(".dictcontainer").css('display', 'none');
@@ -1070,9 +1082,11 @@
     };
   };
 
+  let _isChangingPage = false;
+
   $(document).ready(function () {
     const theTextReloadObs = new MutationObserver((mutationList, observer) => {
-      if (scrollYBeforeReload) window.scrollTo(0, scrollYBeforeReload);
+      if (!_isChangingPage && scrollYBeforeReload) window.scrollTo(0, scrollYBeforeReload);
     });
     
     theTextReloadObs.observe(theText, {childList: true, subtree: true});
@@ -1274,6 +1288,11 @@
     const bookid = $('#book_id').val();
     const actualPage = getActualPage(p);
 
+    _isChangingPage = true;
+    scrollYBeforeReload = 0;
+    if (window.LutePcTermCard && typeof window.LutePcTermCard.hideTooltip === "function") {
+      window.LutePcTermCard.hideTooltip({ resume: false });
+    }
     updateReadSlider(actualPage);
     setPageLoadingState(true);
 
@@ -1299,8 +1318,13 @@
         show_hide_title(actualPage);
         const sc = document.getElementById("media-text-scroll");
         if (sc) sc.scrollTop = 0;
-        $("html, body").animate({ scrollTop: 0 });
+        if (!mediaTablet.matches) {
+          window.scrollTo(0, 0);
+        } else {
+          $("html, body").animate({ scrollTop: 0 });
+        }
         setPageLoadingState(false);
+        setTimeout(function() { _isChangingPage = false; }, 120);
 
         if (initial_page_load) {
           prepareTextInteractions();
@@ -1313,6 +1337,7 @@
         }
       }
     ).fail(function() {
+      _isChangingPage = false;
       setPageLoadingState(false);
     });
   }

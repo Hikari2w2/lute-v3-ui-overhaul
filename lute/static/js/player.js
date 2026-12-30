@@ -583,7 +583,9 @@ function jumpToBookmark(oper) {
  */
 
 window.addEventListener("keydown", function (e) {
-  // console.log(e.code);
+  if (!document.body.classList.contains("has-classic-audio")) {
+    return;
+  }
   const tag = (e.target?.tagName || "").toUpperCase();
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target?.isContentEditable) {
     return;
@@ -592,14 +594,24 @@ window.addEventListener("keydown", function (e) {
   if (modal && modal.classList.contains("open")) {
     return;
   }
+  if (window.LutePcTermCard && typeof window.LutePcTermCard.isAnyModalOpen === "function" && window.LutePcTermCard.isAnyModalOpen()) {
+    return;
+  }
   if (e.code == "Space") {
-    // prevent scrolling when space is pressed
-    // and it seems this fixes the issue where there's flashing
-    // where one keydown event continuously makes the button play and pause
     e.preventDefault();
     togglePlayPause();
   }
 });
+
+if (playerContainer) {
+  playerContainer.addEventListener("click", function (e) {
+    if (window.innerWidth <= 980) return;
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (btn && typeof btn.blur === "function") {
+      setTimeout(function () { try { btn.blur(); } catch (err) {} }, 0);
+    }
+  }, true);
+}
 
 // make player sticky when container width is too small
 const resizeObserver = new ResizeObserver(([change]) => {
