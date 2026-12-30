@@ -93,6 +93,45 @@
     } catch (e) {}
   }
 
+  function pushMoveSample(samples, y, now) {
+    samples.push({ y: y, t: now });
+    const cutoff = now - 100;
+    while (samples.length > 2 && samples[0].t < cutoff) samples.shift();
+    if (samples.length > 16) samples.splice(0, samples.length - 16);
+  }
+
+  function computeVerticalRelease(samples, now) {
+    if (!samples || samples.length < 2) {
+      return { vy: 0, recentDy: 0, upwardLiftFromPeak: 0, downwardDropFromMin: 0 };
+    }
+    const last = samples[samples.length - 1];
+    if (now - last.t > 110) {
+      return { vy: 0, recentDy: 0, upwardLiftFromPeak: 0, downwardDropFromMin: 0 };
+    }
+    const winStart = last.t - 100;
+    let firstIdx = samples.length - 2;
+    for (let i = samples.length - 2; i >= 0; i--) {
+      if (samples[i].t >= winStart) firstIdx = i;
+      else break;
+    }
+    const first = samples[firstIdx];
+    const dt = Math.max(12, last.t - first.t);
+    const recentDy = last.y - first.y;
+    const vy = recentDy / dt;
+    let peakY = first.y;
+    let minY = first.y;
+    for (let i = firstIdx + 1; i < samples.length; i++) {
+      if (samples[i].y > peakY) peakY = samples[i].y;
+      if (samples[i].y < minY) minY = samples[i].y;
+    }
+    return {
+      vy: vy,
+      recentDy: recentDy,
+      upwardLiftFromPeak: peakY - last.y,
+      downwardDropFromMin: last.y - minY
+    };
+  }
+
   function getBookLangId() {
     return parseInt(window.LUTE_BOOK_LANG_ID, 10) || (typeof LookupButton !== "undefined" && parseInt(LookupButton.LANG_ID, 10)) || 0;
   }
@@ -1867,6 +1906,7 @@
   window.LuteMobileTermCard = (function () {
     const FS_WIDTH_KEY = "lute_mob_card_fs_width";
     const STD_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"];
+    const STD_TRANS_LANGS = ["Spanish", "English", "French", "Portuguese", "German", "Italian", "Japanese", "Chinese", "Korean", "Russian", "Arabic"];
     const TABS = ["term", "images", "sentences"];
 
     let backdropEl = null;
@@ -1924,6 +1964,7 @@
       api_key: "",
       model_name: "gemini-3.5-flash-lite",
       native_language: "Spanish",
+      translation_language: "Spanish",
       system_prompt: "",
       default_system_prompt: "",
       audio_provider: "edge-tts",
@@ -2580,8 +2621,22 @@
         '          <input type="text" class="lmc-rm-input" data-ai-field="custom_model" placeholder="e.g. gemini-2.5-pro" style="display:none;">',
         "        </div>",
         '        <div class="lmc-rm-row">',
-        '          <span class="lmc-rm-field-title">Native Language (Translations)</span>',
-        '          <input type="text" class="lmc-rm-input" data-ai-field="native_language" placeholder="e.g. Spanish, German, French">',
+        '          <span class="lmc-rm-field-title">Translation language (<span data-role="trans-lang-label">English</span>)</span>',
+        '          <select class="lmc-rm-select" data-ai-field="translation_language">',
+        '            <option value="Spanish">Spanish</option>',
+        '            <option value="English">English</option>',
+        '            <option value="French">French</option>',
+        '            <option value="Portuguese">Portuguese</option>',
+        '            <option value="German">German</option>',
+        '            <option value="Italian">Italian</option>',
+        '            <option value="Japanese">Japanese</option>',
+        '            <option value="Chinese">Chinese</option>',
+        '            <option value="Korean">Korean</option>',
+        '            <option value="Russian">Russian</option>',
+        '            <option value="Arabic">Arabic</option>',
+        '            <option value="custom">Custom language...</option>',
+        "          </select>",
+        '          <input type="text" class="lmc-rm-input" data-ai-field="custom_translation_language" placeholder="e.g. Dutch, Polish, Turkish" style="display:none;">',
         "        </div>",
         '        <button type="button" class="lmc-rm-nav-btn" data-lmc-action="open-prompt-editor">',
         '          <span class="lmc-rm-field-title">System Prompt</span>',
@@ -2796,9 +2851,7 @@
       let locked = null;
       let startX = 0;
       let startY = 0;
-      let lastMoveY = 0;
-      let lastMoveTime = 0;
-      let velocityY = 0;
+      let moveSamples = [];
       let lastDy = 0;
       let activePointerId = null;
       let suppressClickUntil = 0;
@@ -2874,11 +2927,7 @@
           }
         }
         if (locked !== "dismiss") return;
-        const now = Date.now();
-        const dt = Math.max(1, now - lastMoveTime);
-        velocityY = (ev.clientY - lastMoveY) / dt;
-        lastMoveY = ev.clientY;
-        lastMoveTime = now;
+        pushMoveSample(moveSamples, ev.clientY, Date.now());
 
         const effDy = dy < 0 ? Math.max(-14, dy * 0.18) : dy;
         lastDy = effDy;
@@ -2908,7 +2957,11 @@
 
         suppressClickUntil = Date.now() + 200;
         const cardH = cardEl ? (cardEl.offsetHeight || 520) : 520;
-        const shouldClose = commit && (lastDy >= Math.min(60, cardH * 0.12) || (velocityY > 0.30 && lastDy >= 20));
+        const closeDist = Math.min(60, cardH * 0.12);
+        const kin = computeVerticalRelease(moveSamples, Date.now());
+        const cancelFlingUp = kin.vy < -0.32 || kin.upwardLiftFromPeak >= 18;
+        const flingDown = kin.vy > 0.45 && lastDy > 24;
+        const shouldClose = commit && !cancelFlingUp && (flingDown || lastDy >= closeDist);
         if (shouldClose) {
           haptic(14);
           const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2935,6 +2988,9 @@
 
       function onUp(ev) {
         if (!dragging || ev.pointerId !== activePointerId) return;
+        if (locked === "dismiss") {
+          pushMoveSample(moveSamples, ev.clientY, Date.now());
+        }
         finish(true);
       }
 
@@ -2959,9 +3015,7 @@
         dismissThresholdCrossed = false;
         startX = e.clientX;
         startY = e.clientY;
-        lastMoveY = e.clientY;
-        lastMoveTime = Date.now();
-        velocityY = 0;
+        moveSamples = [{ y: e.clientY, t: Date.now() }];
         lastDy = 0;
         activePointerId = e.pointerId;
         window.addEventListener("pointermove", onMove, { capture: true, passive: true });
@@ -4210,10 +4264,120 @@
       panel.innerHTML = html;
     }
 
+    function normCompareText(str) {
+      return cleanZws(String(str || ""))
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    function splitLegacyExampleString(raw) {
+      const s = cleanZws(stripHtmlText(String(raw || "")));
+      if (!s) return { sentence: "", translation: "" };
+
+      // 1. Scan backwards for a balanced trailing (...) group (ignoring trailing punctuation/quotes)
+      let end = s.length;
+      while (end > 0 && " \t\r\n.!?;:\"'»”’".indexOf(s[end - 1]) !== -1) {
+        end -= 1;
+      }
+      if (end > 0 && s[end - 1] === ")") {
+        let depth = 0;
+        let openIdx = -1;
+        for (let i = end - 1; i >= 0; i--) {
+          const ch = s[i];
+          if (ch === ")") depth += 1;
+          else if (ch === "(") {
+            depth -= 1;
+            if (depth === 0) {
+              openIdx = i;
+              break;
+            }
+          }
+        }
+        if (openIdx > 0) {
+          const left = s.slice(0, openIdx).trim();
+          const inner = s.slice(openIdx + 1, end - 1).trim();
+          if (left && inner) {
+            return { sentence: left, translation: inner };
+          }
+        }
+      }
+
+      // 2. Newline split
+      if (s.indexOf("\n") !== -1) {
+        const parts = s.split(/\n+/).map(function (p) { return p.trim(); }).filter(Boolean);
+        if (parts.length >= 2) {
+          return { sentence: parts[0], translation: parts.slice(1).join(" ") };
+        }
+      }
+
+      // 3. Separator split
+      const seps = [" — ", " – ", " → ", " | "];
+      for (let i = 0; i < seps.length; i++) {
+        const idx = s.indexOf(seps[i]);
+        if (idx > 0) {
+          const left = s.slice(0, idx).trim();
+          const right = s.slice(idx + seps[i].length).trim();
+          if (left && right) {
+            return { sentence: left, translation: right };
+          }
+        }
+      }
+
+      return { sentence: s, translation: "" };
+    }
+
+    function extractPureExampleSentence(raw) {
+      return splitLegacyExampleString(raw).sentence;
+    }
+
+    function parseAiExampleItem(item, studyLang, transLang) {
+      let sent = "";
+      let tr = "";
+      if (item && typeof item === "object") {
+        sent = cleanZws(stripHtmlText(String(item.sentence || item.text || "")));
+        tr = cleanZws(stripHtmlText(String(item.translation || item.meaning || "")));
+        if (sent) {
+          const splitObj = splitLegacyExampleString(sent);
+          if (splitObj.translation) {
+            if (!tr) {
+              sent = splitObj.sentence;
+              tr = splitObj.translation;
+            } else if (
+              normCompareText(splitObj.translation) === normCompareText(tr) ||
+              normCompareText(splitObj.translation) === normCompareText(splitObj.sentence)
+            ) {
+              sent = splitObj.sentence;
+            }
+          }
+        }
+      } else {
+        const parsed = splitLegacyExampleString(item);
+        sent = parsed.sentence;
+        tr = parsed.translation;
+      }
+
+      sent = cleanZws(sent);
+      tr = cleanZws(tr);
+      const sameLang = Boolean(
+        studyLang &&
+        transLang &&
+        cleanZws(studyLang).toLowerCase() === cleanZws(transLang).toLowerCase()
+      );
+      if (tr && (sameLang || (sent && normCompareText(tr) === normCompareText(sent)))) {
+        tr = "";
+      }
+      return { sentence: sent, translation: tr };
+    }
+
     function renderSentencesPanel() {
       if (!cardEl || !state) return;
       const panel = cardEl.querySelector(".lmc-sentences-panel");
       if (!panel) return;
+
+      const studyLang = cleanZws((state && state.language_name) || getBookLangName() || "English") || "English";
+      const transLang = cleanZws(aiSettings.translation_language || aiSettings.native_language || "");
 
       const slideList = (Array.isArray(pages) && pages.length > 0)
         ? pages
@@ -4229,27 +4393,28 @@
         const spLoading = Boolean(sp.loading);
         const spErr = cleanZws(sp.error || "");
         const spExamples = (spAi && Array.isArray(spAi.examples)) ? spAi.examples : [];
+        const spExItems = (spAi && Array.isArray(spAi.example_items) && spAi.example_items.length > 0)
+          ? spAi.example_items
+          : spExamples;
         const isAct = pi === safeIdx;
 
         html += '    <div class="lmc-sense-slide' + (isAct ? " is-active-slide" : "") + '"' + (isAct ? ' aria-hidden="false"' : ' aria-hidden="true" inert') + ">";
         if (spLoading) {
           html += '      <div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
           html += '      <div class="lmc-sent-item"><div class="lqt-shimmer lqt-shimmer-def"></div><div class="lqt-shimmer lqt-shimmer-def short"></div></div>';
-        } else if (spExamples.length > 0) {
+        } else if (spExItems.length > 0) {
           html += '      <div class="lmc-rm-label lmc-sent-list-label">AI Examples</div>';
-          for (let e = 0; e < spExamples.length; e++) {
-            const raw = String(spExamples[e] || "").trim();
-            if (!raw) continue;
-            const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-            const targetSent = m ? m[1] : raw;
+          for (let e = 0; e < spExItems.length; e++) {
+            const parsedEx = parseAiExampleItem(spExItems[e], studyLang, transLang);
+            if (!parsedEx.sentence) continue;
             html += '      <div class="lmc-sent-item lmc-ai-ex-row">';
             html += '        <div class="lmc-ai-ex-body">';
-            html += '          <div class="lmc-sent-item-text">' + highlightTermInSentence(targetSent, state.text) + "</div>";
-            if (m && m[2]) {
-              html += '        <div class="lmc-ex-tr">' + escapeHtml(m[2]) + "</div>";
+            html += '          <div class="lmc-sent-item-text">' + highlightTermInSentence(parsedEx.sentence, state.text) + "</div>";
+            if (parsedEx.translation) {
+              html += '        <div class="lmc-ex-tr">' + escapeHtml(parsedEx.translation) + "</div>";
             }
             html += "        </div>";
-            html += '        <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-text="' + escapeHtml(cleanZws(targetSent)) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
+            html += '        <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-is-ai-example="1" data-sent-lang="' + escapeHtml(studyLang) + '" data-sent-text="' + escapeHtml(parsedEx.sentence) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
             html += "      </div>";
           }
         } else if (spErr) {
@@ -4271,12 +4436,12 @@
       } else {
         for (let i = 0; i < sentencesData.length; i++) {
           const s = sentencesData[i];
-          const plain = stripHtmlText(s.sentence_html);
+          const plain = cleanZws(stripHtmlText(s.sentence_html));
           html += '<div class="lmc-sent-item">';
           html += '  <div class="lmc-sent-item-text">' + s.sentence_html + "</div>";
           html += '  <div class="lmc-sent-item-footer">';
           html += '    <span class="lmc-sent-item-meta">' + escapeHtml(s.title || "") + "</span>";
-          html += '    <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-text="' + escapeHtml(plain) + '" aria-label="Play sentence audio">' + ICONS.speakerSmClean + "</button>";
+          html += '    <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-sent-lang="' + escapeHtml(studyLang) + '" data-sent-text="' + escapeHtml(plain) + '" aria-label="Play sentence audio">' + ICONS.speakerSmClean + "</button>";
           html += "  </div>";
           html += "</div>";
         }
@@ -4331,7 +4496,7 @@
       if (!sub) return;
       const langName = (state && state.language_name) || getBookLangName();
 
-      const langLabels = sub.querySelectorAll('[data-role="settings-lang-label"], [data-role="autoplay-lang-label"], [data-role="voice-lang-label"]');
+      const langLabels = sub.querySelectorAll('[data-role="settings-lang-label"], [data-role="autoplay-lang-label"], [data-role="voice-lang-label"], [data-role="trans-lang-label"]');
       for (let i = 0; i < langLabels.length; i++) {
         langLabels[i].textContent = langName;
       }
@@ -4366,8 +4531,23 @@
         }
       }
 
-      const natInp = sub.querySelector('[data-ai-field="native_language"]');
-      if (natInp) natInp.value = aiSettings.native_language || "Spanish";
+      const transSel = sub.querySelector('[data-ai-field="translation_language"]');
+      const customTransInp = sub.querySelector('[data-ai-field="custom_translation_language"]');
+      if (transSel && customTransInp) {
+        const curTrans = cleanZws(aiSettings.translation_language || aiSettings.native_language || "Spanish");
+        const matchedStd = STD_TRANS_LANGS.find(function (l) {
+          return l.toLowerCase() === curTrans.toLowerCase();
+        });
+        if (matchedStd) {
+          transSel.value = matchedStd;
+          customTransInp.style.display = "none";
+          customTransInp.value = "";
+        } else {
+          transSel.value = "custom";
+          customTransInp.style.display = "block";
+          customTransInp.value = curTrans;
+        }
+      }
 
       const autoChk = sub.querySelector('[data-ai-field="audio_autoplay"]');
       if (autoChk) autoChk.checked = Boolean(aiSettings.audio_autoplay);
@@ -4411,6 +4591,7 @@
           aiSettings.api_key = d.api_key || "";
           aiSettings.model_name = d.model_name || "gemini-3.5-flash-lite";
           aiSettings.native_language = d.native_language || "Spanish";
+          aiSettings.translation_language = d.translation_language_current || d.native_language || "Spanish";
           aiSettings.system_prompt = d.system_prompt || defaultSystemPrompt;
           aiSettings.default_system_prompt = defaultSystemPrompt;
           aiSettings.audio_provider = d.audio_provider || "edge-tts";
@@ -4428,6 +4609,12 @@
         .catch(function () {});
     }
 
+    function syncSubviewStateClasses() {
+      if (!cardEl) return;
+      cardEl.classList.toggle("has-subview-open", Boolean(aiSettingsOpen || promptEditorOpen));
+      cardEl.classList.toggle("has-prompt-subview-open", Boolean(promptEditorOpen));
+    }
+
     function setAiSettingsOpen(flag) {
       if (!cardEl) return;
       aiSettingsOpen = Boolean(flag);
@@ -4437,6 +4624,7 @@
         sub.setAttribute("aria-hidden", aiSettingsOpen ? "false" : "true");
         sub.inert = !aiSettingsOpen;
       }
+      syncSubviewStateClasses();
       if (aiSettingsOpen) {
         setPopoverOpen(false);
         syncAiSettingsForm();
@@ -4471,6 +4659,7 @@
         sub.setAttribute("aria-hidden", promptEditorOpen ? "false" : "true");
         sub.inert = !promptEditorOpen;
       }
+      syncSubviewStateClasses();
       if (promptEditorOpen) {
         const ta = cardEl.querySelector('[data-ai-field="system_prompt"]');
         if (ta) ta.value = aiSettings.system_prompt || defaultSystemPrompt || "";
@@ -4497,7 +4686,11 @@
       const modelSelVal = sub.querySelector('[data-ai-field="model_select"]')?.value || "gemini-3.5-flash-lite";
       const customModelVal = (sub.querySelector('[data-ai-field="custom_model"]')?.value || "").trim();
       const modelName = modelSelVal === "custom" ? (customModelVal || "gemini-3.5-flash-lite") : modelSelVal;
-      const nativeLang = (sub.querySelector('[data-ai-field="native_language"]')?.value || "").trim() || "Spanish";
+      const transSelVal = sub.querySelector('[data-ai-field="translation_language"]')?.value || "Spanish";
+      const customTransVal = (sub.querySelector('[data-ai-field="custom_translation_language"]')?.value || "").trim();
+      const chosenTransLang = transSelVal === "custom"
+        ? (customTransVal || aiSettings.native_language || "Spanish")
+        : transSelVal;
       const autoplay = Boolean(sub.querySelector('[data-ai-field="audio_autoplay"]')?.checked);
       const provider = sub.querySelector('[data-ai-field="audio_provider"]')?.value || "edge-tts";
       const rate = sub.querySelector('[data-ai-field="audio_rate"]')?.value || "-10%";
@@ -4508,12 +4701,14 @@
       const payload = {
         gemini_api_key: keyVal,
         model_name: modelName,
-        native_language: nativeLang,
+        study_language: langName,
+        translation_language: chosenTransLang,
         system_prompt: promptVal,
         audio_provider: provider,
         audio_rate: rate,
         elevenlabs_api_key: elevenKey
       };
+      payload["translation_lang_" + langName] = chosenTransLang;
       payload["audio_autoplay_" + langName] = autoplay ? "true" : "false";
       payload["audio_voice_" + langName] = voice;
 
@@ -4531,7 +4726,7 @@
           }
           aiSettings.api_key = keyVal;
           aiSettings.model_name = modelName;
-          aiSettings.native_language = nativeLang;
+          aiSettings.translation_language = chosenTransLang;
           aiSettings.audio_autoplay = autoplay;
           setCachedAutoplay(langName, autoplay);
           aiSettings.audio_provider = provider;
@@ -5530,6 +5725,9 @@
       } else if (tgt.matches('[data-ai-field="model_select"]')) {
         const customInp = cardEl && cardEl.querySelector('[data-ai-field="custom_model"]');
         if (customInp) customInp.style.display = tgt.value === "custom" ? "block" : "none";
+      } else if (tgt.matches('[data-ai-field="translation_language"]')) {
+        const customTransInp = cardEl && cardEl.querySelector('[data-ai-field="custom_translation_language"]');
+        if (customTransInp) customTransInp.style.display = tgt.value === "custom" ? "block" : "none";
       } else if (tgt.matches('[data-ai-field="audio_provider"]')) {
         const elevenRow = cardEl && cardEl.querySelector('[data-role="elevenlabs-row"]');
         if (elevenRow) elevenRow.style.display = tgt.value === "elevenlabs" ? "flex" : "none";
@@ -5726,7 +5924,13 @@
         return;
       }
       if (action === "play-saved-sentence") {
-        playTtsAudio(btn.getAttribute("data-sent-text") || "", state.language_name, btn);
+        const rawSent = btn.getAttribute("data-sent-text") || "";
+        const isAiEx = btn.getAttribute("data-is-ai-example") === "1";
+        const cleanSent = isAiEx
+          ? extractPureExampleSentence(rawSent)
+          : cleanZws(stripHtmlText(rawSent));
+        const ttsLang = cleanZws(btn.getAttribute("data-sent-lang") || (state && state.language_name) || getBookLangName() || "English") || "English";
+        playTtsAudio(cleanSent, ttsLang, btn);
         return;
       }
       if (action === "copy-sentence") {
@@ -6448,7 +6652,7 @@
       clearFsKeyboardViewport();
       document.body.classList.remove("lute-mob-card-open");
       if (cardEl) {
-        cardEl.classList.remove("is-open", "is-standalone-settings");
+        cardEl.classList.remove("is-open", "is-standalone-settings", "has-subview-open", "has-prompt-subview-open");
         cardEl.style.transition = "";
         cardEl.style.transform = "";
         cardEl.style.display = "none";
@@ -8363,9 +8567,7 @@
         let moved = false;
         let startX = 0;
         let startY = 0;
-        let lastMoveY = 0;
-        let lastMoveTime = 0;
-        let velocityY = 0;
+        let moveSamples = [];
         let lastDx = 0;
         let lastDy = 0;
         let thresholdHapticState = "none";
@@ -8428,11 +8630,7 @@
             tipEl.classList.remove("lqt-snap-in");
             tipEl.style.transition = "none";
           }
-          const now = Date.now();
-          const dt = Math.max(1, now - lastMoveTime);
-          velocityY = (ev.clientY - lastMoveY) / dt;
-          lastMoveY = ev.clientY;
-          lastMoveTime = now;
+          pushMoveSample(moveSamples, ev.clientY, Date.now());
           lastDx = dx;
           lastDy = dy;
 
@@ -8480,7 +8678,38 @@
             return;
           }
 
-          if (lastDy <= -48 || (velocityY < -0.32 && lastDy <= -18)) {
+          const kin = computeVerticalRelease(moveSamples, Date.now());
+          const cancelFlingUp = kin.vy < -0.32 || kin.upwardLiftFromPeak >= 18;
+          const cancelFlingDown = kin.vy > 0.45 || kin.downwardDropFromMin >= 18;
+
+          if (lastDy > 0) {
+            if (cancelFlingUp) {
+              resetTipTransform(true);
+              return;
+            }
+            if ((kin.vy > 0.45 && lastDy > 24) || lastDy >= 48) {
+              if (prevThresholdState !== "close") haptic(4);
+              lastScrimOpacity = 0;
+              hideDragScrim(false);
+              const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              if (reduceMotion) {
+                hide({ resume: true });
+                return;
+              }
+              tipEl.style.transition = "transform 135ms var(--lute-ease-exit, cubic-bezier(0.4, 0, 1, 1)), opacity 80ms ease 55ms";
+              tipEl.style.transform = "translate3d(" + lastDx.toFixed(1) + "px, " + (lastDy + 40).toFixed(1) + "px, 0) scale(0.96)";
+              tipEl.style.opacity = "0";
+              snapTimer = setTimeout(function () {
+                snapTimer = null;
+                hide({ resume: true });
+              }, 140);
+              return;
+            }
+            resetTipTransform(true);
+            return;
+          }
+
+          if (!cancelFlingDown && (lastDy <= -48 || (kin.vy < -0.32 && lastDy <= -18))) {
             if (prevThresholdState !== "expand") haptic(4);
             const scrimOp = lastScrimOpacity;
             lastScrimOpacity = 0;
@@ -8491,30 +8720,14 @@
             return;
           }
 
-          if (lastDy >= 48 || (velocityY > 0.32 && lastDy >= 18)) {
-            if (prevThresholdState !== "close") haptic(4);
-            lastScrimOpacity = 0;
-            hideDragScrim(false);
-            const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (reduceMotion) {
-              hide({ resume: true });
-              return;
-            }
-            tipEl.style.transition = "transform 135ms var(--lute-ease-exit, cubic-bezier(0.4, 0, 1, 1)), opacity 80ms ease 55ms";
-            tipEl.style.transform = "translate3d(" + lastDx.toFixed(1) + "px, " + (lastDy + 40).toFixed(1) + "px, 0) scale(0.96)";
-            tipEl.style.opacity = "0";
-            snapTimer = setTimeout(function () {
-              snapTimer = null;
-              hide({ resume: true });
-            }, 140);
-            return;
-          }
-
           resetTipTransform(true);
         }
 
         function onUp(ev) {
           if (!dragging || ev.pointerId !== activePointerId) return;
+          if (moved) {
+            pushMoveSample(moveSamples, ev.clientY, Date.now());
+          }
           finish(true);
         }
 
@@ -8534,9 +8747,7 @@
           moved = false;
           startX = e.clientX;
           startY = e.clientY;
-          lastMoveY = e.clientY;
-          lastMoveTime = Date.now();
-          velocityY = 0;
+          moveSamples = [{ y: e.clientY, t: Date.now() }];
           lastDx = 0;
           lastDy = 0;
           thresholdHapticState = "none";

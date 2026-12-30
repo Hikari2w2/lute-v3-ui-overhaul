@@ -105,7 +105,7 @@
     {% include "media/_video_player.html" %}
   </div>
 
-  <div id="media-text-scroll" class="media-text-scroll">
+  <div id="media-text-scroll" class="media-text-scroll lute-page-loading">
     <h1 id="thetexttitle" {% if is_rtl %}dir="rtl" {% endif %} class="hide">{{ book.title }}</h1>
     <div id="thetext" {% if is_rtl %}dir="rtl" {% endif %}>
       ...
@@ -1248,12 +1248,34 @@
    * _NO SENSE AT ALL_ but moving the player source loading
    * to the ajax "success" function worked.  ???
    */
+  let _pageLoadRevealTimer = null;
+  function setPageLoadingState(isLoading) {
+    const scroller = document.getElementById("media-text-scroll");
+    if (!scroller) return;
+    if (_pageLoadRevealTimer) {
+      clearTimeout(_pageLoadRevealTimer);
+      _pageLoadRevealTimer = null;
+    }
+    if (isLoading) {
+      scroller.classList.add("lute-page-loading");
+      _pageLoadRevealTimer = setTimeout(function() {
+        scroller.classList.remove("lute-page-loading");
+        _pageLoadRevealTimer = null;
+      }, 4000);
+    } else {
+      requestAnimationFrame(function() {
+        scroller.classList.remove("lute-page-loading");
+      });
+    }
+  }
+
   function goto_relative_page(p, initial_page_load = false) {
     reset_cursor();
     const bookid = $('#book_id').val();
     const actualPage = getActualPage(p);
 
     updateReadSlider(actualPage);
+    setPageLoadingState(true);
 
     let read_action = 'start_reading';
     if ($("#track_page_open").val() == "false")
@@ -1275,7 +1297,10 @@
         set_page_fraction();
         set_footer_control_visibility();
         show_hide_title(actualPage);
+        const sc = document.getElementById("media-text-scroll");
+        if (sc) sc.scrollTop = 0;
         $("html, body").animate({ scrollTop: 0 });
+        setPageLoadingState(false);
 
         if (initial_page_load) {
           prepareTextInteractions();
@@ -1287,7 +1312,9 @@
           load_player_source();
         }
       }
-    );
+    ).fail(function() {
+      setPageLoadingState(false);
+    });
   }
 
   function closeMenu() {

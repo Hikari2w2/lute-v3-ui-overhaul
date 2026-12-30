@@ -179,6 +179,9 @@
     subtitles: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="14" y1="12" x2="18" y2="12"/><line x1="6" y1="16" x2="14" y2="16"/><line x1="17" y1="16" x2="18" y2="16"/></svg>',
     spoilerOff: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
     spoilerOn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    chevronRight: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
     waveform: '<span class="media-wave-bars" aria-hidden="true"><span class="media-wave-bar b1"></span><span class="media-wave-bar b2"></span><span class="media-wave-bar b3"></span><span class="media-wave-bar b4"></span><span class="media-wave-bar b5"></span></span>'
   };
 
@@ -2854,9 +2857,45 @@
     return 1;
   }
 
+  function syncFsPagePromptChrome() {
+    if (!fsPagePrompt || !isMobileViewport()) return;
+    var head = fsPagePrompt.querySelector('.media-fs-prompt-head');
+    if (head) {
+      var headActions = head.querySelector('.media-fs-prompt-head-actions');
+      if (!headActions) {
+        headActions = document.createElement('div');
+        headActions.className = 'media-fs-prompt-head-actions';
+        head.appendChild(headActions);
+      }
+      if (fsPromptHint && fsPromptHint.parentNode !== headActions) {
+        headActions.appendChild(fsPromptHint);
+      }
+      if (fsPromptClose && fsPromptClose.parentNode !== headActions) {
+        headActions.appendChild(fsPromptClose);
+      }
+    }
+    if (fsPromptHint) {
+      fsPromptHint.innerHTML = ICONS.gear;
+      fsPromptHint.setAttribute('title', 'Page end settings');
+      fsPromptHint.setAttribute('aria-label', 'Page end settings');
+    }
+    if (fsPromptClose) {
+      fsPromptClose.innerHTML = ICONS.close;
+    }
+    if (fsPromptKnownBtn) {
+      var kIcon = fsPromptKnownBtn.querySelector('.media-fs-prompt-icon');
+      if (kIcon) kIcon.innerHTML = ICONS.check;
+    }
+    if (fsPromptReadBtn) {
+      var rIcon = fsPromptReadBtn.querySelector('.media-fs-prompt-icon');
+      if (rIcon) rIcon.innerHTML = ICONS.chevronRight;
+    }
+  }
+
   function showFsPagePrompt(currentPage, totalPages) {
     if (!fsPagePrompt) return;
     var isLast = currentPage >= totalPages;
+    syncFsPagePromptChrome();
     if (fsPromptTitle) {
       fsPromptTitle.textContent = 'Page ' + currentPage + ' / ' + totalPages + ' completed';
     }
@@ -2867,11 +2906,15 @@
       fsPromptReadLabel.textContent = isLast ? 'Mark page as read' : 'Mark as read & Next';
     }
     fsPagePrompt.setAttribute('data-is-last', isLast ? '1' : '0');
+    fsPagePrompt.classList.remove('is-open');
     fsPagePrompt.style.display = 'flex';
+    void fsPagePrompt.offsetWidth;
+    fsPagePrompt.classList.add('is-open');
   }
 
   function hideFsPagePrompt() {
     if (!fsPagePrompt) return;
+    fsPagePrompt.classList.remove('is-open');
     fsPagePrompt.style.display = 'none';
   }
 
@@ -6322,6 +6365,7 @@
       fsPromptHint.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        if (typeof setSettingsView === 'function') setSettingsView('main');
         setSettingsOpen(true);
       });
     }

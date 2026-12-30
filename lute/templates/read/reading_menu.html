@@ -1115,14 +1115,51 @@
       let locked = null;
       let startX = 0;
       let startY = 0;
-      let lastMoveY = 0;
-      let lastMoveTime = 0;
-      let velocityY = 0;
+      let moveSamples = [];
       let lastDy = 0;
       let activePointerId = null;
       let suppressClickUntil = 0;
       let snapTimer = null;
       let thresholdCrossed = false;
+
+      function pushMoveSample(samples, y, now) {
+        samples.push({ y: y, t: now });
+        const cutoff = now - 100;
+        while (samples.length > 2 && samples[0].t < cutoff) samples.shift();
+        if (samples.length > 16) samples.splice(0, samples.length - 16);
+      }
+
+      function computeVerticalRelease(samples, now) {
+        if (!samples || samples.length < 2) {
+          return { vy: 0, recentDy: 0, upwardLiftFromPeak: 0, downwardDropFromMin: 0 };
+        }
+        const last = samples[samples.length - 1];
+        if (now - last.t > 110) {
+          return { vy: 0, recentDy: 0, upwardLiftFromPeak: 0, downwardDropFromMin: 0 };
+        }
+        const winStart = last.t - 100;
+        let firstIdx = samples.length - 2;
+        for (let i = samples.length - 2; i >= 0; i--) {
+          if (samples[i].t >= winStart) firstIdx = i;
+          else break;
+        }
+        const first = samples[firstIdx];
+        const dt = Math.max(12, last.t - first.t);
+        const recentDy = last.y - first.y;
+        const vy = recentDy / dt;
+        let peakY = first.y;
+        let minY = first.y;
+        for (let i = firstIdx + 1; i < samples.length; i++) {
+          if (samples[i].y > peakY) peakY = samples[i].y;
+          if (samples[i].y < minY) minY = samples[i].y;
+        }
+        return {
+          vy: vy,
+          recentDy: recentDy,
+          upwardLiftFromPeak: peakY - last.y,
+          downwardDropFromMin: last.y - minY
+        };
+      }
 
       function haptic(ms) {
         try {
@@ -1189,11 +1226,7 @@
           }
         }
         if (locked !== "dismiss") return;
-        const now = Date.now();
-        const dt = Math.max(1, now - lastMoveTime);
-        velocityY = (ev.clientY - lastMoveY) / dt;
-        lastMoveY = ev.clientY;
-        lastMoveTime = now;
+        pushMoveSample(moveSamples, ev.clientY, Date.now());
 
         const effDy = dy < 0 ? Math.max(-14, dy * 0.18) : dy;
         lastDy = effDy;
@@ -1223,7 +1256,11 @@
         suppressClickUntil = Date.now() + 200;
         const { menu, backdrop } = getEls();
         const sheetH = menu ? (menu.offsetHeight || 520) : 520;
-        const shouldClose = commit && (lastDy >= Math.min(60, sheetH * 0.12) || (velocityY > 0.30 && lastDy >= 20));
+        const closeDist = Math.min(60, sheetH * 0.12);
+        const kin = computeVerticalRelease(moveSamples, Date.now());
+        const cancelFlingUp = kin.vy < -0.32 || kin.upwardLiftFromPeak >= 18;
+        const flingDown = kin.vy > 0.45 && lastDy > 24;
+        const shouldClose = commit && !cancelFlingUp && (flingDown || lastDy >= closeDist);
         if (shouldClose) {
           haptic(14);
           if (menu) menu.classList.remove("is-dragging");
@@ -1261,6 +1298,9 @@
 
       function onUp(ev) {
         if (!dragging || ev.pointerId !== activePointerId) return;
+        if (locked === "dismiss") {
+          pushMoveSample(moveSamples, ev.clientY, Date.now());
+        }
         finish(true);
       }
 
@@ -1281,9 +1321,7 @@
         thresholdCrossed = false;
         startX = e.clientX;
         startY = e.clientY;
-        lastMoveY = e.clientY;
-        lastMoveTime = Date.now();
-        velocityY = 0;
+        moveSamples = [{ y: e.clientY, t: Date.now() }];
         lastDy = 0;
         activePointerId = e.pointerId;
         window.addEventListener("pointermove", onMove, { capture: true, passive: true });
