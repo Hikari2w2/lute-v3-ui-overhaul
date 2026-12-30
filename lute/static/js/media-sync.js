@@ -987,7 +987,7 @@
   }
 
   function revealActiveSpoilerCue() {
-    if (!prefs.subSpoiler) return;
+    if (!prefs.subSpoiler || !isMobileViewport()) return;
     if (state.isFullscreen) {
       if (fsSubBox) fsSubBox.classList.add('is-spoiler-revealed');
       return;
@@ -1186,7 +1186,7 @@
       centerPlayBtn.setAttribute('aria-label', label);
     }
     if (state.wasPlayingForSpoiler && !playing) {
-      revealActiveSpoilerCue();
+      if (isMobileViewport()) revealActiveSpoilerCue();
     } else if (!state.wasPlayingForSpoiler && playing) {
       if (state.isFullscreen && prefs.subSpoiler && fsSubBox && !isAnyLookupOrCardOpen()) {
         fsSubBox.classList.remove('is-spoiler-revealed');
@@ -2405,7 +2405,7 @@
     var fsSpoilerTap = null;
     fsSubBox.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) {
+      if (prefs.subSpoiler && isMobileViewport() && !fsSubBox.classList.contains('is-spoiler-revealed')) {
         if (e.cancelable) e.preventDefault();
         e.stopImmediatePropagation();
       }
@@ -2427,7 +2427,7 @@
     // PC Fullscreen hover quick definition tooltip (~180ms delay)
     fsSubBox.addEventListener('pointerover', function (e) {
       if (!state.isFullscreen || state.fsLookupOpen || dragSel) return;
-      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) return;
+      if (prefs.subSpoiler && isMobileViewport() && !fsSubBox.classList.contains('is-spoiler-revealed')) return;
       if (e.pointerType !== 'mouse') return;
       var wordEl = e.target && e.target.closest ? e.target.closest('span.word') : null;
       if (wordEl && fsSubBox.contains(wordEl)) {
@@ -2463,7 +2463,7 @@
       e.stopPropagation();
       if (!state.isFullscreen) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (prefs.subSpoiler && !fsSubBox.classList.contains('is-spoiler-revealed')) {
+      if (prefs.subSpoiler && isMobileViewport() && !fsSubBox.classList.contains('is-spoiler-revealed')) {
         if (e.cancelable) e.preventDefault();
         e.stopImmediatePropagation();
         if (e.pointerType === 'touch') {
@@ -6280,6 +6280,7 @@
 
       var isWindowSpoilerActive = function () {
         return Boolean(
+          isMobileViewport() &&
           prefs.subSpoiler &&
           document.body.classList.contains('lute-sub-spoiler-active') &&
           !state.isFullscreen
@@ -7267,7 +7268,7 @@
           if (state.mobDockEditMode) exitMobDockEditMode();
           if (state.settingsOpen) setSettingsOpen(false);
         }
-        if ((lookupOpen || cardOrFsOpen) && prefs.subSpoiler) {
+        if ((lookupOpen || cardOrFsOpen) && prefs.subSpoiler && isMobileViewport()) {
           revealActiveSpoilerCue();
         }
         var menuOpen = document.body.classList.contains('reading-menu-open');
@@ -7287,7 +7288,7 @@
       var qtEl = document.getElementById('lute-quick-tooltip');
       if (qtEl) {
         var qtObs = new MutationObserver(function () {
-          if (qtEl.classList.contains('is-interactive') && prefs.subSpoiler) {
+          if (qtEl.classList.contains('is-interactive') && prefs.subSpoiler && isMobileViewport()) {
             revealActiveSpoilerCue();
           }
           scheduleJumpActiveBtnUpdate();

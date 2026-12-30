@@ -1913,6 +1913,7 @@
     let cardEl = null;
     let isOpen = false;
     let backPushed = false;
+    let parentBackStack = [];
     let popoverOpen = false;
     let popoverBackPushed = false;
     let aiSettingsOpen = false;
@@ -2555,6 +2556,7 @@
 
         '<div class="lmc-term-bar">',
         '  <div class="lmc-term-bar-left">',
+        '    <button type="button" class="lmc-back-child-btn is-hidden" data-lmc-action="back-to-child" aria-label="Return to previous term"></button>',
         '    <button type="button" class="lmc-title-btn" data-lmc-action="toggle-parent"></button>',
         '    <input type="text" class="lmc-term-edit-input" style="display:none;" enterkeyhint="done" aria-label="Edit term text">',
         '    <button type="button" class="lmc-circle-btn is-sm lmc-audio-btn" data-lmc-action="audio" aria-label="Play audio">' + ICONS.speakerSmClean + "</button>",
@@ -3785,10 +3787,26 @@
       if (!cardEl || !state) return;
       const titleBtn = cardEl.querySelector(".lmc-title-btn");
       const titleInput = cardEl.querySelector(".lmc-term-edit-input");
+      const backChildBtn = cardEl.querySelector(".lmc-back-child-btn");
       const ipaBtn = cardEl.querySelector(".lmc-ipa-btn");
       const delBtn = cardEl.querySelector("#exp-delete-btn");
       const effParents = getEffectiveParents();
       const effIpa = getEffectiveIpa();
+
+      if (backChildBtn) {
+        if (parentBackStack.length > 0 && !editingTitle) {
+          const prev = parentBackStack[parentBackStack.length - 1];
+          const prevLabel = cleanZws(prev && prev.text ? prev.text : "");
+          const shortLabel = prevLabel.length > 14 ? prevLabel.slice(0, 14) + "…" : prevLabel;
+          backChildBtn.classList.remove("is-hidden");
+          backChildBtn.innerHTML = ICONS.arrowBack + "<span>" + escapeHtml(shortLabel) + "</span>";
+          backChildBtn.title = "Return to " + prevLabel;
+          backChildBtn.setAttribute("aria-label", "Return to " + prevLabel);
+        } else {
+          backChildBtn.classList.add("is-hidden");
+          backChildBtn.innerHTML = "";
+        }
+      }
 
       if (ipaBtn) {
         ipaBtn.classList.toggle("is-hidden", !effIpa || editingTitle);
@@ -4025,7 +4043,7 @@
           if (parentCount > 0) {
             html += '    <div class="lmc-drawer-chips">';
             for (let p = 0; p < effParents.length; p++) {
-              html += '      <span class="lmc-tag-pill"><span>' + escapeHtml(effParents[p]) + '</span><button type="button" class="lmc-tag-rm" data-lmc-action="remove-parent" data-parent="' + escapeHtml(effParents[p]) + '">×</button></span>';
+              html += '      <span class="lmc-tag-pill"><button type="button" class="lmc-tag-link" data-lmc-action="open-parent-term" data-parent="' + escapeHtml(effParents[p]) + '" title="Open parent term">' + escapeHtml(effParents[p]) + '</button><button type="button" class="lmc-tag-rm" data-lmc-action="remove-parent" data-parent="' + escapeHtml(effParents[p]) + '">×</button></span>';
             }
             html += "    </div>";
           }
@@ -4146,7 +4164,7 @@
         html += '          <span class="lmc-dict-title-wrap">';
         html += '            <span class="lmc-dict-title">Definition</span>';
         if (isInherited && originLabel) {
-          html += '            <span class="lmc-parent-origin-badge" title="Inherited from parent">↳ ' + escapeHtml(originLabel) + "</span>";
+          html += '            <button type="button" class="lmc-parent-origin-badge is-clickable" data-lmc-action="open-parent-term" data-parent="' + escapeHtml(originLabel) + '" title="Open parent term">↳ ' + escapeHtml(originLabel) + "</button>";
         }
         html += "          </span>";
         html += '          <span class="lmc-dict-hdr-actions">';
@@ -4216,14 +4234,14 @@
         html += '    <div class="lmc-img-curr-meta">';
         html += '      <span class="lmc-img-curr-label">Current Image</span>';
         if (isParent && pLabel) {
-          html += '      <span class="lmc-parent-origin-badge">↳ ' + escapeHtml(pLabel) + "</span>";
+          html += '      <button type="button" class="lmc-parent-origin-badge is-clickable" data-lmc-action="open-parent-term" data-parent="' + escapeHtml(pLabel) + '" title="Open parent term">↳ ' + escapeHtml(pLabel) + "</button>";
         }
         html += "    </div>";
         html += "  </div>";
         html += '  <button type="button" class="lmc-circle-btn is-danger is-sm" data-lmc-action="remove-image" aria-label="Remove image">' + ICONS.trashSm + "</button>";
         html += "</div>";
       } else if (isParent && pLabel) {
-        html += '<div class="lmc-img-parent-banner"><span class="lmc-parent-origin-badge">↳ ' + escapeHtml(pLabel) + '</span><span>Images picked here will update the parent sense.</span></div>';
+        html += '<div class="lmc-img-parent-banner"><button type="button" class="lmc-parent-origin-badge is-clickable" data-lmc-action="open-parent-term" data-parent="' + escapeHtml(pLabel) + '" title="Open parent term">↳ ' + escapeHtml(pLabel) + '</button><span>Images picked here will update the parent sense.</span></div>';
       }
       return html;
     }
@@ -6094,6 +6112,15 @@
         }
         return;
       }
+      if (action === "open-parent-term") {
+        const pTerm = cleanZws(btn.getAttribute("data-parent") || "");
+        openParentTerm(pTerm);
+        return;
+      }
+      if (action === "back-to-child") {
+        backToChildTerm(false);
+        return;
+      }
       if (action === "remove-parent") {
         const rm = cleanZws(btn.getAttribute("data-parent")).toLowerCase();
         state.parents = state.parents.filter(function (p) { return p.toLowerCase() !== rm; });
@@ -6180,9 +6207,81 @@
       }
     }
 
+    function buildParentNavSnapshot() {
+      return {
+        termId: state && state.id ? Number(state.id) : 0,
+        langId: state && state.lang_id ? Number(state.lang_id) : 0,
+        text: cleanZws((state && state.text) || ""),
+        sentence: cleanZws((state && state.sentence) || ""),
+        status: state && state.status != null ? Number(state.status) : 0
+      };
+    }
+
+    function openParentTerm(parentText) {
+      if (!state) return;
+      const cleanParent = cleanZws(parentText || "");
+      if (!cleanParent || cleanParent.toLowerCase() === cleanZws(state.text || "").toLowerCase()) return;
+      const snap = buildParentNavSnapshot();
+      const matchedParentId = (state.parent_data && cleanZws(state.parent_data.text || "").toLowerCase() === cleanParent.toLowerCase() && state.parent_data.id)
+        ? Number(state.parent_data.id)
+        : 0;
+      const savedCallbacks = openCallbacks || {};
+      if (drawerBackPushed && window.LuteMobileBackNav) {
+        drawerBackPushed = false;
+        window.LuteMobileBackNav.popManual("mobile-card-drawer");
+      }
+      parentBackStack.push(snap);
+      const navId = "mobile-card-parent-" + parentBackStack.length;
+      if (window.LuteMobileBackNav) {
+        window.LuteMobileBackNav.push(navId, function () {
+          backToChildTerm(true);
+        });
+      }
+      open({
+        termId: matchedParentId,
+        langId: state.lang_id,
+        text: cleanParent,
+        sentence: state.sentence || "",
+        status: 0
+      }, {
+        preserveParentStack: true,
+        skipAutoplay: false,
+        onSave: savedCallbacks.onSave,
+        onDelete: savedCallbacks.onDelete,
+        onClose: savedCallbacks.onClose
+      });
+    }
+
+    function backToChildTerm(fromBack) {
+      if (parentBackStack.length === 0) return;
+      const prevDepth = parentBackStack.length;
+      const snap = parentBackStack.pop();
+      const savedCallbacks = openCallbacks || {};
+      if (drawerBackPushed && window.LuteMobileBackNav) {
+        drawerBackPushed = false;
+        window.LuteMobileBackNav.popManual("mobile-card-drawer");
+      }
+      if (!fromBack && window.LuteMobileBackNav) {
+        window.LuteMobileBackNav.popManual("mobile-card-parent-" + prevDepth);
+      }
+      open(snap, {
+        preserveParentStack: true,
+        skipAutoplay: true,
+        onSave: savedCallbacks.onSave,
+        onDelete: savedCallbacks.onDelete,
+        onClose: savedCallbacks.onClose
+      });
+    }
+
     function open(payload, opts) {
       ensureCardDom();
       const o = opts || {};
+      if (!o.preserveParentStack && parentBackStack.length > 0) {
+        parentBackStack = [];
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.popManual("mobile-card-parent-1");
+        }
+      }
       openCallbacks = {
         onSave: typeof o.onSave === "function" ? o.onSave : null,
         onDelete: typeof o.onDelete === "function" ? o.onDelete : null,
@@ -6644,6 +6743,12 @@
       if (drawerBackPushed && window.LuteMobileBackNav) {
         drawerBackPushed = false;
         window.LuteMobileBackNav.popManual("mobile-card-drawer");
+      }
+      if (parentBackStack.length > 0) {
+        parentBackStack = [];
+        if (window.LuteMobileBackNav) {
+          window.LuteMobileBackNav.popManual("mobile-card-parent-1");
+        }
       }
       if (backPushed && window.LuteMobileBackNav) {
         backPushed = false;

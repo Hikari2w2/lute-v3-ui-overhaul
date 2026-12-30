@@ -19,7 +19,7 @@
     --pc-card-hover: rgba(255, 255, 255, 0.075);
     --pc-shadow-float: 0 18px 48px rgba(0, 0, 0, 0.52), 0 2px 10px rgba(0, 0, 0, 0.28);
     --pc-shadow-tip: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.24);
-    --pc-hdr-h: 52px;
+    --pc-hdr-h: 60px;
   }
 
   html[data-color-scheme="light"] {
@@ -80,7 +80,7 @@
 
   /* Keep reading text centered and comfortable in wide / floating view */
   #media-text-scroll {
-    padding: 18px clamp(24px, 4vw, 56px) 32px !important;
+    padding: 28px clamp(24px, 4vw, 56px) 36px !important;
     box-sizing: border-box !important;
   }
 
@@ -269,33 +269,59 @@
     flex: 1 1 auto !important;
     min-width: 0 !important;
     overflow: hidden !important;
+    position: relative !important;
   }
 
   #reading-header #headertexttitle {
     margin: 0 !important;
-    font-size: 0.92rem !important;
+    font-size: 1.02rem !important;
     font-weight: 600 !important;
     color: var(--text-bright) !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
+    line-height: 1.3 !important;
   }
 
-  /* Inline sleek page scrubber */
+  #reading-header #headertexttitle.is-marquee-ready {
+    text-overflow: clip !important;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+  }
+
+  #reading-header #headertexttitle .pc-title-marquee-inner {
+    display: inline-block;
+    transform: translateX(0);
+    transition: transform 0.35s ease;
+    will-change: transform;
+  }
+
+  #reading-header #headertexttitle.is-marquee-ready:hover {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+
+  #reading-header #headertexttitle.is-marquee-ready:hover .pc-title-marquee-inner {
+    transform: translateX(var(--marquee-dx, 0px));
+    transition: transform var(--marquee-dur, 4s) linear 0.12s;
+  }
+
+  /* Inline sleek LingQ-style page scrubber + hover/drag page tooltip */
   #reading-header .read-slide-container {
-    flex: 0 1 220px !important;
-    min-width: 120px !important;
+    position: relative !important;
+    flex: 0 1 250px !important;
+    min-width: 130px !important;
     display: flex !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 8px !important;
     margin: 0 !important;
   }
 
   #reading-header .read_page_nav {
-    width: 26px !important;
-    height: 26px !important;
-    border-radius: 7px !important;
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 8px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -328,38 +354,92 @@
 
   #reading-header #read-slider {
     flex: 1 1 auto !important;
-    height: 4px !important;
+    height: 5px !important;
     border-radius: 999px !important;
-    background-color: var(--pc-glass-border) !important;
+    background-color: rgba(255, 255, 255, 0.14) !important;
     background-image: linear-gradient(var(--primary), var(--primary)) !important;
     background-repeat: no-repeat !important;
     cursor: pointer !important;
     appearance: none !important;
     -webkit-appearance: none !important;
+    transition: height 140ms ease, background-color 140ms ease !important;
+  }
+
+  html[data-color-scheme="light"] #reading-header #read-slider {
+    background-color: rgba(15, 23, 42, 0.12) !important;
+  }
+
+  #reading-header .read-slide-container:hover #read-slider,
+  #reading-header #read-slider:active {
+    height: 7px !important;
   }
 
   #reading-header #read-slider::-webkit-slider-thumb {
     -webkit-appearance: none !important;
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
     border-radius: 50% !important;
     background: var(--primary) !important;
     border: 2px solid var(--surface) !important;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.38) !important;
     transition: transform 140ms var(--lute-ease-spring);
   }
 
-  #reading-header #read-slider:hover::-webkit-slider-thumb {
-    transform: scale(1.18);
+  #reading-header #read-slider:hover::-webkit-slider-thumb,
+  #reading-header #read-slider:active::-webkit-slider-thumb {
+    transform: scale(1.22);
   }
 
   #reading-header #read-slider::-moz-range-thumb {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
     border-radius: 50% !important;
     background: var(--primary) !important;
     border: 2px solid var(--surface) !important;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.38) !important;
+    transition: transform 140ms var(--lute-ease-spring);
+  }
+
+  #reading-header .pc-slider-tooltip {
+    position: absolute !important;
+    top: calc(100% + 10px) !important;
+    left: 50% !important;
+    transform: translate(-50%, -4px) scale(0.95) !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    font-size: 0.74rem !important;
+    font-weight: 600 !important;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    pointer-events: none !important;
+    opacity: 0 !important;
+    z-index: 95 !important;
+    color: var(--text-bright) !important;
+    background: var(--pc-glass-elevated) !important;
+    border: 1px solid var(--pc-glass-border) !important;
+    box-shadow: var(--pc-shadow-tip) !important;
+    backdrop-filter: blur(16px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+    transition: opacity 110ms ease, transform 140ms var(--lute-ease-spring) !important;
+  }
+
+  #reading-header .pc-slider-tooltip.is-visible {
+    opacity: 1 !important;
+    transform: translate(-50%, 0) scale(1) !important;
+  }
+
+  html.lute-no-blur #reading-header .pc-slider-tooltip {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #25262B !important;
+    border: 1px solid #373A40 !important;
+    color: #F8F9FA !important;
+  }
+
+  html.lute-no-blur[data-color-scheme="light"] #reading-header .pc-slider-tooltip {
+    background: #FFFFFF !important;
+    border: 1px solid #CBD5E1 !important;
+    color: #1A1B1E !important;
   }
 
   #reading-header .reading_header_page {
@@ -369,17 +449,15 @@
     flex: 0 0 auto !important;
   }
 
+  /* Keep #page_indicator in DOM for Lute JS, hide visually on PC */
   #reading-header #page_indicator {
-    font-variant-numeric: tabular-nums !important;
-    font-size: 0.78rem !important;
-    font-weight: 600 !important;
-    color: var(--text-main) !important;
-    padding: 4px 9px !important;
-    border-radius: 999px !important;
-    background: var(--pc-card-subtle) !important;
-    border: 1px solid var(--pc-glass-border) !important;
-    margin: 0 !important;
-    white-space: nowrap !important;
+    display: none !important;
+  }
+
+  /* Hide keyboard shortcut icon from PC reading header */
+  #reading-header #pc-hdr-shortcuts-btn,
+  #reading-header .pc-hdr-quick-actions {
+    display: none !important;
   }
 
   #reading-header #reading-mob-menu-btn {
@@ -2145,6 +2223,26 @@
 
   .pc-tip-ico-btn:hover { background: var(--pc-card-hover); color: var(--text-bright); }
 
+  .pc-tip-ico-btn[data-tip-action="tts"] {
+    border: none !important;
+    background: transparent !important;
+    color: var(--text-main);
+  }
+
+  .pc-tip-ico-btn[data-tip-action="tts"]:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-bright);
+  }
+
+  html[data-color-scheme="light"] .pc-tip-ico-btn[data-tip-action="tts"]:hover {
+    background: rgba(15, 23, 42, 0.06);
+  }
+
+  .pc-tip-ico-btn[data-tip-action="tts"].is-playing {
+    color: #40c057 !important;
+    animation: pc-pulse 0.85s ease-in-out infinite alternate !important;
+  }
+
   .pc-tip-pager {
     display: inline-flex;
     align-items: center;
@@ -2427,16 +2525,16 @@
     font-size: 0.78rem;
   }
 
-  /* PC Spoiler / Blur Mode (2-step reveal + 100% karaoke masking) */
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) {
+  /* PC Spoiler / Blur Mode (Hover-only reveal + 100% karaoke masking) */
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) {
     cursor: pointer !important;
     user-select: none !important;
   }
 
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.textitem,
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.word,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) span.textitem,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) span.word {
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.textitem,
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.word,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.textitem,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.word {
     color: transparent !important;
     text-shadow: 0 0 11px rgba(235, 240, 248, 0.78) !important;
     background: transparent !important;
@@ -2447,18 +2545,18 @@
     -webkit-text-decoration-color: transparent !important;
   }
 
-  html[data-color-scheme="light"] body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.textitem,
-  html[data-color-scheme="light"] body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.word {
+  html[data-color-scheme="light"] body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.textitem,
+  html[data-color-scheme="light"] body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.word {
     text-shadow: 0 0 11px rgba(30, 35, 45, 0.72) !important;
   }
 
   /* High-specificity Karaoke & Hover masking while blurred */
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.media-word-active,
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.wordhover,
-  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed) span.kwordmarked,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) span.media-word-active,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) span.wordhover,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) span.kwordmarked {
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.media-word-active,
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.wordhover,
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.kwordmarked,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.media-word-active,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.wordhover,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.kwordmarked {
     color: transparent !important;
     background: transparent !important;
     background-color: transparent !important;
@@ -2469,7 +2567,7 @@
     outline: none !important;
   }
 
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed) {
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) {
     cursor: pointer !important;
     user-select: none !important;
   }
@@ -2837,6 +2935,9 @@
     .pc-reader-toast,
     #media-jump-active-btn .media-wave-bar,
     .pc-tts-btn.is-playing,
+    .pc-tip-ico-btn[data-tip-action="tts"].is-playing,
+    #reading-header #headertexttitle .pc-title-marquee-inner,
+    #reading-header .pc-slider-tooltip,
     .pc-skel-pill,
     .pc-skel-line {
       animation: none !important;
