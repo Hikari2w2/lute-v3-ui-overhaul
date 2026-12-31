@@ -52,11 +52,23 @@
     box-sizing: border-box !important;
     padding: 0 !important;
     margin: 0 !important;
-    transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  body:not(.media-fullscreen-active) #read_pane_left {
+    padding-top: var(--pc-hdr-h, 60px) !important;
+  }
+
+  body.pc-reader-overhaul-active:not(.media-fullscreen-active) #read_pane_right {
+    top: 0 !important;
+    height: 100dvh !important;
+    z-index: 86 !important;
+    transition: top 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   body.pc-col-resizing #read_pane_left,
-  body.pc-col-resizing #read_pane_right {
+  body.pc-col-resizing #read_pane_right,
+  body.pc-col-resizing #reading-header {
     transition: none !important;
   }
 
@@ -154,12 +166,15 @@
   }
 
   /* ------------------------------------------------------------------------
-     2. STICKY FROSTED-GLASS READING HEADER (#reading-header)
+     2. FIXED FROSTED-GLASS READING HEADER (#reading-header)
      ------------------------------------------------------------------------ */
   #reading-header {
-    position: sticky !important;
+    position: fixed !important;
     top: 0 !important;
-    z-index: 60 !important;
+    left: 0 !important;
+    right: var(--pc-right-pane-w, 45%) !important;
+    width: auto !important;
+    z-index: 85 !important;
     margin: 0 !important;
     padding: 0 18px !important;
     height: var(--pc-hdr-h) !important;
@@ -172,6 +187,7 @@
     border-bottom: 1px solid var(--pc-glass-border) !important;
     box-shadow: none !important;
     box-sizing: border-box !important;
+    transition: right 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
 
   #reading-header .reading_header_container {
@@ -3071,6 +3087,66 @@
     text-decoration-color: var(--primary, #228be6) !important;
   }
 
+  /* 6. Larger, clearer PC image surfaces (Images tab grid, Current Image, Translation & Rich Tooltip) */
+  html body.pc-reader-overhaul-active .pcd-shell:not(.is-two-col) .pcd-bing-grid {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-shell.is-two-col .pcd-bing-grid {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)) !important;
+    gap: 9px !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-bing-item {
+    border-radius: 12px !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-img-curr-thumb {
+    width: 84px !important;
+    height: 64px !important;
+    border-radius: 12px !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-shell:not(.is-two-col) .pcd-thumb {
+    width: 68px !important;
+    height: 68px !important;
+    border-radius: 12px !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-shell.is-two-col .pcd-thumb {
+    width: 60px !important;
+    height: 60px !important;
+    border-radius: 11px !important;
+  }
+
+  html body #pc-mini-tooltip .pct-rich-thumb {
+    width: calc(68px * var(--lute-tip-scale, 1)) !important;
+    height: calc(68px * var(--lute-tip-scale, 1)) !important;
+    flex: 0 0 calc(68px * var(--lute-tip-scale, 1)) !important;
+    border-radius: 11px !important;
+  }
+
+  /* 7. Full-width reading header on Tall PC views & Solo Texto (smoothly synced via right transition) */
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #reading-header,
+  body.pc-tall-header-full:not(.media-fullscreen-active) #reading-header,
+  body:not(.has-media-book):not(.media-fullscreen-active) #reading-header,
+  body.has-media-book.media-podcast-active:not(.media-fullscreen-active) #reading-header,
+  body.has-media-book.has-media-audio-only:not(.media-fullscreen-active) #reading-header,
+  body.has-media-book.media-dock-left:not(.media-fullscreen-active) #reading-header {
+    right: 0 !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.pc-tall-header-full:not(.media-fullscreen-active) #read_pane_right,
+  html:not([data-pc-panels-hidden="1"]) body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_right,
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-podcast-active:not(.media-fullscreen-active) #read_pane_right,
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.has-media-audio-only:not(.media-fullscreen-active) #read_pane_right,
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-fullscreen-active) #read_pane_right {
+    top: var(--pc-hdr-h, 60px) !important;
+    height: calc(100dvh - var(--pc-hdr-h, 60px)) !important;
+    z-index: 20 !important;
+  }
+
   /* ------------------------------------------------------------------------
      8. PC FULLSCREEN END-OF-PAGE PROMPT, RETURN-TO-AUDIO & SPOILER / BLUR
      ------------------------------------------------------------------------ */
@@ -3594,6 +3670,9 @@
     #media-podcast-bar .pc-mp-btn.is-popping,
     .pcd-inline-ex-more,
     .pcd-title-btn.has-parent,
+    #reading-header,
+    #read_pane_left,
+    #read_pane_right,
     .pc-skel-pill,
     .pc-skel-line {
       animation: none !important;

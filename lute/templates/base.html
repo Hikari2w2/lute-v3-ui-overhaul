@@ -116,6 +116,10 @@
           }
           var pcPanelStyle = localStorage.getItem('lute_pc_panel_style') === 'docked' ? 'docked' : 'cards';
           document.documentElement.setAttribute('data-pc-panel-style', pcPanelStyle);
+          var pcTextW = parseFloat(localStorage.getItem('textWidth'));
+          if (!isNaN(pcTextW) && pcTextW >= 25 && pcTextW <= 95) {
+            document.documentElement.style.setProperty('--pc-right-pane-w', (100 - pcTextW) + '%');
+          }
           if (localStorage.getItem('lute_pc_panels_hidden') === '1') {
             document.documentElement.setAttribute('data-pc-panels-hidden', '1');
           } else {
