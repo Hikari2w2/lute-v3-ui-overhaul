@@ -40,7 +40,7 @@
 - `dict-tabs.js` persiste la pestaña activa (`ai` por defecto) y suprime el `do_lookup()` inicial sin término abierto para evitar el recuadro blanco roto.
 - `#lute-quick-tooltip` en PC mantiene gap de `6px`, `hideHoverTimer` (`220ms`) y guarda `isPointerInside()` en `renderFsSubtitle()` para poder hacer scroll sin cerrarse.
 - En `audio_player.html`, cualquier botón exclusivo de PC debe usar `.audio-pc-btn` + `.media-desktop-only` (nunca `.audio-button`, porque `Mantine_Dark.css` móvil fuerza `display: inline-flex !important` sobre `#audio-player-container .audio-button`); los popovers/tooltips frosted glass del reproductor clásico deben portalease a `document.body` para no caer dentro del *Backdrop Root* del contenedor padre.
-- En el deslizamiento GPU FLIP de los mini-players PC (`#media-podcast-bar.pc-mp-unified`, `#pc-mini-player`, `#audio-player-container`), toda regla `animation` o `transition` sobre sus nodos raíz debe acotarse a `:not(.is-pc-flipping)` y sus `transform` base no deben llevar `!important` para no bloquear WAAPI.
+- En el deslizamiento GPU FLIP de los mini-players PC (`#media-podcast-bar.pc-mp-unified`, `#pc-mini-player`, `#audio-player-container`), usar `offsetHeight` (nunca `getBoundingClientRect().height`) para `--pc-pod-bar-h`/`--pc-classic-audio-h`, evitar `animation:` CSS en `:not(.is-pc-flipping)` (se re-dispara al terminar WAAPI), acotar `transition` a `:not(.is-pc-flipping)` y mantener los `transform` base sin `!important`.
 
 ## 4. Foco activo y próximas fases
 
