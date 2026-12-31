@@ -125,6 +125,11 @@
           } else {
             document.documentElement.removeAttribute('data-pc-panels-hidden');
           }
+          if (localStorage.getItem('lute_pc_mini_pos') === 'left') {
+            document.documentElement.setAttribute('data-pc-mini-pos', 'left');
+          } else {
+            document.documentElement.removeAttribute('data-pc-mini-pos');
+          }
         }
       } catch (e) {}
     })();

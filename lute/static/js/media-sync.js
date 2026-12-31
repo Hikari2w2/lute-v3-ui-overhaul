@@ -59,6 +59,7 @@
   var podPosBtn = document.getElementById('media-pod-pos-btn');
   var podShowSep = document.getElementById('media-pod-show-sep');
   var podShowBtn = document.getElementById('media-pod-show-btn');
+  var podSideBtn = document.getElementById('media-pod-side-btn');
 
   // PC Text-Only Floating Mini-Player controls (> 980px when right panels are hidden)
   var pcMiniPlayer = document.getElementById('pc-mini-player');
@@ -74,6 +75,7 @@
   var pcMpSpeedBtn = document.getElementById('pc-mp-speed-btn');
   var pcMpSpoilerBtn = document.getElementById('pc-mp-spoiler-btn');
   var pcMpSettingsBtn = document.getElementById('pc-mp-settings-btn');
+  var pendingPcMiniFlipRect = null;
 
   // Mobile vertical floating dock & top-right settings button
   var mobVideoSettingsBtn = document.getElementById('media-mob-video-settings-btn');
@@ -192,6 +194,8 @@
     fullscreenExit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
     dockBottom: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="16"/><polyline points="7 11 12 16 17 11"/><line x1="5" y1="20" x2="19" y2="20"/></svg>',
     dockTop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="8"/><polyline points="7 13 12 8 17 13"/><line x1="5" y1="4" x2="19" y2="4"/></svg>',
+    dockLeft: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="5" x2="4" y2="19"/><polyline points="14 7 9 12 14 17"/><line x1="9" y1="12" x2="20" y2="12"/></svg>',
+    dockRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="5" x2="20" y2="19"/><polyline points="10 7 15 12 10 17"/><line x1="4" y1="12" x2="15" y2="12"/></svg>',
     prevCue: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="19 20 9 12 19 4 19 20"/></svg>',
     nextCue: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="18" y1="5" x2="18" y2="19"/></svg>',
     headphones: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
@@ -3104,7 +3108,23 @@
     podPosBtn.setAttribute('aria-label', isBottom ? 'Move player to top' : 'Move player to bottom');
   }
 
-  function applyPodcastMode() {
+  var podBarHeightObserver = null;
+
+  function syncPodcastBarHeight() {
+    if (isMobileViewport() || !podcastBar || !dock.classList.contains('is-podcast') || !document.body.classList.contains('media-dock-right') || isPcPanelsHidden() || isPcMiniPosLeft()) {
+      document.documentElement.style.removeProperty('--pc-pod-bar-h');
+      return;
+    }
+    var h = Math.ceil(podcastBar.getBoundingClientRect().height || 0);
+    if (h > 20) {
+      document.documentElement.style.setProperty('--pc-pod-bar-h', h + 'px');
+    } else {
+      document.documentElement.style.removeProperty('--pc-pod-bar-h');
+    }
+  }
+
+  function applyPodcastMode(animateEnter) {
+    var wasPodcast = dock.classList.contains('is-podcast');
     var audioOnly = isAudioOnly();
     var podcastActive = audioOnly || prefs.podcastMode;
     var podcastBottom = !isMobileViewport() && podcastActive;
@@ -3117,12 +3137,21 @@
     document.body.classList.toggle('media-podcast-bottom', podcastBottom);
     if (podcastBar) {
       podcastBar.style.display = podcastActive ? 'flex' : 'none';
+      if (!podBarHeightObserver && window.ResizeObserver) {
+        podBarHeightObserver = new ResizeObserver(syncPodcastBarHeight);
+        podBarHeightObserver.observe(podcastBar);
+      }
     }
     if (podShowBtn) {
       podShowBtn.style.display = audioOnly ? 'none' : '';
     }
     if (podShowSep) {
-      podShowSep.style.display = audioOnly ? 'none' : '';
+      podShowSep.style.display = (audioOnly && isMobileViewport()) ? 'none' : '';
+    }
+    syncPcMiniPosUI();
+    syncPodcastBarHeight();
+    if (animateEnter && !wasPodcast && podcastActive && !isMobileViewport() && !state.isFullscreen && !isPcPanelsHidden() && podcastBar) {
+      runPcPodcastPopIn(podcastBar);
     }
     var rmPcPod = document.getElementById('rm-pc-podcast-switch');
     if (rmPcPod) {
@@ -3147,6 +3176,7 @@
     setTimeout(function () {
       syncMobileTopbarState();
       updateMobileLayoutMetrics();
+      syncPodcastBarHeight();
       positionJumpActiveBtn();
     }, 40);
     if (state.settingsOpen) updateSettingsPopoverBounds();
@@ -3204,13 +3234,15 @@
       return;
     }
 
-    if (isPcPanelsHidden() && pcMiniPlayer) {
+    var isRightDockedPod = !isPcPanelsHidden() && dock.classList.contains('is-podcast') && document.body.classList.contains('media-dock-right') && podcastBar;
+    if ((isPcPanelsHidden() && pcMiniPlayer) || isRightDockedPod) {
+      var activeMiniBar = isPcPanelsHidden() ? pcMiniPlayer : podcastBar;
       settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop', 'is-over-video');
       settingsPopover.classList.add('is-pc-mini-pop');
       var vwPc = window.innerWidth || document.documentElement.clientWidth || 1280;
-      var mpRect = pcMiniPlayer.getBoundingClientRect();
+      var mpRect = activeMiniBar.getBoundingClientRect();
       var mpBottomPx = (mpRect && mpRect.height > 0) ? Math.ceil(vh - mpRect.top + 10) : 112;
-      var mpRightPx = (mpRect && mpRect.width > 0) ? Math.max(12, Math.ceil(vwPc - mpRect.right)) : 24;
+      var mpRightPx = (mpRect && mpRect.width > 0) ? Math.max(12, Math.min(Math.max(12, vwPc - 292), Math.ceil(vwPc - mpRect.right))) : 24;
       var mpAvailH = (mpRect && mpRect.top > 0) ? Math.floor(mpRect.top - 74) : Math.floor(vh - 180);
       settingsPopover.style.removeProperty('--media-pop-top');
       settingsPopover.style.setProperty('--media-pop-bottom', mpBottomPx + 'px');
@@ -4407,17 +4439,162 @@
     return true;
   }
 
+  function triggerMobBtnPop(el) {
+    if (!el) return;
+    if (el._popTimer) {
+      clearTimeout(el._popTimer);
+      el._popTimer = null;
+    }
+    el.classList.remove('is-popping');
+    void el.offsetWidth;
+    el.classList.add('is-popping');
+    el._popTimer = setTimeout(function () {
+      el.classList.remove('is-popping');
+      el._popTimer = null;
+    }, 230);
+  }
+
+  function runPcPodcastPopIn(targetEl) {
+    if (!targetEl || isMobileViewport()) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof targetEl.animate !== 'function') return;
+    if (targetEl._pcFlipAnim) {
+      try { targetEl._pcFlipAnim.cancel(); } catch (err) {}
+      targetEl._pcFlipAnim = null;
+    }
+    targetEl.classList.add('is-pc-flipping');
+    void targetEl.offsetWidth;
+    var cleanup = function () {
+      targetEl.classList.remove('is-pc-flipping');
+      targetEl._pcFlipAnim = null;
+      syncPodcastBarHeight();
+      positionJumpActiveBtn();
+    };
+    var baseT = window.getComputedStyle(targetEl).transform;
+    var hasBase = baseT && baseT !== 'none';
+    var startT = (hasBase ? baseT + ' ' : '') + 'translate3d(0, 10px, 0) scale(0.92)';
+    var endT = (hasBase ? baseT : 'translate3d(0, 0, 0)') + ' scale(1)';
+    try {
+      var anim = targetEl.animate([
+        { transform: startT },
+        { transform: endT }
+      ], {
+        duration: 215,
+        easing: 'cubic-bezier(0.32, 1.30, 0.56, 1)'
+      });
+      targetEl._pcFlipAnim = anim;
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    } catch (err) {
+      cleanup();
+    }
+  }
+
+  function isPcMiniPosLeft() {
+    return !isMobileViewport() && document.documentElement.getAttribute('data-pc-mini-pos') === 'left';
+  }
+
+  function isElementVisibleForFlip(el) {
+    if (!el) return null;
+    var cs = window.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return null;
+    var r = el.getBoundingClientRect();
+    return (r.width > 40 && r.height > 20) ? r : null;
+  }
+
+  function runPcMiniFlip(targetEl, fromRect) {
+    if (!targetEl || !fromRect) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (typeof targetEl.animate !== 'function') return;
+    if (targetEl._pcFlipAnim) {
+      try { targetEl._pcFlipAnim.cancel(); } catch (err) {}
+      targetEl._pcFlipAnim = null;
+    }
+    targetEl.classList.add('is-pc-flipping');
+    void targetEl.offsetWidth;
+    var toRect = targetEl.getBoundingClientRect();
+    var cleanup = function () {
+      targetEl.classList.remove('is-pc-flipping');
+      targetEl._pcFlipAnim = null;
+      syncPodcastBarHeight();
+      positionJumpActiveBtn();
+    };
+    if (toRect.width <= 40 || toRect.height <= 20) {
+      cleanup();
+      return;
+    }
+    var dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+    var dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+    if (Math.hypot(dx, dy) < 4) {
+      cleanup();
+      return;
+    }
+    var baseT = window.getComputedStyle(targetEl).transform;
+    var hasBase = baseT && baseT !== 'none';
+    var startT = 'translate3d(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px, 0) ' + (hasBase ? baseT + ' ' : '') + 'scale(0.96)';
+    var endT = (hasBase ? baseT : 'translate3d(0, 0, 0)') + ' scale(1)';
+    try {
+      var anim = targetEl.animate([
+        { transform: startT },
+        { transform: endT }
+      ], {
+        duration: 310,
+        easing: 'cubic-bezier(0.22, 1.04, 0.36, 1)'
+      });
+      targetEl._pcFlipAnim = anim;
+      anim.onfinish = cleanup;
+      anim.oncancel = cleanup;
+    } catch (err) {
+      cleanup();
+    }
+  }
+
+  function syncPcMiniPosUI() {
+    if (isMobileViewport()) return;
+    var isLeft = isPcMiniPosLeft();
+    var icon = isLeft ? ICONS.dockRight : ICONS.dockLeft;
+    var label = isLeft ? 'Move mini-player right' : 'Move mini-player left';
+    if (podSideBtn) {
+      podSideBtn.innerHTML = icon;
+      podSideBtn.classList.toggle('is-active', isLeft);
+      podSideBtn.title = label;
+      podSideBtn.setAttribute('aria-label', label);
+    }
+  }
+
+  function togglePcMiniPos(btn) {
+    if (isMobileViewport()) return;
+    var fromRect = isElementVisibleForFlip(podcastBar);
+    var next = isPcMiniPosLeft() ? 'right' : 'left';
+    if (next === 'left') {
+      document.documentElement.setAttribute('data-pc-mini-pos', 'left');
+    } else {
+      document.documentElement.removeAttribute('data-pc-mini-pos');
+    }
+    writePref('lute_pc_mini_pos', next);
+    if (state.settingsOpen) setSettingsOpen(false);
+    if (btn) triggerMobBtnPop(btn);
+    syncPcMiniPosUI();
+    syncPodcastBarHeight();
+    runPcMiniFlip(podcastBar, fromRect);
+    setTimeout(positionJumpActiveBtn, 40);
+    window.dispatchEvent(new CustomEvent('lute:pc-mini-pos-changed', { detail: { pos: next } }));
+  }
+
   function positionJumpActiveBtn() {
     if (!jumpActiveBtn || state.isFullscreen) return;
     if (!isMobileViewport()) {
       var leftPane = document.getElementById('read_pane_left');
       var lr = leftPane ? leftPane.getBoundingClientRect() : null;
       var centerPx = (lr && lr.width > 0) ? (lr.left + lr.width / 2) : ((window.innerWidth || 1280) * 0.25);
+      var vhNow = window.innerHeight || document.documentElement.clientHeight || 800;
       var bottomPxPc = (document.body.classList.contains('media-podcast-bottom') && document.body.classList.contains('media-dock-left')) ? 92 : 26;
       if (isPcPanelsHidden() && pcMiniPlayer) {
         var mpR = pcMiniPlayer.getBoundingClientRect();
-        var vhNow = window.innerHeight || document.documentElement.clientHeight || 800;
         bottomPxPc = (mpR && mpR.height > 0) ? Math.max(96, Math.ceil(vhNow - mpR.top + 12)) : 114;
+      } else if (dock.classList.contains('is-podcast') && isPcMiniPosLeft() && podcastBar) {
+        var pbR = podcastBar.getBoundingClientRect();
+        bottomPxPc = (pbR && pbR.height > 0) ? Math.max(96, Math.ceil(vhNow - pbR.top + 12)) : 114;
       }
       jumpActiveBtn.style.setProperty('--pc-jump-left', centerPx.toFixed(1) + 'px');
       jumpActiveBtn.style.setProperty('--pc-jump-bottom', bottomPxPc + 'px');
@@ -5048,6 +5225,7 @@
     if (pcMpSkipFwdBtn) pcMpSkipFwdBtn.innerHTML = ICONS.skipFwd;
     if (pcMpNextCueBtn) pcMpNextCueBtn.innerHTML = ICONS.nextCue;
     if (pcMpSettingsBtn) pcMpSettingsBtn.innerHTML = ICONS.gear;
+    syncPcMiniPosUI();
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.innerHTML = ICONS.gear;
     if (mobPrevCueBtn) mobPrevCueBtn.innerHTML = ICONS.skipBack;
     if (mobPodcastBtn) mobPodcastBtn.innerHTML = ICONS.headphones;
@@ -6091,20 +6269,6 @@
       cycleLoopMode();
       showOverlayBar(true);
     };
-    var triggerMobBtnPop = function (el) {
-      if (!el) return;
-      if (el._popTimer) {
-        clearTimeout(el._popTimer);
-        el._popTimer = null;
-      }
-      el.classList.remove('is-popping');
-      void el.offsetWidth;
-      el.classList.add('is-popping');
-      el._popTimer = setTimeout(function () {
-        el.classList.remove('is-popping');
-        el._popTimer = null;
-      }, 230);
-    };
 
     if (loopBtn) loopBtn.addEventListener('click', onLoopClick);
     if (podLoopBtn) podLoopBtn.addEventListener('click', onLoopClick);
@@ -6326,7 +6490,7 @@
         prefs.podcastMode = true;
         writePref('lute_media_podcast_mode', '1');
         setSettingsOpen(false);
-        applyPodcastMode();
+        applyPodcastMode(true);
       });
     }
 
@@ -6342,6 +6506,16 @@
         showOverlayBar(true);
       });
     }
+
+    if (podSideBtn) {
+      podSideBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePcMiniPos(podSideBtn);
+      });
+    }
+
+    window.addEventListener('lute:pc-mini-pos-changed', syncPcMiniPosUI);
 
     if (podPosBtn) {
       podPosBtn.addEventListener('click', function (e) {
@@ -6424,7 +6598,7 @@
           if (isAudioOnly()) return;
           prefs.podcastMode = Boolean(rmPcPod.checked);
           writePref('lute_media_podcast_mode', prefs.podcastMode ? '1' : '0');
-          applyPodcastMode();
+          applyPodcastMode(true);
         });
       }
 
@@ -6942,7 +7116,7 @@
           e.stopImmediatePropagation();
           prefs.podcastMode = !prefs.podcastMode;
           writePref('lute_media_podcast_mode', prefs.podcastMode ? '1' : '0');
-          applyPodcastMode();
+          applyPodcastMode(true);
           return;
         }
         if (!userHk && e.code === 'KeyP') {
@@ -7632,14 +7806,38 @@
     getState: function () { return state; },
     getPrefs: function () { return prefs; },
     setFullscreenHandler: function (fn) { state.fullscreenHandler = fn; },
+    beforePcPanelsHiddenChange: function () {
+      if (isMobileViewport() || state.isFullscreen) {
+        pendingPcMiniFlipRect = null;
+        return;
+      }
+      if (isPcPanelsHidden()) {
+        pendingPcMiniFlipRect = isElementVisibleForFlip(pcMiniPlayer);
+      } else if (dock.classList.contains('is-podcast')) {
+        pendingPcMiniFlipRect = isElementVisibleForFlip(podcastBar);
+      } else {
+        pendingPcMiniFlipRect = null;
+      }
+    },
     onPcPanelsHiddenChanged: function () {
+      var fromRect = pendingPcMiniFlipRect;
+      pendingPcMiniFlipRect = null;
       if (state.settingsOpen) setSettingsOpen(false);
       if (pcMiniPlayer) {
         pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
       }
+      syncPcMiniPosUI();
+      syncPodcastBarHeight();
+      var destEl = isPcPanelsHidden()
+        ? pcMiniPlayer
+        : (dock.classList.contains('is-podcast') ? podcastBar : null);
+      if (fromRect && destEl) {
+        runPcMiniFlip(destEl, fromRect);
+      }
       updateScrubberUI(getEffectiveTime(), getDuration(), true);
       positionJumpActiveBtn();
       setTimeout(function () {
+        syncPodcastBarHeight();
         updateScrubberUI(getEffectiveTime(), getDuration(), true);
         positionJumpActiveBtn();
       }, 220);
