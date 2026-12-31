@@ -699,10 +699,18 @@ function isClassicAudioVisibleForFlip() {
   return (r.width > 40 && r.height > 20) ? r : null;
 }
 
+let syncPcClassicAudioDockHeight = null;
+
 function runClassicAudioFlip(fromRect) {
-  if (mobileAudioMQ.matches || !playerContainer || !fromRect) return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  if (typeof playerContainer.animate !== "function") return;
+  if (!playerContainer) return;
+  const cleanup = function () {
+    playerContainer.classList.remove("is-pc-flipping");
+    playerContainer._pcFlipAnim = null;
+  };
+  if (mobileAudioMQ.matches || !fromRect || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) || typeof playerContainer.animate !== "function") {
+    cleanup();
+    return;
+  }
   if (playerContainer._pcFlipAnim) {
     try { playerContainer._pcFlipAnim.cancel(); } catch (err) {}
     playerContainer._pcFlipAnim = null;
@@ -710,10 +718,6 @@ function runClassicAudioFlip(fromRect) {
   playerContainer.classList.add("is-pc-flipping");
   void playerContainer.offsetWidth;
   const toRect = playerContainer.getBoundingClientRect();
-  const cleanup = function () {
-    playerContainer.classList.remove("is-pc-flipping");
-    playerContainer._pcFlipAnim = null;
-  };
   if (toRect.width <= 40 || toRect.height <= 20) {
     cleanup();
     return;
@@ -743,16 +747,25 @@ function runClassicAudioFlip(fromRect) {
 
 window.LuteClassicAudioBeforePanelsChange = function () {
   pendingClassicFlipRect = isClassicAudioVisibleForFlip();
+  if (pendingClassicFlipRect && playerContainer && !mobileAudioMQ.matches) {
+    playerContainer.classList.add("is-pc-flipping");
+  }
 };
 
 window.LuteClassicAudioAfterPanelsChange = function () {
   const fromRect = pendingClassicFlipRect;
   pendingClassicFlipRect = null;
-  if (mobileAudioMQ.matches) return;
+  if (mobileAudioMQ.matches) {
+    if (playerContainer) playerContainer.classList.remove("is-pc-flipping");
+    return;
+  }
   closePcSettingsPopover();
   syncPcMiniPosBtnUI();
+  if (typeof syncPcClassicAudioDockHeight === "function") syncPcClassicAudioDockHeight();
   if (fromRect) {
     runClassicAudioFlip(fromRect);
+  } else if (playerContainer) {
+    playerContainer.classList.remove("is-pc-flipping");
   }
 };
 
@@ -1030,6 +1043,7 @@ if (pcPosBtn) {
     e.preventDefault();
     e.stopPropagation();
     const fromRect = isClassicAudioVisibleForFlip();
+    if (fromRect && playerContainer) playerContainer.classList.add("is-pc-flipping");
     const next = document.documentElement.getAttribute("data-pc-mini-pos") === "left" ? "right" : "left";
     if (next === "left") {
       document.documentElement.setAttribute("data-pc-mini-pos", "left");
@@ -1039,6 +1053,7 @@ if (pcPosBtn) {
     try { localStorage.setItem("lute_pc_mini_pos", next); } catch (err) {}
     closePcSettingsPopover();
     syncPcMiniPosBtnUI();
+    if (typeof syncPcClassicAudioDockHeight === "function") syncPcClassicAudioDockHeight();
     triggerAudioPop(pcPosBtn);
     runClassicAudioFlip(fromRect);
     window.dispatchEvent(new CustomEvent("lute:pc-mini-pos-changed", { detail: { pos: next } }));
@@ -1246,7 +1261,7 @@ resizeObserver.observe(readPaneLeft);
         !document.body.classList.contains("has-media-book")
       ) {
         const disp = window.getComputedStyle(playerContainer).display;
-        const h = disp !== "none" ? Math.ceil(playerContainer.getBoundingClientRect().height) : 0;
+        const h = disp !== "none" ? Math.ceil(playerContainer.offsetHeight || 0) : 0;
         if (h > 0) {
           document.documentElement.style.setProperty("--pc-classic-audio-h", h + "px");
         } else {
@@ -1257,6 +1272,8 @@ resizeObserver.observe(readPaneLeft);
       }
     }
   }
+
+  syncPcClassicAudioDockHeight = syncAudioDockHeight;
 
   syncAudioDockHeight();
   document.addEventListener("DOMContentLoaded", function () {
