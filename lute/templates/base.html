@@ -106,10 +106,8 @@
           if (!isNaN(pcLh) && pcLh >= 1.2 && pcLh <= 4) {
             document.documentElement.style.setProperty('--pc-line-height', String(pcLh));
           }
-          var pcCols = parseInt(localStorage.getItem('columnCount'), 10);
-          if (pcCols === 1 || pcCols === 2) {
-            document.documentElement.style.setProperty('--pc-col-count', String(pcCols));
-          }
+          var pcTextAlign = localStorage.getItem('lute_pc_text_align') === 'justify' ? 'justify' : 'left';
+          document.documentElement.setAttribute('data-pc-text-align', pcTextAlign);
           var pcVidH = parseInt(localStorage.getItem('lute_media_video_height_169'), 10);
           if (!isNaN(pcVidH) && pcVidH >= 140 && pcVidH <= 560) {
             document.documentElement.style.setProperty('--media-video-height', pcVidH + 'px');

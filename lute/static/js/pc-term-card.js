@@ -1818,6 +1818,9 @@
     }
     syncBodyModeClasses();
     syncPanelsHiddenUI();
+    if (typeof window.LutePcSyncColumns === "function") {
+      window.LutePcSyncColumns();
+    }
     if (!next && isPcActive() && !isFullscreenActive()) {
       if (typeof window.LutePcSyncPaneLayout === "function") {
         window.LutePcSyncPaneLayout();
@@ -1887,6 +1890,9 @@
     setClassIfChanged(document.body, "pc-ext-dict-active", showExtDict);
     setClassIfChanged(document.body, "pc-bulk-edit-active", state.bulkEditActive);
     syncPanelsHiddenUI();
+    if (typeof window.LutePcSyncColumns === "function") {
+      window.LutePcSyncColumns();
+    }
     syncMenuControls();
     if (!showExtDict) {
       clearExternalDictOverlayRect();
@@ -7939,6 +7945,18 @@
   } else {
     init();
   }
+
+  window.LutePcPreserveScrollAround = function (fn) {
+    if (!isPcActive() || isFullscreenActive()) {
+      if (typeof fn === "function") fn();
+      return;
+    }
+    const snap = capturePcReadingAnchor();
+    if (typeof fn === "function") fn();
+    if (snap && (snap.atBottom || snap.scrollY > 4)) {
+      trackPcReadingAnchorAcrossReflow(snap);
+    }
+  };
 
   window.LutePcTermCard = {
     isActive: isPcActive,
