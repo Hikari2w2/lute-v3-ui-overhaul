@@ -12,7 +12,7 @@
 | `lute/static/js/dict-tabs.js` | Pestañas de diccionario con claves estables (`ai` por defecto), persistencia en `localStorage` y supresión de `do_lookup()` sin término abierto. |
 | `lute/static/js/lute.js` | Selección multi-palabra entre líneas de subtítulos, toque móvil (`_mobile_tap_lookup` / `LuteQuickTooltip`) y hooks de `.lute-frame-loading` en `_show_wordframe_url` / `_hide_term_edit_form`. |
 | `lute/static/js/mobile-term-card.js` | Tarjeta de término móvil y vista expandida con carrusel híbrido de *senses* padre/hijo, imágenes por acepción, etiquetas heredadas, `dirtyFields` y sincronización espejo con Lute DB. |
-| `lute/static/js/pc-term-card.js` + `lute/static/css/pc_reader_overhaul.css` | Inspector de términos PC unificado Split/Single (`> 980px`), `Card mode`, modo Solo Texto (`\`), Mini-Player unificado Solo Texto/Podcast, video `16:9`, tooltip dual/hover, guardado manual, *senses* padre/hijo y atajos `Ctrl+S`/`?`/`A`/`\`. |
+| `lute/static/js/pc-term-card.js` + `lute/static/css/pc_reader_overhaul.css` | Inspector de términos PC unificado Split/Single (`> 980px`), `Card mode`, modo Solo Texto (`\`), Mini-Player unificado Solo Texto/Podcast, video `16:9`, overhaul PC del reproductor clásico (`audio_player.html` + `player.js`), tooltip dual/hover, guardado manual, *senses* padre/hijo y atajos `Ctrl+S`/`?`/`A`/`\`. |
 | `lute/ai/routes.py` + `lute/ai/service.py` | API y persistencia de Diccionario IA, *senses* combinados padre/hijo (`list`/`pref`/`create`/`regen`/`update`/`move`/`delete`/`restore`), imágenes por acepción, `term_sense_prefs` y cierre seguro SQLite (`_connect_db`). |
 | `lute/templates/read/reading_menu.html` | Menú lateral PC (`> 980px`) y hoja fija expandida móvil (`<= 980px`, `LuteReadingSheet`, switch `Glass blur`, acceso `AI & Audio Settings`, grab-handle de cierre y 3 subvistas). |
 | `lute/templates/media/import.html` + `media-import.js` + `lute/media/{routes,service,transcribe}.py` + `manifest.json` + `sw.js` | Importador multimedia (YouTube 2 pasos, `.srt`/`.vtt`, `% Known`, transcripción IA Gemini/Deepgram, Server Library, Upload y PWA `share_target`). |
@@ -39,6 +39,7 @@
 - En Home/Archive de PC, `#home-pc-toolbar-meta` abierto usa `z-index: 2002` y `.dt-button-collection` `2003`, con `div.dt-button-background` transparente.
 - `dict-tabs.js` persiste la pestaña activa (`ai` por defecto) y suprime el `do_lookup()` inicial sin término abierto para evitar el recuadro blanco roto.
 - `#lute-quick-tooltip` en PC mantiene gap de `6px`, `hideHoverTimer` (`220ms`) y guarda `isPointerInside()` en `renderFsSubtitle()` para poder hacer scroll sin cerrarse.
+- En `audio_player.html`, cualquier botón exclusivo de PC debe usar `.audio-pc-btn` + `.media-desktop-only` (nunca `.audio-button`, porque `Mantine_Dark.css` móvil fuerza `display: inline-flex !important` sobre `#audio-player-container .audio-button`); los popovers/tooltips frosted glass del reproductor clásico deben portalease a `document.body` para no caer dentro del *Backdrop Root* del contenedor padre.
 
 ## 4. Foco activo y próximas fases
 
