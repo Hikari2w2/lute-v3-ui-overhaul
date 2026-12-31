@@ -17,6 +17,7 @@
           <span class="current-time">0:00</span>
           <span class="duration">0:00</span>
         </div>
+        <div id="audio-pc-scrub-tooltip" class="audio-pc-scrub-tooltip media-desktop-only" aria-hidden="true">00:00</div>
       </div>
       <div class="audio-player-controls-container">
         <!-- <div class="skip-back-btn-container"> -->
@@ -54,6 +55,16 @@
         <button id="audio-mob-menu-btn" class="audio-button audio-mob-menu-btn" type="button" title="Book menu" aria-label="Book menu"></button>
       </div>
     </div>
+    <span class="audio-pc-sep audio-pc-sep-1 media-desktop-only" aria-hidden="true"></span>
+    <span class="audio-pc-sep audio-pc-sep-2 media-desktop-only" aria-hidden="true"></span>
+    <div id="audio-pc-vol-wrap" class="audio-pc-vol-wrap media-desktop-only">
+      <button id="audio-pc-mute-btn" class="audio-pc-btn audio-pc-mute-btn" type="button" title="Mute" aria-label="Mute"></button>
+      <input type="range" id="audio-pc-vol-slider" class="audio-pc-vol-slider" min="0" max="100" value="100" aria-label="Volume" />
+    </div>
+    <button id="audio-pc-settings-btn" class="audio-pc-btn audio-pc-settings-btn media-desktop-only" type="button" title="Audio settings" aria-label="Audio settings" aria-haspopup="true" aria-expanded="false"></button>
+    <span id="audio-pc-expand-sep" class="audio-pc-sep audio-pc-expand-sep media-desktop-only" aria-hidden="true"></span>
+    <button id="audio-pc-expand-btn" class="audio-pc-btn audio-pc-expand-btn media-desktop-only" type="button" title="Show side panels (\)" aria-label="Show side panels"></button>
     <button id="pin" class="audio-button"></button>
   </div>
+  <div id="audio-pc-settings-popover" class="audio-pc-settings-popover media-desktop-only" role="dialog" aria-label="Audio settings" aria-hidden="true"></div>
 </div>

@@ -27,9 +27,21 @@ const bookmarkPrevBtn = document.querySelector("#bkm-prev-btn");
 const bookmarkNextBtn = document.querySelector("#bkm-next-btn");
 const mobileMenuBtn = document.querySelector("#audio-mob-menu-btn");
 const menuSeekSelect = document.querySelector("#rm-audio-seek-select");
+const pcSettingsBtn = document.querySelector("#audio-pc-settings-btn");
+const pcSettingsPopover = document.querySelector("#audio-pc-settings-popover");
+const pcExpandBtn = document.querySelector("#audio-pc-expand-btn");
+const pcScrubTooltip = document.querySelector("#audio-pc-scrub-tooltip");
+const pcVolWrap = document.querySelector("#audio-pc-vol-wrap");
+const pcMuteBtn = document.querySelector("#audio-pc-mute-btn");
+const pcVolSlider = document.querySelector("#audio-pc-vol-slider");
+const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
 
 var bookmarksArray = [];
 let lastPlayTime = null;
+let lastNonZeroVolume = 100;
+let pcRestartArmed = false;
+let pcRestartArmTimer = null;
+let pcPopEls = null;
 let playerSticky = localStorage.getItem("player-sticky") ?? 0;
 // make player sticky on the bottom if option is set OR window width is tablet width
 if (playerSticky != 0 || mediaTablet.matches) readPaneContainer.classList.add("sticky-player");
@@ -40,10 +52,16 @@ const AUDIO_MOB_ICONS = {
   play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6,4 20,12 6,20"/></svg>',
   pause: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
   rewind: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  ff: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
   bookmarkOff: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   bookmarkOn: '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   prevBkm: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
   nextBkm: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+  gear: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  expandPanels: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M12 9l-3 3 3 3"/></svg>',
+  volOn: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+  volMute: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+  restart: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>',
   moreVert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>'
 };
 
@@ -89,6 +107,10 @@ if (rewindButton) {
   setMobSvg(rewindButton, AUDIO_MOB_ICONS.rewind);
   rewindButton.setAttribute("aria-label", "Rewind (hold to restart)");
 }
+if (ffButton) {
+  setMobSvg(ffButton, AUDIO_MOB_ICONS.ff);
+  ffButton.setAttribute("aria-label", "Forward");
+}
 if (bookmarkSaveDeleteBtn) {
   setMobSvg(bookmarkSaveDeleteBtn, AUDIO_MOB_ICONS.bookmarkOff);
   bookmarkSaveDeleteBtn.setAttribute("aria-label", "Toggle bookmark");
@@ -96,10 +118,26 @@ if (bookmarkSaveDeleteBtn) {
 if (bookmarkPrevBtn) {
   setMobSvg(bookmarkPrevBtn, AUDIO_MOB_ICONS.prevBkm);
   bookmarkPrevBtn.setAttribute("aria-label", "Previous bookmark");
+  if (!mobileAudioMQ.matches) bookmarkPrevBtn.title = "Previous bookmark ([)";
 }
 if (bookmarkNextBtn) {
   setMobSvg(bookmarkNextBtn, AUDIO_MOB_ICONS.nextBkm);
   bookmarkNextBtn.setAttribute("aria-label", "Next bookmark");
+  if (!mobileAudioMQ.matches) bookmarkNextBtn.title = "Next bookmark (])";
+}
+if (!mobileAudioMQ.matches) {
+  if (pcSettingsBtn) {
+    setMobSvg(pcSettingsBtn, AUDIO_MOB_ICONS.gear);
+    pcSettingsBtn.setAttribute("aria-label", "Audio settings");
+  }
+  if (pcExpandBtn) {
+    setMobSvg(pcExpandBtn, AUDIO_MOB_ICONS.expandPanels);
+    pcExpandBtn.setAttribute("aria-label", "Show side panels");
+  }
+  if (pcMuteBtn) {
+    setMobSvg(pcMuteBtn, AUDIO_MOB_ICONS.volOn);
+    pcMuteBtn.setAttribute("aria-label", "Mute");
+  }
 }
 if (mobileMenuBtn) {
   setMobSvg(mobileMenuBtn, AUDIO_MOB_ICONS.moreVert);
@@ -126,6 +164,8 @@ player.onloadedmetadata = function () {
   syncPlayVisual(false);
   changeVolume();
   resetPlaybackRate();
+  syncBookmarkNavState();
+  refreshPcPopoverTime();
 };
 
 function togglePlayPause() {
@@ -135,7 +175,21 @@ function togglePlayPause() {
     player.pause();
 }
 
+function formatPcTime(secs) {
+  const s = Math.max(0, Math.floor(Number(secs) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) {
+    return `${h}:${m < 10 ? "0" : ""}${m}:${r < 10 ? "0" : ""}${r}`;
+  }
+  return `${m < 10 ? "0" : ""}${m}:${r < 10 ? "0" : ""}${r}`;
+}
+
 function timeToDisplayString(secs) {
+  if (!mobileAudioMQ.matches) {
+    return formatPcTime(secs);
+  }
   const minutes = Math.floor(secs / 60);
   const seconds = (secs % 60).toFixed(1);
   const m = minutes < 10 ? `0${minutes}` : `${minutes}`;
@@ -188,6 +242,9 @@ player.addEventListener("timeupdate", function () {
 
   if (bookmarksArray.includes(Number(timeline.value))) toggleBookmarkIcon("on");
   else toggleBookmarkIcon("off");
+
+  syncBookmarkNavState();
+  refreshPcPopoverTime();
 });
 
 timeline.addEventListener("input", updateCurrentTime);
@@ -239,8 +296,11 @@ function start_player_post_loop() {
  */
 
 function changeVolume() {
-  player.volume = volumeLine.value / 100;
-  volumeLine.style.backgroundSize = `${volumeLine.value}% 100%`;
+  const val = Number(volumeLine.value) || 0;
+  player.volume = val / 100;
+  volumeLine.style.backgroundSize = `${val}% 100%`;
+  if (val > 0) lastNonZeroVolume = val;
+  syncPcVolumeUI(val);
 }
 
 volumeLine.addEventListener("input", changeVolume);
@@ -250,7 +310,11 @@ volumeLine.addEventListener("input", changeVolume);
  * Rewind, ff.
  */
 
-const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
+function syncPcSeekTitles() {
+  if (mobileAudioMQ.matches) return;
+  if (rewindButton) rewindButton.title = `Rewind ${jumpTimeBy}s (J)`;
+  if (ffButton) ffButton.title = `Forward ${jumpTimeBy}s (L)`;
+}
 
 function syncSeekStepValue(val, sourceEl) {
   const strVal = String(val);
@@ -263,7 +327,11 @@ function syncSeekStepValue(val, sourceEl) {
   if (rewindAmountOption) {
     jumpTimeBy = Number(rewindAmountOption.value) || 5;
   }
+  syncPcSeekTitles();
+  syncPcStepPills();
 }
+
+syncPcSeekTitles();
 
 if (rewindAmountOption) {
   if (menuSeekSelect) menuSeekSelect.value = rewindAmountOption.value;
@@ -358,6 +426,9 @@ function syncPlaybackRateUI(rate) {
   if (mobileSpeedBtn) {
     mobileSpeedBtn.textContent = label + "x";
     mobileSpeedBtn.classList.toggle("is-active", Math.abs(rate - 1.0) > 0.01);
+  }
+  if (pcPopEls && pcPopEls.rateReset) {
+    pcPopEls.rateReset.textContent = label + "x";
   }
 }
 
@@ -484,6 +555,7 @@ function addBookmark(t) {
   });
 
   toggleBookmarkIcon("on");
+  syncBookmarkNavState();
 }
 
 
@@ -513,6 +585,7 @@ function deleteBookmark(t) {
   bookmarksArray.splice(ind, 1);
 
   toggleBookmarkIcon("off");
+  syncBookmarkNavState();
   // _update_bookmarks_control();
   // post_player_data();
   // console.log(`post-delete, have ${bookmarksArray}`);
@@ -574,7 +647,401 @@ function jumpToBookmark(oper) {
   timeline.value = m;
   lastPlayTime = m;
   updateCurrentTime();
+  toggleBookmarkIcon("on");
+  syncBookmarkNavState();
   post_player_data();
+}
+
+function syncBookmarkNavState() {
+  if (mobileAudioMQ.matches) return;
+  const cur = Number(lastPlayTime != null ? lastPlayTime : timeline ? timeline.value : 0);
+  const hasPrev = bookmarksArray.some((d) => Number(d) < cur - 0.05);
+  const hasNext = bookmarksArray.some((d) => Number(d) > cur + 0.05);
+  if (bookmarkPrevBtn) bookmarkPrevBtn.classList.toggle("is-muted-disabled", !hasPrev);
+  if (bookmarkNextBtn) bookmarkNextBtn.classList.toggle("is-muted-disabled", !hasNext);
+  if (pcSettingsPopover && pcSettingsPopover.classList.contains("is-open")) {
+    renderPcPopoverBookmarks();
+  }
+}
+
+/* ****************************
+ * PC Classic Audio Settings Popover & Helpers (> 980px)
+ */
+
+function syncPcVolumeUI(val) {
+  if (mobileAudioMQ.matches) return;
+  const v = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+  if (pcVolSlider) {
+    if (document.activeElement !== pcVolSlider) {
+      pcVolSlider.value = String(v);
+    }
+    pcVolSlider.style.setProperty("--pc-vol-pct", v + "%");
+    pcVolSlider.title = "Volume " + v + "%";
+  }
+  if (pcMuteBtn) {
+    setMobSvg(pcMuteBtn, v <= 0 ? AUDIO_MOB_ICONS.volMute : AUDIO_MOB_ICONS.volOn);
+    pcMuteBtn.setAttribute("aria-label", v <= 0 ? "Unmute" : "Mute");
+    pcMuteBtn.title = v <= 0 ? "Unmute" : "Mute (" + v + "%)";
+  }
+}
+
+function positionPcSettingsPopover() {
+  if (!pcSettingsPopover || !pcSettingsBtn) return;
+  const btnRect = pcSettingsBtn.getBoundingClientRect();
+  if (!btnRect.width && !btnRect.height) return;
+  const bottom = Math.max(12, Math.round(window.innerHeight - btnRect.top + 10));
+  const right = Math.max(12, Math.min(window.innerWidth - 304, Math.round(window.innerWidth - btnRect.right)));
+  pcSettingsPopover.style.bottom = bottom + "px";
+  pcSettingsPopover.style.right = right + "px";
+}
+
+function syncPcStepPills() {
+  if (!pcPopEls || !pcPopEls.stepBtns) return;
+  const cur = String(jumpTimeBy || 5);
+  pcPopEls.stepBtns.forEach((btn) => {
+    btn.classList.toggle("is-active", btn.getAttribute("data-pc-step") === cur);
+  });
+}
+
+function refreshPcPopoverTime() {
+  if (!pcPopEls || !pcPopEls.timeEl) return;
+  pcPopEls.timeEl.textContent = formatPcTime(timeline ? timeline.value : 0);
+}
+
+function disarmPcRestart() {
+  pcRestartArmed = false;
+  if (pcRestartArmTimer) {
+    clearTimeout(pcRestartArmTimer);
+    pcRestartArmTimer = null;
+  }
+  if (pcPopEls && pcPopEls.restartBtn && pcPopEls.restartLabel) {
+    pcPopEls.restartBtn.classList.remove("is-armed");
+    pcPopEls.restartLabel.textContent = "Restart to 0:00";
+  }
+}
+
+function renderPcPopoverBookmarks() {
+  if (!pcPopEls || !pcPopEls.bkmList || !pcPopEls.bkmCount) return;
+  const sorted = bookmarksArray.slice().map(Number).filter(isFinite).sort((a, b) => a - b);
+  pcPopEls.bkmCount.textContent = String(sorted.length);
+  const cur = Number(timeline ? timeline.value : 0);
+  pcPopEls.bkmList.innerHTML = "";
+  if (sorted.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "audio-pc-pop-empty";
+    empty.textContent = "No saved bookmarks yet.";
+    pcPopEls.bkmList.appendChild(empty);
+    return;
+  }
+  sorted.forEach((t) => {
+    const row = document.createElement("div");
+    row.className = "audio-pc-bkm-row" + (Math.abs(t - cur) <= 0.6 ? " is-current" : "");
+    const left = document.createElement("button");
+    left.type = "button";
+    left.className = "audio-pc-bkm-jump";
+    left.innerHTML = '<span class="audio-pc-bkm-dot" aria-hidden="true"></span><span>' + formatPcTime(t) + "</span>";
+    left.addEventListener("click", function (e) {
+      e.stopPropagation();
+      timeline.value = t;
+      lastPlayTime = t;
+      updateCurrentTime();
+      toggleBookmarkIcon("on");
+      syncBookmarkNavState();
+      refreshPcPopoverTime();
+      post_player_data();
+    });
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "audio-pc-bkm-del";
+    del.setAttribute("aria-label", "Delete bookmark " + formatPcTime(t));
+    del.title = "Delete bookmark";
+    del.textContent = "×";
+    del.addEventListener("click", function (e) {
+      e.stopPropagation();
+      deleteBookmark(t);
+      _update_bookmarks_control();
+      post_player_data();
+    });
+
+    row.appendChild(left);
+    row.appendChild(del);
+    pcPopEls.bkmList.appendChild(row);
+  });
+}
+
+function closePcSettingsPopover() {
+  if (!pcSettingsPopover) return;
+  pcSettingsPopover.classList.remove("is-open");
+  pcSettingsPopover.setAttribute("aria-hidden", "true");
+  if (pcSettingsBtn) {
+    pcSettingsBtn.classList.remove("is-active");
+    pcSettingsBtn.setAttribute("aria-expanded", "false");
+  }
+  disarmPcRestart();
+}
+
+function buildPcSettingsPopoverOnce() {
+  if (!pcSettingsPopover || pcPopEls) return;
+  // Portal to document.body so Chromium never traps backdrop-filter inside a parent backdrop root
+  if (pcSettingsPopover.parentElement !== document.body) {
+    document.body.appendChild(pcSettingsPopover);
+  }
+  const steps = [3, 5, 10, 30, 60];
+  pcSettingsPopover.innerHTML =
+    '<div class="audio-pc-pop-hdr">' +
+      '<span class="audio-pc-pop-title">Audio settings</span>' +
+      '<span class="audio-pc-pop-time" id="audio-pc-pop-time">00:00</span>' +
+    "</div>" +
+    '<div class="audio-pc-pop-sec">' +
+      '<div class="audio-pc-pop-label">Seek step</div>' +
+      '<div class="audio-pc-seg-row">' +
+        steps.map((s) => `<button type="button" class="audio-pc-seg-btn" data-pc-step="${s}">${s}s</button>`).join("") +
+      "</div>" +
+    "</div>" +
+    '<div class="audio-pc-pop-row-between">' +
+      '<span class="audio-pc-pop-label">Fine speed</span>' +
+      '<div class="audio-pc-rate-row">' +
+        '<button type="button" class="audio-pc-mini-btn" id="audio-pc-rate-dec" aria-label="Decrease speed">−</button>' +
+        '<button type="button" class="audio-pc-rate-reset" id="audio-pc-rate-reset" title="Reset speed to 1.0x">1.0x</button>' +
+        '<button type="button" class="audio-pc-mini-btn" id="audio-pc-rate-inc" aria-label="Increase speed">+</button>' +
+      "</div>" +
+    "</div>" +
+    '<button type="button" class="audio-pc-restart-btn" id="audio-pc-restart-btn">' +
+      AUDIO_MOB_ICONS.restart +
+      '<span id="audio-pc-restart-label">Restart to 0:00</span>' +
+    "</button>" +
+    '<div class="audio-pc-pop-sec audio-pc-pop-bkm-sec">' +
+      '<div class="audio-pc-pop-row-between">' +
+        '<span class="audio-pc-pop-label">Saved bookmarks (<span id="audio-pc-bkm-count">0</span>)</span>' +
+      "</div>" +
+      '<div class="audio-pc-pop-bkm-list" id="audio-pc-pop-bkm-list"></div>' +
+    "</div>";
+
+  pcPopEls = {
+    timeEl: pcSettingsPopover.querySelector("#audio-pc-pop-time"),
+    stepBtns: Array.from(pcSettingsPopover.querySelectorAll("[data-pc-step]")),
+    rateDec: pcSettingsPopover.querySelector("#audio-pc-rate-dec"),
+    rateReset: pcSettingsPopover.querySelector("#audio-pc-rate-reset"),
+    rateInc: pcSettingsPopover.querySelector("#audio-pc-rate-inc"),
+    restartBtn: pcSettingsPopover.querySelector("#audio-pc-restart-btn"),
+    restartLabel: pcSettingsPopover.querySelector("#audio-pc-restart-label"),
+    bkmCount: pcSettingsPopover.querySelector("#audio-pc-bkm-count"),
+    bkmList: pcSettingsPopover.querySelector("#audio-pc-pop-bkm-list")
+  };
+
+  pcSettingsPopover.addEventListener("click", function (e) {
+    e.stopPropagation();
+  });
+
+  pcPopEls.stepBtns.forEach((btn) => {
+    btn.addEventListener("click", function () {
+      const val = btn.getAttribute("data-pc-step");
+      syncSeekStepValue(val, null);
+      triggerAudioPop(btn);
+    });
+  });
+
+  if (pcPopEls.rateDec) {
+    pcPopEls.rateDec.addEventListener("click", function () {
+      setPlaybackRateDelta(-0.1);
+      triggerAudioPop(pcPopEls.rateDec);
+    });
+  }
+  if (pcPopEls.rateInc) {
+    pcPopEls.rateInc.addEventListener("click", function () {
+      setPlaybackRateDelta(0.1);
+      triggerAudioPop(pcPopEls.rateInc);
+    });
+  }
+  if (pcPopEls.rateReset) {
+    pcPopEls.rateReset.addEventListener("click", function () {
+      resetPlaybackRate();
+      triggerAudioPop(pcPopEls.rateReset);
+    });
+  }
+
+  if (pcPopEls.restartBtn) {
+    pcPopEls.restartBtn.addEventListener("click", function () {
+      if (!pcRestartArmed) {
+        pcRestartArmed = true;
+        pcPopEls.restartBtn.classList.add("is-armed");
+        if (pcPopEls.restartLabel) pcPopEls.restartLabel.textContent = "Click again to confirm 0:00";
+        if (pcRestartArmTimer) clearTimeout(pcRestartArmTimer);
+        pcRestartArmTimer = setTimeout(disarmPcRestart, 3000);
+        return;
+      }
+      disarmPcRestart();
+      player.currentTime = 0;
+      timeline.value = 0;
+      lastPlayTime = 0;
+      updateCurrentTime();
+      refreshPcPopoverTime();
+      syncBookmarkNavState();
+      post_player_data();
+      triggerAudioPop(pcPopEls.restartBtn);
+    });
+  }
+
+  syncPcStepPills();
+  syncPcVolumeUI(volumeLine ? volumeLine.value : 100);
+  syncPlaybackRateUI(player.playbackRate || 1.0);
+  refreshPcPopoverTime();
+  renderPcPopoverBookmarks();
+}
+
+if (pcSettingsBtn && pcSettingsPopover) {
+  if (!mobileAudioMQ.matches) {
+    buildPcSettingsPopoverOnce();
+  }
+  pcSettingsBtn.addEventListener("click", function (e) {
+    if (mobileAudioMQ.matches) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const opening = !pcSettingsPopover.classList.contains("is-open");
+    triggerAudioPop(pcSettingsBtn);
+    if (opening) {
+      buildPcSettingsPopoverOnce();
+      disarmPcRestart();
+      syncPcStepPills();
+      syncPcVolumeUI(volumeLine ? volumeLine.value : 100);
+      syncPlaybackRateUI(player.playbackRate || 1.0);
+      refreshPcPopoverTime();
+      renderPcPopoverBookmarks();
+      positionPcSettingsPopover();
+      pcSettingsPopover.classList.add("is-open");
+      pcSettingsPopover.setAttribute("aria-hidden", "false");
+      pcSettingsBtn.classList.add("is-active");
+      pcSettingsBtn.setAttribute("aria-expanded", "true");
+    } else {
+      closePcSettingsPopover();
+    }
+  });
+
+  window.addEventListener("resize", function () {
+    if (pcSettingsPopover.classList.contains("is-open")) {
+      positionPcSettingsPopover();
+    }
+  }, { passive: true });
+
+  document.addEventListener("click", function (e) {
+    if (!pcSettingsPopover.classList.contains("is-open")) return;
+    if (pcSettingsPopover.contains(e.target) || pcSettingsBtn.contains(e.target)) return;
+    closePcSettingsPopover();
+  });
+
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      if (pcSettingsPopover.classList.contains("is-open")) {
+        closePcSettingsPopover();
+      }
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-pc-panels-hidden"]
+    });
+  }
+}
+
+if (pcExpandBtn) {
+  pcExpandBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerAudioPop(pcExpandBtn);
+    if (window.LutePcTermCard && typeof window.LutePcTermCard.togglePanelsHidden === "function") {
+      window.LutePcTermCard.togglePanelsHidden();
+    } else {
+      const hdrToggle = document.getElementById("pc-hdr-panels-toggle-btn");
+      if (hdrToggle) hdrToggle.click();
+    }
+  });
+}
+
+if (pcVolSlider) {
+  pcVolSlider.addEventListener("input", function () {
+    const v = Number(pcVolSlider.value) || 0;
+    if (volumeLine) volumeLine.value = String(v);
+    changeVolume();
+  });
+  pcVolSlider.addEventListener("pointerdown", function () {
+    if (pcVolWrap) pcVolWrap.classList.add("is-dragging");
+  });
+  const endVolDrag = function () {
+    if (pcVolWrap) pcVolWrap.classList.remove("is-dragging");
+  };
+  window.addEventListener("pointerup", endVolDrag, { passive: true });
+  window.addEventListener("pointercancel", endVolDrag, { passive: true });
+}
+
+if (pcMuteBtn) {
+  pcMuteBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const cur = Number(volumeLine ? volumeLine.value : 100) || 0;
+    const next = cur > 0 ? 0 : (lastNonZeroVolume > 0 ? lastNonZeroVolume : 100);
+    if (volumeLine) volumeLine.value = String(next);
+    changeVolume();
+    triggerAudioPop(pcMuteBtn);
+  });
+}
+
+if (timeline && pcScrubTooltip) {
+  if (!mobileAudioMQ.matches && pcScrubTooltip.parentElement !== document.body) {
+    document.body.appendChild(pcScrubTooltip);
+  }
+  timeline.addEventListener("pointermove", function (e) {
+    if (mobileAudioMQ.matches || e.pointerType !== "mouse") return;
+    if (pcScrubTooltip.parentElement !== document.body) {
+      document.body.appendChild(pcScrubTooltip);
+    }
+    const dur = Number(player.duration) || 0;
+    if (dur <= 0 || !isFinite(dur)) return;
+    const rect = timeline.getBoundingClientRect();
+    if (rect.width <= 12) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 6) / (rect.width - 12)));
+    pcScrubTooltip.textContent = formatPcTime(ratio * dur);
+    pcScrubTooltip.style.left = Math.max(28, Math.min(window.innerWidth - 28, Math.round(rect.left + 6 + ratio * (rect.width - 12)))) + "px";
+    pcScrubTooltip.style.bottom = Math.max(12, Math.round(window.innerHeight - rect.top + 10)) + "px";
+    pcScrubTooltip.classList.add("is-visible");
+  });
+  timeline.addEventListener("pointerleave", function () {
+    pcScrubTooltip.classList.remove("is-visible");
+  });
+  timeline.addEventListener("pointerdown", function () {
+    pcScrubTooltip.classList.remove("is-visible");
+  });
+}
+
+function handleAudioMQChange() {
+  if (durationElement && isFinite(player.duration) && player.duration > 0) {
+    durationElement.textContent = timeToDisplayString(player.duration);
+  }
+  if (currentTimeElement && timeline) {
+    currentTimeElement.textContent = timeToDisplayString(timeline.value);
+  }
+  syncPcSeekTitles();
+  if (mobileAudioMQ.matches) {
+    closePcSettingsPopover();
+    if (pcScrubTooltip) pcScrubTooltip.classList.remove("is-visible");
+    if (bookmarkPrevBtn) bookmarkPrevBtn.classList.remove("is-muted-disabled");
+    if (bookmarkNextBtn) bookmarkNextBtn.classList.remove("is-muted-disabled");
+  } else {
+    if (pcSettingsBtn) setMobSvg(pcSettingsBtn, AUDIO_MOB_ICONS.gear);
+    if (pcExpandBtn) setMobSvg(pcExpandBtn, AUDIO_MOB_ICONS.expandPanels);
+    if (pcMuteBtn) syncPcVolumeUI(volumeLine ? volumeLine.value : 100);
+    if (bookmarkPrevBtn) bookmarkPrevBtn.title = "Previous bookmark ([)";
+    if (bookmarkNextBtn) bookmarkNextBtn.title = "Next bookmark (])";
+    buildPcSettingsPopoverOnce();
+    if (pcScrubTooltip && pcScrubTooltip.parentElement !== document.body) {
+      document.body.appendChild(pcScrubTooltip);
+    }
+    syncBookmarkNavState();
+  }
+}
+
+if (typeof mobileAudioMQ.addEventListener === "function") {
+  mobileAudioMQ.addEventListener("change", handleAudioMQChange);
+} else if (typeof mobileAudioMQ.addListener === "function") {
+  mobileAudioMQ.addListener(handleAudioMQChange);
 }
 
 
@@ -597,9 +1064,39 @@ window.addEventListener("keydown", function (e) {
   if (window.LutePcTermCard && typeof window.LutePcTermCard.isAnyModalOpen === "function" && window.LutePcTermCard.isAnyModalOpen()) {
     return;
   }
+  if (e.code === "Escape" && pcSettingsPopover && pcSettingsPopover.classList.contains("is-open")) {
+    e.preventDefault();
+    e.stopPropagation();
+    closePcSettingsPopover();
+    return;
+  }
   if (e.code == "Space") {
     e.preventDefault();
     togglePlayPause();
+    return;
+  }
+  if (window.innerWidth > 980 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    const hk = (typeof window.LUTE_USER_HOTKEYS === "object" && window.LUTE_USER_HOTKEYS) ? window.LUTE_USER_HOTKEYS : {};
+    const bound = Object.values(hk).includes(e.code);
+    if (!bound) {
+      if (e.code === "KeyJ") {
+        e.preventDefault();
+        triggerAudioPop(rewindButton);
+        player.currentTime = Math.max(0, player.currentTime - jumpTimeBy);
+      } else if (e.code === "KeyL") {
+        e.preventDefault();
+        triggerAudioPop(ffButton);
+        player.currentTime = Math.min(isFinite(player.duration) && player.duration > 0 ? player.duration : Infinity, player.currentTime + jumpTimeBy);
+      } else if (e.code === "BracketLeft") {
+        e.preventDefault();
+        triggerAudioPop(bookmarkPrevBtn);
+        jumpToBookmark("prev");
+      } else if (e.code === "BracketRight") {
+        e.preventDefault();
+        triggerAudioPop(bookmarkNextBtn);
+        jumpToBookmark("next");
+      }
+    }
   }
 });
 
@@ -635,8 +1132,23 @@ resizeObserver.observe(readPaneLeft);
       } else {
         document.documentElement.style.removeProperty("--audio-mob-dock-h");
       }
+      document.documentElement.style.removeProperty("--pc-classic-audio-h");
     } else {
       document.documentElement.style.removeProperty("--audio-mob-dock-h");
+      if (
+        document.body.classList.contains("has-classic-audio") &&
+        !document.body.classList.contains("has-media-book")
+      ) {
+        const disp = window.getComputedStyle(playerContainer).display;
+        const h = disp !== "none" ? Math.ceil(playerContainer.getBoundingClientRect().height) : 0;
+        if (h > 0) {
+          document.documentElement.style.setProperty("--pc-classic-audio-h", h + "px");
+        } else {
+          document.documentElement.style.removeProperty("--pc-classic-audio-h");
+        }
+      } else {
+        document.documentElement.style.removeProperty("--pc-classic-audio-h");
+      }
     }
   }
 

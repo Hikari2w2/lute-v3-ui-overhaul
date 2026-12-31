@@ -7074,6 +7074,7 @@
     const modal = ensureShortcutsModal();
     const hk = (typeof window.LUTE_USER_HOTKEYS === "object" && window.LUTE_USER_HOTKEYS) ? window.LUTE_USER_HOTKEYS : {};
     const isMedia = document.body.classList.contains("has-media-book");
+    const isClassicAudio = !isMedia && document.body.classList.contains("has-classic-audio");
 
     const row = function (keys, label) {
       const kHtml = keys.map(function (k) { return "<kbd>" + escHtml(k) + "</kbd>"; }).join(" ");
@@ -7094,7 +7095,14 @@
           row(["F"], "Toggle Fullscreen") +
           row(["C"], "Toggle Fullscreen CC") +
         "</div>"
-      : "";
+      : (isClassicAudio
+          ? '<div class="pc-sc-col">' +
+              '<div class="pc-modal-sec-title">Audiobook Controls</div>' +
+              row(["Space"], "Play / Pause") +
+              row(["J", "L"], "Rewind / Forward skip") +
+              row(["[", "]"], "Previous / Next bookmark") +
+            "</div>"
+          : "");
 
     modal.innerHTML =
       '<div class="pc-modal-card pc-sc-modal-card">' +
