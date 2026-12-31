@@ -979,8 +979,18 @@
 
   focusChk.addEventListener("change", () => {
     const book_id = $('#book_id').val();
-    readPaneContainer.classList.toggle("focus-mode-active");
-    localStorage.setItem(`focusMode-book${book_id}`, `${focusChk.checked}`)
+    const runToggle = () => {
+      readPaneContainer.classList.toggle("focus-mode-active");
+      localStorage.setItem(`focusMode-book${book_id}`, `${focusChk.checked}`);
+      if (typeof window.LutePcSyncColumns === "function") {
+        window.LutePcSyncColumns();
+      }
+    };
+    if (window.LutePcPreserveScrollAround && typeof window.LutePcPreserveScrollAround === "function") {
+      window.LutePcPreserveScrollAround(runToggle);
+    } else {
+      runToggle();
+    }
   })
 
   tap_sets_statusChk.addEventListener("change", () => {
@@ -1134,6 +1144,9 @@
       if (focusVal === "true") {
         readPaneContainer.classList.add("focus-mode-active");
         focusChk.checked = true;
+        if (typeof window.LutePcSyncColumns === "function") {
+          window.LutePcSyncColumns();
+        }
       }
     }
 

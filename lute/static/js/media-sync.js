@@ -296,7 +296,10 @@
     tsMode: readPref('lute_media_ts_mode', 'column'),
     flowMode: readPref('lute_media_flow_mode', 'lines'),
     textWidth: readPref('lute_media_text_width', 'full'),
-    textAlign: readPref('lute_media_text_align', 'left'),
+    textAlign: (function () {
+      var rawAlign = readPref('lute_media_text_align', 'left');
+      return (rawAlign === 'center' || rawAlign === 'right' || rawAlign === 'justify') ? rawAlign : 'left';
+    })(),
     textOffset: clampedOffset,
     cueGap: clampedGap,
     speed: parsedSpeed,
@@ -4129,7 +4132,7 @@
       theText.setAttribute('data-word-color', activeWColor);
 
       theText.classList.toggle('media-text-compact', prefs.textWidth === 'compact');
-      theText.classList.remove('media-text-align-left', 'media-text-align-center', 'media-text-align-right');
+      theText.classList.remove('media-text-align-left', 'media-text-align-center', 'media-text-align-right', 'media-text-align-justify');
       theText.classList.add('media-text-align-' + prefs.textAlign);
       theText.style.setProperty('--media-cue-gap', prefs.cueGap + 'px');
       theText.style.setProperty('--media-text-offset', prefs.textOffset + 'px');
@@ -5302,6 +5305,9 @@
       try {
         localStorage.setItem('focusMode-book' + bookId, 'false');
       } catch (e) {}
+      if (typeof window.LutePcSyncColumns === 'function') {
+        window.LutePcSyncColumns();
+      }
     }
   }
 
@@ -5312,6 +5318,9 @@
     document.body.classList.toggle('has-media-video', !audioOnlyInit);
     if (rightPane) rightPane.classList.add('has-media-panel');
     ensurePlayerVisibleOverFocusMode();
+    if (typeof window.LutePcSyncColumns === 'function') {
+      window.LutePcSyncColumns();
+    }
     applyTooltipScale(prefs.tooltipScale);
 
     initStaticIcons();
@@ -7655,17 +7664,20 @@
         }
         var alignBtn = e.target.closest('[data-media-align]');
         if (alignBtn) {
-          prefs.textAlign = alignBtn.getAttribute('data-media-align');
-          writePref('lute_media_text_align', prefs.textAlign);
-          applyCustomization();
+          var nextAlign = alignBtn.getAttribute('data-media-align');
+          if (nextAlign === 'left' || nextAlign === 'center' || nextAlign === 'right' || nextAlign === 'justify') {
+            prefs.textAlign = nextAlign;
+            writePref('lute_media_text_align', prefs.textAlign);
+            applyCustomization();
+          }
         }
       });
 
       var heightRange = document.getElementById('media-height-range');
       if (heightRange) {
         heightRange.addEventListener('input', function () {
-          prefs.videoHeight = Math.max(150, Math.min(520, parseInt(heightRange.value, 10) || 220));
-          writePref('lute_media_video_height', prefs.videoHeight);
+          prefs.videoHeight = Math.max(140, Math.min(560, parseInt(heightRange.value, 10) || 220));
+          writePref('lute_media_video_height_169', prefs.videoHeight);
           applyCustomization();
         });
       }
