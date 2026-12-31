@@ -24,7 +24,7 @@
 
 - **Reproductor:** `lute_media_speed`, `lute_media_skip_sec`, `lute_media_skip_mode` (`'sentence' | 'seconds'`), `lute_media_mob_dock_order`, `lute_media_overlay_hide_ms`, `lute_media_autopause`, `lute_media_podcast_mode`, `lute_media_podcast_pos`, `lute_media_cc_enabled`, `lute_media_autoscroll`, `lute_media_autoscroll_pause_ms`, `lute_media_video_pos`, `lute_media_panel_mode`, `lute_media_ts_mode`, `lute_media_flow_mode`, `lute_media_highlight_mode`, `lute_media_word_hl_style`, `lute_media_word_hl_color`, `lute_media_progress_<bookId>`.
 - **Fullscreen y popups:** `lute_media_fs_sub_size`, `lute_media_fs_sub_pos`, `lute_media_fs_hide_colors`, `lute_media_fs_page_mode`, `lute_media_fs_lookup_rect` (PC), `lute_media_fs_lookup_mobile_w` (móvil), `lute_mobile_fs_translation_h` (alto `#translation` compacto).
-- **PC Tooltip, Diccionario y Rendimiento:** `lute_media_hover_autopause`, `lute_quick_tooltip_scale`, `lute_active_dict_tab`, `lute_pc_dict_layout_compact`, `lute_pc_dict_layout_tall`, `lute_pc_panel_style`, `lute_pc_panels_hidden`, `lute_pc_tooltip_mode`, `lute_pc_dual_sync`, `lute_pc_tooltip_statuses`, `lute_media_video_height_169`, `lute_mobile_blur` (`"1"` por defecto / `"0"` aplica `html.lute-no-blur`), `lute_reader_window_font`, `lute_reader_window_pad_x`, `lute_mobile_topbar_mode` (`compact` | `overlay` | `collapsible`), `lute_mobile_video_width` (`55–100`), `lute_media_sub_spoiler`.
+- **PC Tooltip, Diccionario y Rendimiento:** `lute_media_hover_autopause`, `lute_quick_tooltip_scale`, `lute_active_dict_tab`, `lute_pc_dict_layout_compact`, `lute_pc_dict_layout_tall`, `lute_pc_panel_style`, `lute_pc_panels_hidden`, `lute_pc_mini_pos`, `lute_pc_tooltip_mode`, `lute_pc_dual_sync`, `lute_pc_tooltip_statuses`, `lute_media_video_height_169`, `lute_mobile_blur` (`"1"` por defecto / `"0"` aplica `html.lute-no-blur`), `lute_reader_window_font`, `lute_reader_window_pad_x`, `lute_mobile_topbar_mode` (`compact` | `overlay` | `collapsible`), `lute_mobile_video_width` (`55–100`), `lute_media_sub_spoiler`.
 
 ## 3. Trampas técnicas activas (no obvias)
 
@@ -40,6 +40,7 @@
 - `dict-tabs.js` persiste la pestaña activa (`ai` por defecto) y suprime el `do_lookup()` inicial sin término abierto para evitar el recuadro blanco roto.
 - `#lute-quick-tooltip` en PC mantiene gap de `6px`, `hideHoverTimer` (`220ms`) y guarda `isPointerInside()` en `renderFsSubtitle()` para poder hacer scroll sin cerrarse.
 - En `audio_player.html`, cualquier botón exclusivo de PC debe usar `.audio-pc-btn` + `.media-desktop-only` (nunca `.audio-button`, porque `Mantine_Dark.css` móvil fuerza `display: inline-flex !important` sobre `#audio-player-container .audio-button`); los popovers/tooltips frosted glass del reproductor clásico deben portalease a `document.body` para no caer dentro del *Backdrop Root* del contenedor padre.
+- En el deslizamiento GPU FLIP de los mini-players PC (`#media-podcast-bar.pc-mp-unified`, `#pc-mini-player`, `#audio-player-container`), toda regla `animation` o `transition` sobre sus nodos raíz debe acotarse a `:not(.is-pc-flipping)` y sus `transform` base no deben llevar `!important` para no bloquear WAAPI.
 
 ## 4. Foco activo y próximas fases
 

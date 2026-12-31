@@ -30,6 +30,7 @@ const menuSeekSelect = document.querySelector("#rm-audio-seek-select");
 const pcSettingsBtn = document.querySelector("#audio-pc-settings-btn");
 const pcSettingsPopover = document.querySelector("#audio-pc-settings-popover");
 const pcExpandBtn = document.querySelector("#audio-pc-expand-btn");
+const pcPosBtn = document.querySelector("#audio-pc-pos-btn");
 const pcScrubTooltip = document.querySelector("#audio-pc-scrub-tooltip");
 const pcVolWrap = document.querySelector("#audio-pc-vol-wrap");
 const pcMuteBtn = document.querySelector("#audio-pc-mute-btn");
@@ -42,6 +43,7 @@ let lastNonZeroVolume = 100;
 let pcRestartArmed = false;
 let pcRestartArmTimer = null;
 let pcPopEls = null;
+let pendingClassicFlipRect = null;
 let playerSticky = localStorage.getItem("player-sticky") ?? 0;
 // make player sticky on the bottom if option is set OR window width is tablet width
 if (playerSticky != 0 || mediaTablet.matches) readPaneContainer.classList.add("sticky-player");
@@ -62,6 +64,8 @@ const AUDIO_MOB_ICONS = {
   volOn: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
   volMute: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
   restart: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>',
+  dockLeft: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="5" x2="4" y2="19"/><polyline points="14 7 9 12 14 17"/><line x1="9" y1="12" x2="20" y2="12"/></svg>',
+  dockRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="5" x2="20" y2="19"/><polyline points="10 7 15 12 10 17"/><line x1="4" y1="12" x2="15" y2="12"/></svg>',
   moreVert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>'
 };
 
@@ -138,6 +142,7 @@ if (!mobileAudioMQ.matches) {
     setMobSvg(pcMuteBtn, AUDIO_MOB_ICONS.volOn);
     pcMuteBtn.setAttribute("aria-label", "Mute");
   }
+  syncPcMiniPosBtnUI();
 }
 if (mobileMenuBtn) {
   setMobSvg(mobileMenuBtn, AUDIO_MOB_ICONS.moreVert);
@@ -685,6 +690,82 @@ function syncPcVolumeUI(val) {
   }
 }
 
+function isClassicAudioVisibleForFlip() {
+  if (mobileAudioMQ.matches || !playerContainer) return null;
+  if (!document.body.classList.contains("has-classic-audio")) return null;
+  const cs = window.getComputedStyle(playerContainer);
+  if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return null;
+  const r = playerContainer.getBoundingClientRect();
+  return (r.width > 40 && r.height > 20) ? r : null;
+}
+
+function runClassicAudioFlip(fromRect) {
+  if (mobileAudioMQ.matches || !playerContainer || !fromRect) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (typeof playerContainer.animate !== "function") return;
+  if (playerContainer._pcFlipAnim) {
+    try { playerContainer._pcFlipAnim.cancel(); } catch (err) {}
+    playerContainer._pcFlipAnim = null;
+  }
+  playerContainer.classList.add("is-pc-flipping");
+  void playerContainer.offsetWidth;
+  const toRect = playerContainer.getBoundingClientRect();
+  const cleanup = function () {
+    playerContainer.classList.remove("is-pc-flipping");
+    playerContainer._pcFlipAnim = null;
+  };
+  if (toRect.width <= 40 || toRect.height <= 20) {
+    cleanup();
+    return;
+  }
+  const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
+  const dy = (fromRect.top + fromRect.height / 2) - (toRect.top + toRect.height / 2);
+  if (Math.hypot(dx, dy) < 4) {
+    cleanup();
+    return;
+  }
+  const baseT = window.getComputedStyle(playerContainer).transform;
+  const hasBase = baseT && baseT !== "none";
+  const startT = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) ${hasBase ? baseT + " " : ""}scale(0.96)`;
+  const endT = `${hasBase ? baseT : "translate3d(0, 0, 0)"} scale(1)`;
+  try {
+    const anim = playerContainer.animate(
+      [{ transform: startT }, { transform: endT }],
+      { duration: 310, easing: "cubic-bezier(0.22, 1.04, 0.36, 1)" }
+    );
+    playerContainer._pcFlipAnim = anim;
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  } catch (err) {
+    cleanup();
+  }
+}
+
+window.LuteClassicAudioBeforePanelsChange = function () {
+  pendingClassicFlipRect = isClassicAudioVisibleForFlip();
+};
+
+window.LuteClassicAudioAfterPanelsChange = function () {
+  const fromRect = pendingClassicFlipRect;
+  pendingClassicFlipRect = null;
+  if (mobileAudioMQ.matches) return;
+  closePcSettingsPopover();
+  syncPcMiniPosBtnUI();
+  if (fromRect) {
+    runClassicAudioFlip(fromRect);
+  }
+};
+
+function syncPcMiniPosBtnUI() {
+  if (mobileAudioMQ.matches || !pcPosBtn) return;
+  const isLeft = document.documentElement.getAttribute("data-pc-mini-pos") === "left";
+  const label = isLeft ? "Move mini-player right" : "Move mini-player left";
+  setMobSvg(pcPosBtn, isLeft ? AUDIO_MOB_ICONS.dockRight : AUDIO_MOB_ICONS.dockLeft);
+  pcPosBtn.classList.toggle("is-active", isLeft);
+  pcPosBtn.title = label;
+  pcPosBtn.setAttribute("aria-label", label);
+}
+
 function positionPcSettingsPopover() {
   if (!pcSettingsPopover || !pcSettingsBtn) return;
   const btnRect = pcSettingsBtn.getBoundingClientRect();
@@ -935,12 +1016,36 @@ if (pcSettingsBtn && pcSettingsPopover) {
       if (pcSettingsPopover.classList.contains("is-open")) {
         closePcSettingsPopover();
       }
+      syncPcMiniPosBtnUI();
     }).observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-pc-panels-hidden"]
+      attributeFilter: ["data-pc-panels-hidden", "data-pc-mini-pos"]
     });
   }
 }
+
+if (pcPosBtn) {
+  pcPosBtn.addEventListener("click", function (e) {
+    if (mobileAudioMQ.matches) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const fromRect = isClassicAudioVisibleForFlip();
+    const next = document.documentElement.getAttribute("data-pc-mini-pos") === "left" ? "right" : "left";
+    if (next === "left") {
+      document.documentElement.setAttribute("data-pc-mini-pos", "left");
+    } else {
+      document.documentElement.removeAttribute("data-pc-mini-pos");
+    }
+    try { localStorage.setItem("lute_pc_mini_pos", next); } catch (err) {}
+    closePcSettingsPopover();
+    syncPcMiniPosBtnUI();
+    triggerAudioPop(pcPosBtn);
+    runClassicAudioFlip(fromRect);
+    window.dispatchEvent(new CustomEvent("lute:pc-mini-pos-changed", { detail: { pos: next } }));
+  });
+}
+
+window.addEventListener("lute:pc-mini-pos-changed", syncPcMiniPosBtnUI);
 
 if (pcExpandBtn) {
   pcExpandBtn.addEventListener("click", function (e) {
@@ -1028,6 +1133,7 @@ function handleAudioMQChange() {
     if (pcSettingsBtn) setMobSvg(pcSettingsBtn, AUDIO_MOB_ICONS.gear);
     if (pcExpandBtn) setMobSvg(pcExpandBtn, AUDIO_MOB_ICONS.expandPanels);
     if (pcMuteBtn) syncPcVolumeUI(volumeLine ? volumeLine.value : 100);
+    syncPcMiniPosBtnUI();
     if (bookmarkPrevBtn) bookmarkPrevBtn.title = "Previous bookmark ([)";
     if (bookmarkNextBtn) bookmarkNextBtn.title = "Next bookmark (])";
     buildPcSettingsPopoverOnce();

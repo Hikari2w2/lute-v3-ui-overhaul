@@ -1617,6 +1617,14 @@
     if (next) {
       clearExternalDictOverlayRect();
     }
+    if (isPcActive() && !isFullscreenActive()) {
+      if (window.LuteMediaSync && typeof window.LuteMediaSync.beforePcPanelsHiddenChange === "function") {
+        window.LuteMediaSync.beforePcPanelsHiddenChange(next);
+      }
+      if (typeof window.LuteClassicAudioBeforePanelsChange === "function") {
+        window.LuteClassicAudioBeforePanelsChange(next);
+      }
+    }
     syncBodyModeClasses();
     syncPanelsHiddenUI();
     if (!next && isPcActive() && !isFullscreenActive()) {
@@ -1632,6 +1640,9 @@
     }
     if (window.LuteMediaSync && typeof window.LuteMediaSync.onPcPanelsHiddenChanged === "function") {
       window.LuteMediaSync.onPcPanelsHiddenChanged(next);
+    }
+    if (typeof window.LuteClassicAudioAfterPanelsChange === "function") {
+      window.LuteClassicAudioAfterPanelsChange(next);
     }
     if (dualTipState.open) {
       requestAnimationFrame(positionTooltip);
