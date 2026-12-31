@@ -3596,11 +3596,11 @@
       if (parentBackStack.length > 0 && !state.editingTitle) {
         const prev = parentBackStack[parentBackStack.length - 1];
         const prevLabel = cleanZws(prev && prev.text ? prev.text : "");
-        const shortLabel = prevLabel.length > 14 ? prevLabel.slice(0, 14) + "…" : prevLabel;
+        const labelText = prevLabel ? ("Return to " + prevLabel) : "Return to previous term";
         backChildBtn.classList.remove("is-hidden");
-        backChildBtn.innerHTML = ICONS.arrowBack + '<span>' + escHtml(shortLabel) + '</span>';
-        backChildBtn.title = "Return to " + prevLabel;
-        backChildBtn.setAttribute("aria-label", "Return to " + prevLabel);
+        backChildBtn.innerHTML = ICONS.arrowBack;
+        backChildBtn.title = labelText;
+        backChildBtn.setAttribute("aria-label", labelText);
       } else {
         backChildBtn.classList.add("is-hidden");
         backChildBtn.innerHTML = "";
@@ -4393,16 +4393,19 @@
       : "";
 
     dock.innerHTML =
-      '<div class="pcd-status-capsule' + (hasMulti ? " has-sense-dots" : "") + '" role="group" aria-label="Term status">' +
-        '<div class="pcd-capsule-top-row">' +
-          '<div class="pcd-status-circles">' + circlesHtml + '</div>' +
-          '<span class="pcd-capsule-save-wrap">' +
-            '<span class="pcd-capsule-sep" aria-hidden="true"></span>' +
-            '<button type="button" class="pcd-capsule-save-btn" data-pc-action="save-term" title="Save changes (Ctrl+S)" aria-label="Save changes">' + ICONS.save + '</button>' +
-          '</span>' +
+      '<div class="pcd-capsule-anchor">' +
+        '<button type="button" class="pcd-split-save-fab" data-pc-action="save-term" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)">' + ICONS.save + '</button>' +
+        '<div class="pcd-status-capsule' + (hasMulti ? " has-sense-dots" : "") + '" role="group" aria-label="Term status">' +
+          '<div class="pcd-capsule-top-row">' +
+            '<div class="pcd-status-circles">' + circlesHtml + '</div>' +
+            '<span class="pcd-capsule-save-wrap">' +
+              '<span class="pcd-capsule-sep" aria-hidden="true"></span>' +
+              '<button type="button" class="pcd-capsule-save-btn" data-pc-action="save-term" title="Save (Ctrl+S)" aria-label="Save (Ctrl+S)">' + ICONS.save + '</button>' +
+            '</span>' +
+          '</div>' +
         '</div>' +
-      '</div>' +
-      protrudingTabHtml;
+        protrudingTabHtml +
+      '</div>';
   }
 
   function renderInspector() {
