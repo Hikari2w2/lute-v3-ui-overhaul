@@ -675,6 +675,19 @@
     }
   }
 
+  function isPcMiniTooltipBlockingOverlay() {
+    if (!window.LutePcTermCard || typeof window.LutePcTermCard.isActive !== 'function' || !window.LutePcTermCard.isActive()) {
+      return false;
+    }
+    if (typeof window.LutePcTermCard.isPointerInsideTooltip === 'function' && window.LutePcTermCard.isPointerInsideTooltip()) {
+      return true;
+    }
+    if (state.isFullscreen && typeof window.LutePcTermCard.isTooltipOpen === 'function' && window.LutePcTermCard.isTooltipOpen()) {
+      return true;
+    }
+    return false;
+  }
+
   function showOverlayBar(shouldAutoHide) {
     if (!viewport) return;
     state.overlayManuallyHidden = false;
@@ -702,7 +715,8 @@
           !state.settingsOpen &&
           !state.scrubberDragging &&
           !state.overlayBarHovered &&
-          !state.nativeYtMode
+          !state.nativeYtMode &&
+          !isPcMiniTooltipBlockingOverlay()
         ) {
           viewport.classList.add('overlay-hidden');
         }
@@ -731,6 +745,7 @@
       state.overlayBarHovered ||
       state.nativeYtMode ||
       state.fsLookupOpen ||
+      isPcMiniTooltipBlockingOverlay() ||
       prefs.podcastMode ||
       isAudioOnly()
     ) {
@@ -750,6 +765,7 @@
         !state.overlayBarHovered &&
         !state.nativeYtMode &&
         !state.fsLookupOpen &&
+        !isPcMiniTooltipBlockingOverlay() &&
         !prefs.podcastMode &&
         !isAudioOnly()
       ) {
@@ -1620,6 +1636,7 @@
       state.fsWordElsByWidx = null;
       state.activeFsWordEl = null;
       state.lastFsSubCueKey = null;
+      state.lastFsSubText = '';
       fsSubLayer.classList.add('is-hidden');
       return;
     }
@@ -1629,6 +1646,7 @@
       state.fsWordElsByWidx = null;
       state.activeFsWordEl = null;
       state.lastFsSubCueKey = null;
+      state.lastFsSubText = '';
       fsSubLayer.classList.add('is-hidden');
       return;
     }
@@ -1638,11 +1656,20 @@
     var paragraphs = theText.querySelectorAll('p');
     var activeP = (idx >= 0 && paragraphs[idx]) ? paragraphs[idx] : null;
     if (!activeP) {
+      var hadSub = Boolean(state.lastFsSubCueKey || state.lastFsSubText);
       state.fsWordElsByWidx = null;
       state.activeFsWordEl = null;
       state.lastFsSubCueKey = null;
+      state.lastFsSubText = '';
       fsSubBox.innerHTML = '';
       fsSubLayer.classList.add('is-hidden');
+      if (hadSub) {
+        try {
+          window.dispatchEvent(new CustomEvent('lute-media-fs-subtitle-updated', {
+            detail: { box: fsSubBox, paraIndex: -1, pageNum: state.loadedPageNum, cueKey: '', cueChanged: true, text: '', textChanged: true }
+          }));
+        } catch (e) {}
+      }
       return;
     }
     var cueKey = state.loadedPageNum + ':' + idx;
@@ -1703,7 +1730,10 @@
       fsWordMap[state.activeWordIdx].classList.add('media-word-active');
       state.activeFsWordEl = fsWordMap[state.activeWordIdx];
     }
-    var hasText = (fsSubBox.textContent || '').replace(/\u200B/g, '').trim().length > 0;
+    var subText = (fsSubBox.textContent || '').replace(/\u200B/g, '').trim();
+    var textChanged = state.lastFsSubText !== subText;
+    state.lastFsSubText = subText;
+    var hasText = subText.length > 0;
     fsSubLayer.classList.toggle('is-hidden', !hasText);
     if (hasText) {
       fitFsSubtitleToTwoLines(fsSubBox);
@@ -1713,14 +1743,22 @@
     }
     if (window.LuteQuickTooltip && window.LuteQuickTooltip.getMode && window.LuteQuickTooltip.getMode() === 'hover') {
       var pointerInTip = Boolean(window.LuteQuickTooltip.isPointerInside && window.LuteQuickTooltip.isPointerInside());
-      if (!pointerInTip) {
+      if (!pointerInTip && (cueChanged || textChanged)) {
         window.LuteQuickTooltip.cancelHover();
       }
     }
 
     try {
       window.dispatchEvent(new CustomEvent('lute-media-fs-subtitle-updated', {
-        detail: { box: fsSubBox, paraIndex: idx, pageNum: state.loadedPageNum }
+        detail: {
+          box: fsSubBox,
+          paraIndex: idx,
+          pageNum: state.loadedPageNum,
+          cueKey: cueKey,
+          cueChanged: cueChanged,
+          text: subText,
+          textChanged: textChanged
+        }
       }));
     } catch (e) {}
   }
@@ -2440,21 +2478,23 @@
     });
     fsSubBox.addEventListener('pointerout', function (e) {
       if (e.pointerType !== 'mouse') return;
+      var rel = e.relatedTarget;
       var fromWord = e.target && e.target.closest ? e.target.closest('span.word') : null;
       if (!fromWord) return;
-      var toWord = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('span.word') : null;
+      var toWord = rel && rel.closest ? rel.closest('span.word') : null;
       if (toWord !== fromWord) {
         if (!isMobileFsLookupLayout() && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
-          window.LutePcTermCard.cancelHover();
-        } else if (window.LuteQuickTooltip) {
+          window.LutePcTermCard.cancelHover(e);
+        } else if (window.LuteQuickTooltip && !(rel && rel.closest && rel.closest('#pc-mini-tooltip'))) {
           window.LuteQuickTooltip.cancelHover();
         }
       }
     });
-    fsSubBox.addEventListener('mouseleave', function () {
+    fsSubBox.addEventListener('mouseleave', function (e) {
+      var rel = e && e.relatedTarget;
       if (!isMobileFsLookupLayout() && window.LutePcTermCard && window.LutePcTermCard.isActive()) {
-        window.LutePcTermCard.cancelHover();
-      } else if (window.LuteQuickTooltip) {
+        window.LutePcTermCard.cancelHover(e);
+      } else if (window.LuteQuickTooltip && !(rel && rel.closest && rel.closest('#pc-mini-tooltip'))) {
         window.LuteQuickTooltip.cancelHover();
       }
     });
@@ -5854,8 +5894,11 @@
         }
         showOverlayBar(true);
       });
-      viewport.addEventListener('mouseleave', function () {
+      viewport.addEventListener('mouseleave', function (e) {
         if (Date.now() - state.lastTouchTs < 600) return;
+        var rel = e && e.relatedTarget;
+        if (rel && rel.closest && rel.closest('#pc-mini-tooltip')) return;
+        if (isPcMiniTooltipBlockingOverlay()) return;
         state.overlayBarHovered = false;
         scheduleQuickMouseHide(120);
       });

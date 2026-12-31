@@ -214,12 +214,25 @@
   <!-- PC Dictionary & Tooltip Card (hidden on mobile <= 980px via media-menu-desktop-only) -->
   <div id="rm-pc-dict-card" class="rm-pc-card media-menu-desktop-only">
     <div class="rm-pc-card-title">Dictionary &amp; Tooltip</div>
-    <div class="rm-pc-row">
-      <span>Mini-tooltip</span>
-      <div class="rm-pc-seg" role="group" aria-label="Mini-tooltip behavior mode">
-        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tooltip-mode="hover_panel">Hover + Panel</button>
-        <button type="button" class="rm-pc-seg-btn" data-pc-tooltip-mode="dual_sync">Dual Sync</button>
+    <div class="rm-pc-row is-col">
+      <span>Mini-Tooltip</span>
+      <div class="rm-pc-seg is-3col" role="group" aria-label="Mini-Tooltip display mode">
+        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tooltip-mode="rich" aria-pressed="true">Rich</button>
+        <button type="button" class="rm-pc-seg-btn" data-pc-tooltip-mode="compact" aria-pressed="false">Compact</button>
+        <button type="button" class="rm-pc-seg-btn" data-pc-tooltip-mode="off" aria-pressed="false">Off</button>
       </div>
+    </div>
+    <div class="rm-pc-row is-col">
+      <span>Show on</span>
+      <div class="rm-pc-seg is-3col rm-pc-status-filter" role="group" aria-label="Show Mini-Tooltip on word statuses">
+        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tip-status="learning" aria-pressed="true" title="Learning words (1–5)">1–5</button>
+        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tip-status="known" aria-pressed="true" title="Well Known words (with saved translation/data)">✓ Known</button>
+        <button type="button" class="rm-pc-seg-btn is-active" data-pc-tip-status="ignored" aria-pressed="true" title="Ignored words (with saved translation/data)">⊘ Ignored</button>
+      </div>
+    </div>
+    <div class="rm-pc-row">
+      <label for="rm-pc-dual-sync-switch">Dual Sync</label>
+      <input type="checkbox" id="rm-pc-dual-sync-switch" class="rm-pc-switch" aria-label="Dual Sync tooltip on click" />
     </div>
     <div class="rm-pc-row is-col">
       <div class="media-menu-slider-head">
