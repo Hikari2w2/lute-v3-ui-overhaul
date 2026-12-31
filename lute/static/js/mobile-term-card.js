@@ -44,7 +44,7 @@
     sentences: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>',
     tagPlus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"></circle><line x1="12" y1="12" x2="16" y2="12"></line><line x1="14" y1="10" x2="14" y2="14"></line></svg>',
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>',
-    arrowBack: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
+    arrowBack: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
     check: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
     checkSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
     reset: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline></svg>',
@@ -3797,11 +3797,11 @@
         if (parentBackStack.length > 0 && !editingTitle) {
           const prev = parentBackStack[parentBackStack.length - 1];
           const prevLabel = cleanZws(prev && prev.text ? prev.text : "");
-          const shortLabel = prevLabel.length > 14 ? prevLabel.slice(0, 14) + "…" : prevLabel;
+          const labelText = prevLabel ? ("Return to " + prevLabel) : "Return to previous term";
           backChildBtn.classList.remove("is-hidden");
-          backChildBtn.innerHTML = ICONS.arrowBack + "<span>" + escapeHtml(shortLabel) + "</span>";
-          backChildBtn.title = "Return to " + prevLabel;
-          backChildBtn.setAttribute("aria-label", "Return to " + prevLabel);
+          backChildBtn.innerHTML = ICONS.arrowBack;
+          backChildBtn.title = labelText;
+          backChildBtn.setAttribute("aria-label", labelText);
         } else {
           backChildBtn.classList.add("is-hidden");
           backChildBtn.innerHTML = "";
