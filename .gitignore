@@ -150,3 +150,9 @@ cython_debug/
 .DS_Store
 ai_cache.db
 PLAN_TEMP.md
+
+# AI senses batch migration temporary files and local backups
+migration_*.jsonl
+migration_*.log
+.migration_keys.txt
+backup/pre_migration_*/
