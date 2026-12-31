@@ -4283,6 +4283,154 @@
     font-size: 0.78rem;
   }
 
+  /* PC Term Highlights, Hover, Active Selection & Multiword Drag */
+  :root {
+    --pc-word-hover-ring: rgba(255, 255, 255, 0.28);
+    --pc-word-hover-bg: rgba(255, 255, 255, 0.075);
+    --pc-word-active-outline: rgba(255, 255, 255, 0.88);
+    --pc-word-active-bg: rgba(255, 255, 255, 0.08);
+    --pc-word-active-bold-outline: #ffffff;
+    --pc-word-mt-bg: rgba(51, 154, 240, 0.48);
+    --pc-word-mt-text: #ffffff;
+  }
+
+  html[data-color-scheme="light"] {
+    --pc-word-hover-ring: rgba(15, 23, 42, 0.24);
+    --pc-word-hover-bg: rgba(15, 23, 42, 0.055);
+    --pc-word-active-outline: rgba(15, 23, 42, 0.84);
+    --pc-word-active-bg: rgba(15, 23, 42, 0.07);
+    --pc-word-active-bold-outline: #0b2545;
+    --pc-word-mt-bg: rgba(34, 139, 230, 0.24);
+    --pc-word-mt-text: #0F172A;
+  }
+
+  #thetext span.word {
+    border-bottom: none !important;
+    border-radius: 5px !important;
+    padding: 1px 3px !important;
+    box-decoration-break: clone !important;
+    -webkit-box-decoration-break: clone !important;
+    transition: background-color 140ms ease, box-shadow 140ms ease, outline-color 140ms ease;
+  }
+
+  #thetext span.overlapped::before,
+  #thetext span.hasflash::after {
+    color: var(--text-muted) !important;
+  }
+
+  /* Active word base (neutral tint placed before status0..5 so status colors always win) */
+  #thetext span.word.kwordmarked {
+    border-bottom: none !important;
+    border-radius: 5px !important;
+    background-color: var(--pc-word-active-bg) !important;
+    outline: 2px solid var(--pc-word-active-outline) !important;
+    outline-offset: 1px !important;
+    animation: pc-word-select-pop var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1));
+  }
+
+  /* Status pills 0..5 & 98/99 (exact mobile parity, 0 reflow) */
+  #thetext span.word.status0 {
+    color: var(--status-0-color) !important;
+    background-color: var(--status-0-bg) !important;
+  }
+
+  #thetext span.word.status1 {
+    background-color: var(--status-1-bg) !important;
+    color: var(--status-text) !important;
+  }
+
+  #thetext span.word.status2 {
+    background-color: var(--status-2-bg) !important;
+    color: var(--status-text) !important;
+  }
+
+  #thetext span.word.status3 {
+    background-color: var(--status-3-bg) !important;
+    color: var(--status-text) !important;
+  }
+
+  #thetext span.word.status4 {
+    background-color: var(--status-4-bg) !important;
+    color: var(--status-text) !important;
+  }
+
+  #thetext span.word.status5 {
+    background-color: var(--status-5-bg) !important;
+    color: var(--status-text) !important;
+  }
+
+  #thetext span.word.status98,
+  #thetext span.word.status99 {
+    background-color: transparent !important;
+  }
+
+  #thetext span.word.status98.kwordmarked,
+  #thetext span.word.status99.kwordmarked {
+    background-color: var(--pc-word-active-bg) !important;
+  }
+
+  /* Hover refined (desktop fine pointer only, 0 reflow, keeps status1..5 bg intact) */
+  @media (hover: hover) and (pointer: fine) {
+    #thetext span.word:hover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.wordhover:not(.kwordmarked):not(.newmultiterm) {
+      border-bottom: none !important;
+      box-shadow: inset 0 0 0 1px var(--pc-word-hover-ring) !important;
+    }
+
+    #thetext span.word.status0:hover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.status0.wordhover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.status98:hover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.status98.wordhover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.status99:hover:not(.kwordmarked):not(.newmultiterm),
+    #thetext span.word.status99.wordhover:not(.kwordmarked):not(.newmultiterm) {
+      background-color: var(--pc-word-hover-bg) !important;
+    }
+  }
+
+  /* Karaoke coexistence: preserve karaoke box-shadow & high-contrast active outline */
+  body.has-media-book #thetext span.word.media-word-active.kwordmarked {
+    outline: 2px solid var(--pc-word-active-outline) !important;
+    outline-offset: 1px !important;
+  }
+
+  body.has-media-book #thetext.media-wstyle-bold span.word.media-word-active.kwordmarked,
+  html[data-color-scheme="light"] body.has-media-book #thetext.media-wstyle-bold span.word.media-word-active.kwordmarked {
+    outline: 2px solid var(--pc-word-active-bold-outline) !important;
+    outline-offset: 1px !important;
+  }
+
+  /* Multiword drag selection (.newmultiterm): continuous unified pill bridging spaces */
+  #thetext span.textitem.newmultiterm,
+  #thetext span.word.newmultiterm {
+    background-color: var(--pc-word-mt-bg) !important;
+    color: var(--pc-word-mt-text) !important;
+    border-bottom: none !important;
+    border-radius: 0 !important;
+    padding: 1px 0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+    box-decoration-break: clone !important;
+    -webkit-box-decoration-break: clone !important;
+  }
+
+  #thetext span.word.newmultiterm {
+    padding: 1px 3px !important;
+  }
+
+  #thetext span.textitem.newmultiterm.pc-mt-start,
+  #thetext span.word.newmultiterm.pc-mt-start {
+    border-top-left-radius: 5px !important;
+    border-bottom-left-radius: 5px !important;
+    padding-left: 3px !important;
+  }
+
+  #thetext span.textitem.newmultiterm.pc-mt-end,
+  #thetext span.word.newmultiterm.pc-mt-end {
+    border-top-right-radius: 5px !important;
+    border-bottom-right-radius: 5px !important;
+    padding-right: 3px !important;
+  }
+
   /* PC Spoiler / Blur Mode (Hover-only reveal + 100% karaoke masking) */
   body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) {
     cursor: pointer !important;
@@ -4308,13 +4456,18 @@
     text-shadow: 0 0 11px rgba(30, 35, 45, 0.72) !important;
   }
 
-  /* High-specificity Karaoke & Hover masking while blurred */
+  /* High-specificity Karaoke, Hover, Selection & Multiword masking while blurred */
   body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.media-word-active,
   body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.wordhover,
   body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.kwordmarked,
+  body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.newmultiterm,
+  html[data-color-scheme="light"] body.lute-sub-spoiler-active #thetext p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.word.media-word-active.kwordmarked,
+  body.has-media-book.lute-sub-spoiler-active #thetext.media-wstyle-bold p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.word.media-word-active.kwordmarked,
+  html[data-color-scheme="light"] body.has-media-book.lute-sub-spoiler-active #thetext.media-wstyle-bold p[data-media-decorated="1"]:not(.is-spoiler-revealed):not(:hover) span.word.media-word-active.kwordmarked,
   body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.media-word-active,
   body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.wordhover,
-  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.kwordmarked {
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.kwordmarked,
+  body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) span.newmultiterm {
     color: transparent !important;
     background: transparent !important;
     background-color: transparent !important;
@@ -4323,6 +4476,7 @@
     font-weight: inherit !important;
     transform: none !important;
     outline: none !important;
+    animation: none !important;
   }
 
   body.lute-sub-spoiler-active #media-fs-subtitle-box:not(.is-spoiler-revealed):not(:hover) {
@@ -4714,7 +4868,15 @@
     to   { transform: scaleX(0); }
   }
 
+  @keyframes pc-word-select-pop {
+    0%   { outline-offset: 4px; outline-color: transparent; }
+    65%  { outline-offset: 0.5px; }
+    100% { outline-offset: 1px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    #thetext span.word,
+    #thetext span.word.kwordmarked,
     #pc-mini-tooltip.is-visible,
     body.pc-dict-floating #pc-term-inspector-host,
     body.media-fullscreen-active #pc-term-inspector-host,

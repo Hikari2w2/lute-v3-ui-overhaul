@@ -529,6 +529,13 @@ function _add_desktop_interactions() {
     t.on('mouseover', '.word', hover_over_add_status_class);
     t.on('mouseout', '.word', remove_status_highlights);
   }
+  $(document).off('mouseup.pcMtClear').on('mouseup.pcMtClear', function(e) {
+    if (selection_start_el == null || !_is_pc_reader_mt())
+      return;
+    if (!$(e.target).closest('#thetext span.word').length) {
+      clear_newmultiterm_elements();
+    }
+  });
 }
 
 /* ========================================= */
@@ -867,8 +874,12 @@ let word_clicked = function(el, e) {
 let selection_start_el = null;
 let selection_start_shift_held = false;
 
+const _is_pc_reader_mt = function() {
+  return !_isUserUsingMobile() && (!window.matchMedia || window.matchMedia("(min-width: 981px)").matches);
+};
+
 let clear_newmultiterm_elements = function() {
-  $('.newmultiterm').removeClass('newmultiterm');
+  $('.newmultiterm, .pc-mt-start, .pc-mt-end').removeClass('newmultiterm pc-mt-start pc-mt-end');
   selection_start_el = null;
   selection_start_shift_held = false;
 }
@@ -881,6 +892,9 @@ function select_started(el, e) {
   _hide_element_message_tooltips();
   clear_newmultiterm_elements();
   el.addClass('newmultiterm');
+  if (_is_pc_reader_mt()) {
+    el.addClass('pc-mt-start pc-mt-end');
+  }
   selection_start_el = el;
   selection_start_shift_held = e.shiftKey;
   save_curr_data_order(el);
@@ -905,9 +919,13 @@ function handle_select_over(e) {
 function select_over(el, e) {
   if (selection_start_el == null)
     return;  // Not selecting
-  $('.newmultiterm').removeClass('newmultiterm');
+  $('.newmultiterm, .pc-mt-start, .pc-mt-end').removeClass('newmultiterm pc-mt-start pc-mt-end');
   const selected = get_selected_in_range(selection_start_el, el);
   selected.addClass('newmultiterm');
+  if (_is_pc_reader_mt() && selected.length > 0) {
+    selected.first().addClass('pc-mt-start');
+    selected.last().addClass('pc-mt-end');
+  }
 }
 
 function handle_select_ended(e) {
