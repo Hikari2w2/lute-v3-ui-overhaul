@@ -55,10 +55,12 @@ def index(search):
         s for s in all_statuses if s.id == Status.IGNORED
     ]
     r = Repository(db.session)
+    lang_repo = LanguageRepository(db.session)
     return render_template(
         "term/index.html",
         initial_search=search,
         language_options=langopts,
+        language_dicts=lang_repo.all_dictionaries(),
         filter_statuses=filter_statuses,
         update_statuses=update_statuses,
         tags=r.get_term_tags(),

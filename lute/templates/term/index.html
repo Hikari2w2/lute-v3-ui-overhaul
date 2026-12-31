@@ -5,6 +5,7 @@
 
 {% block preloadassets %}
 <script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+<script type="text/javascript" src="/static/js/never_cache/pc-term-card.js" charset="utf-8" defer></script>
 {% endblock %}
 
 {% block body %}
@@ -32,12 +33,15 @@
     display: block;
   }
   @media (min-width: 769px) {
-    .term-filter-active-dot,
-    .term-actions-badge,
-    .term-action-icon,
-    .term-bulk-header,
-    .term-clear-filters-icon,
-    #term-new-sheet-backdrop {
+    .term-filter-active-dot[hidden],
+    .term-actions-badge[hidden] {
+      display: none !important;
+    }
+  }
+  @media (max-width: 768px) {
+    .pc-new-term-btn,
+    .pc-bulk-edit-backdrop,
+    .term-bulk-count-badge {
       display: none !important;
     }
   }
@@ -63,6 +67,11 @@
       <a id="term_action_export_csv" href="#" onclick="export_csv(event);"><span class="term-action-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span>Export CSV</span></a>
     </div>
   </div>
+
+  <button type="button" id="pc-new-term-btn" class="pc-new-term-btn">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    <span>New term</span>
+  </button>
 </div>
 
 <div id="filterControls" style="display: none; margin-left: 20px;">
@@ -125,9 +134,14 @@
   <br />
 </div>
 
+<div id="pc-bulk-edit-backdrop" class="pc-bulk-edit-backdrop" hidden></div>
+
 <div id="bulkEditDiv" class="actionDiv" style="display: none;">
   <div class="term-bulk-header">
-    <span class="term-bulk-title">Bulk edit terms</span>
+    <div class="term-bulk-title-wrap">
+      <span class="term-bulk-title">Bulk edit</span>
+      <span id="term-bulk-count-badge" class="term-bulk-count-badge"></span>
+    </div>
     <button type="button" class="term-bulk-close-btn" onclick="hide_bulk_edit_form(); return false;" aria-label="Close">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
@@ -195,7 +209,25 @@
 <script type="text/javascript" src="/static/js/never_cache/lute-tagify-utils.js" charset="utf-8"></script>
 
 <script>
+  window.LUTE_PC_ALL_DICTS = {{ language_dicts | safe }};
   const isMobileTermList = () => window.matchMedia('(max-width: 768px)').matches;
+  const isPcTermsDesktop = () => (
+    window.matchMedia('(min-width: 981px)').matches &&
+    !(typeof window._isUserUsingMobile === 'function' && window._isUserUsingMobile()) &&
+    Boolean(window.LutePcTermCard && typeof window.LutePcTermCard.openTerm === 'function')
+  );
+
+  function openTermInModernInspector(payload, cbs) {
+    if (isPcTermsDesktop()) {
+      window.LutePcTermCard.openTerm(payload, cbs);
+      return true;
+    }
+    if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.open === 'function') {
+      window.LuteMobileTermCard.open(payload, cbs);
+      return true;
+    }
+    return false;
+  }
 
   function _renderMobileChips(td, cellData) {
     td.innerHTML = '';
@@ -646,6 +678,16 @@
     event.preventDefault();
     if ($(el).hasClass("actionDisabled"))
       return;
+    const count = $('.chkWord:checked').length;
+    const badge = document.getElementById('term-bulk-count-badge');
+    if (badge) {
+      badge.textContent = count === 1 ? '1 selected' : `${count} selected`;
+    }
+    if (!isMobileTermList()) {
+      const backdrop = document.getElementById('pc-bulk-edit-backdrop');
+      if (backdrop) backdrop.hidden = false;
+      document.body.classList.add('pc-bulk-edit-open');
+    }
     $(`#bulkEditDiv`).css("display", "block");
     if (isMobileTermList() && window.LuteMobileBackNav) {
       window.LuteMobileBackNav.push('term-bulk-edit', function() {
@@ -657,9 +699,15 @@
 
   function hide_bulk_edit_form(fromBack) {
     const f = $("#term-form");
-    f.find("input, textarea, select").val("");
+    f.find('input:not([type="radio"]):not([type="checkbox"]), textarea, select').val("");
     f.find("input:checkbox, input:radio").prop("checked", false);
+    if (typeof handle_change_status_checkbox_change === 'function') {
+      handle_change_status_checkbox_change(false);
+    }
     $(`#bulkEditDiv`).css("display", "none");
+    const backdrop = document.getElementById('pc-bulk-edit-backdrop');
+    if (backdrop) backdrop.hidden = true;
+    document.body.classList.remove('pc-bulk-edit-open');
     if (!fromBack && window.LuteMobileBackNav) {
       window.LuteMobileBackNav.popManual('term-bulk-edit');
     }
@@ -946,12 +994,45 @@
       $(this).removeClass('dropdown-hover-dismissed');
     });
     $(document).on('keydown.termActionsEsc', function(e) {
-      if (e.key === 'Escape' && desktopHoverMq.matches) {
-        const $actions = $('#term_actions');
-        $actions.removeClass('dropdown-open');
-        if ($actions.is(':hover')) {
-          $actions.addClass('dropdown-hover-dismissed');
+      if (e.key === 'Escape') {
+        const newSheet = document.getElementById('term-new-sheet-backdrop');
+        if (newSheet && !newSheet.hidden) {
+          closeTermNewSheet(false);
+          return;
         }
+        const bulkDiv = document.getElementById('bulkEditDiv');
+        if (!isMobileTermList() && bulkDiv && $(bulkDiv).is(':visible')) {
+          hide_bulk_edit_form(false);
+          return;
+        }
+        if (desktopHoverMq.matches) {
+          const $actions = $('#term_actions');
+          $actions.removeClass('dropdown-open');
+          if ($actions.is(':hover')) {
+            $actions.addClass('dropdown-hover-dismissed');
+          }
+        }
+      }
+    });
+    $('#pc-new-term-btn').on('click', function() {
+      closeTermActionsMenu();
+      openTermNewSheet();
+    });
+    $('#pc-bulk-edit-backdrop').on('click', function() {
+      hide_bulk_edit_form(false);
+    });
+    $('#bulkEditDiv #status-container').on('click', 'label', function(e) {
+      if (isMobileTermList()) return;
+      const chk = document.getElementById('chkChangeStatus');
+      if (chk && !chk.checked) {
+        e.preventDefault();
+        chk.checked = true;
+        if (typeof handle_change_status_checkbox_change === 'function') {
+          handle_change_status_checkbox_change(true);
+        }
+        const targetId = this.getAttribute('for');
+        const radio = targetId ? document.getElementById(targetId) : null;
+        if (radio) radio.checked = true;
       }
     });
     const handleTermHoverMqChange = function(ev) {
@@ -966,13 +1047,49 @@
     }
     $('#term_actions .term-action-content a').on('click', function(e) {
       if (!$(this).hasClass('actionDisabled')) {
-        if ($(this).attr('href') === '/term/new' && isMobileTermList()) {
+        const isPlainClick = (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey);
+        if ($(this).attr('href') === '/term/new' && (isMobileTermList() || isPlainClick)) {
           e.preventDefault();
           closeTermActionsMenu();
           openTermNewSheet();
           return;
         }
         closeTermActionsMenu();
+      }
+    });
+    $('#termtable tbody').on('click', 'a[id^="term_"]', function(e) {
+      if (isMobileTermList()) return;
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (!$.fn.DataTable.isDataTable('#termtable')) return;
+      const tr = $(this).closest('tr');
+      const rowData = $('#termtable').DataTable().row(tr).data();
+      if (!rowData || !rowData.WoID) return;
+      const imgsrc = rowData.WiSource || '';
+      const opened = openTermInModernInspector(
+        {
+          termId: Number(rowData.WoID),
+          langId: Number(rowData.LgID),
+          langName: rowData.LgName || '',
+          text: rowData.WoText || '',
+          status: Number(rowData.StID) || 1,
+          termData: {
+            id: Number(rowData.WoID),
+            text: rowData.WoText || '',
+            lang_id: Number(rowData.LgID),
+            language_name: rowData.LgName || '',
+            translation: rowData.WoTranslation || '',
+            status: Number(rowData.StID) || 1,
+            image: imgsrc,
+            image_url: imgsrc ? (`/userimages/${rowData.LgID}/${imgsrc}`) : null,
+          },
+        },
+        {
+          onSave: reloadTermsTable,
+          onDelete: reloadTermsTable,
+        }
+      );
+      if (opened) {
+        e.preventDefault();
       }
     });
     $(document).on('click', function(e) {
@@ -1044,12 +1161,10 @@
       const text = textInp ? textInp.value.trim() : '';
       if (!langId || !text) return;
       closeTermNewSheet(false);
-      if (window.LuteMobileTermCard && typeof window.LuteMobileTermCard.open === 'function') {
-        window.LuteMobileTermCard.open(
-          { langId: langId, langName: langName, text: text },
-          { onSave: reloadTermsTable, onDelete: reloadTermsTable }
-        );
-      } else {
+      if (!openTermInModernInspector(
+        { langId: langId, langName: langName, text: text },
+        { onSave: reloadTermsTable, onDelete: reloadTermsTable }
+      )) {
         window.location.href = `/term/editbytext/${langId}/${encodeURIComponent(text)}`;
       }
     });

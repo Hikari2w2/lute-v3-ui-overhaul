@@ -4,6 +4,7 @@
 
 {% block preloadassets %}
 <script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+<script type="text/javascript" src="/static/js/never_cache/pc-term-card.js" charset="utf-8" defer></script>
 {% endblock %}
 
 {% block header %}
@@ -25,6 +26,23 @@
     </div>
     <div id="dictframes"></div>
   </div>
+</div>
+
+<div id="pc-terms-studio" class="pc-terms-studio" hidden>
+  <div class="pc-terms-studio-topbar">
+    <a href="/term/index" class="pc-terms-back-link">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      <span>Back to Terms</span>
+    </a>
+    {% if term.language_id is none %}
+    <form id="pc-terms-new-bar" class="pc-terms-new-bar">
+      <select id="pc-terms-new-lang" aria-label="Language" required></select>
+      <input id="pc-terms-new-text" type="text" placeholder="Enter word or expression..." autocomplete="off" required />
+      <button type="submit" id="pc-terms-new-submit" class="pc-terms-new-submit">Inspect</button>
+    </form>
+    {% endif %}
+  </div>
+  <div id="pc-terms-inline-host" class="pc-terms-inline-host"></div>
 </div>
 
 {% if term.language_id is none %}
@@ -55,46 +73,57 @@
   </div>
 
   <script>
-    const isDesktopTermForm = window.matchMedia('(min-width: 769px)').matches;
-    if (isDesktopTermForm) {
-      const dictTabsContainer = document.getElementById("dicttabs");
-      const loadDictsBtn = document.getElementById("load-dicts-btn");
-      const langSelect = document.getElementById("language_id");
-      const termField = document.getElementById("text");
-      let old_term = "";
-      let old_langid = 0;
-
-      const ALL_DICTS = {{ language_dicts | safe }};
-      LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
-      LookupButton.LANG_ID = 0;
-      LookupButton.TERM_DICTS = [];
-
-      if (loadDictsBtn) {
-        loadDictsBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-
-          let selected_lang_id = langSelect.value;
-          if (selected_lang_id == 0 || !termField.value)
-            return;
-
-          const lang_changed = selected_lang_id != old_langid;
-          const term_changed = termField.value != old_term;
-          if (lang_changed) {
-            // New language = new buttons, rebuild it all.
-            LookupButton.LANG_ID = selected_lang_id;
-            LookupButton.TERM_DICTS = ALL_DICTS[selected_lang_id].term;
-            createLookupButtons();
-          }
-          if (lang_changed || term_changed) {
-            // Refresh the tabs if needed.
-            LookupButton.LANG_ID = selected_lang_id;
-            loadDictionaries();
-          }
-
-          old_term = termField.value;
-          old_langid = selected_lang_id;
-        });
-      }
+    window.LUTE_PC_ALL_DICTS = {{ language_dicts | safe }};
+    const isPcModernTermForm = (
+      window.matchMedia('(min-width: 981px)').matches &&
+      !(typeof window._isUserUsingMobile === 'function' && window._isUserUsingMobile())
+    );
+    if (isPcModernTermForm) {
+      document.addEventListener("DOMContentLoaded", function() {
+        const studio = document.getElementById("pc-terms-studio");
+        const srcLang = document.getElementById("language_id");
+        const destLang = document.getElementById("pc-terms-new-lang");
+        const textInp = document.getElementById("pc-terms-new-text");
+        const newForm = document.getElementById("pc-terms-new-bar");
+        if (studio) {
+          document.body.classList.add("pc-terms-studio-active");
+          studio.hidden = false;
+        }
+        if (srcLang && destLang) {
+          destLang.innerHTML = "";
+          Array.from(srcLang.options).forEach(function(opt) {
+            if (opt.value && String(opt.value) !== "0") {
+              const o = document.createElement("option");
+              o.value = opt.value;
+              o.textContent = opt.textContent;
+              if (opt.selected) o.selected = true;
+              destLang.appendChild(o);
+            }
+          });
+        }
+        if (textInp) setTimeout(function() { textInp.focus(); }, 60);
+        if (newForm) {
+          newForm.addEventListener("submit", function(e) {
+            e.preventDefault();
+            const langId = destLang ? parseInt(destLang.value, 10) : 0;
+            const langName = destLang && destLang.selectedOptions && destLang.selectedOptions[0]
+              ? (destLang.selectedOptions[0].textContent || "").trim()
+              : "";
+            const text = textInp ? textInp.value.trim() : "";
+            if (!langId || !text) return;
+            if (window.LutePcTermCard && typeof window.LutePcTermCard.openTerm === "function") {
+              window.LutePcTermCard.openTerm(
+                { langId: langId, langName: langName, text: text },
+                {
+                  onDelete: function() {
+                    if (textInp) { textInp.value = ""; textInp.focus(); }
+                  }
+                }
+              );
+            }
+          });
+        }
+      });
     } else {
       document.addEventListener("DOMContentLoaded", function() {
         let navigated = false;
@@ -172,14 +201,35 @@
 {% else %}
 
   <script>
-    const isDesktopTermForm = window.matchMedia('(min-width: 769px)').matches;
-    if (isDesktopTermForm) {
-      const ALL_DICTS = {{ language_dicts | safe }};
-      LookupButton.TERM_FORM_CONTAINER = document.getElementById("term-form-container");
-      LookupButton.LANG_ID = $('#language_id').val();
-      LookupButton.TERM_DICTS = ALL_DICTS[LookupButton.LANG_ID].term;
-      createLookupButtons();
-      loadDictionaries();
+    window.LUTE_PC_ALL_DICTS = {{ language_dicts | safe }};
+    const isPcModernTermForm = (
+      window.matchMedia('(min-width: 981px)').matches &&
+      !(typeof window._isUserUsingMobile === 'function' && window._isUserUsingMobile())
+    );
+    if (isPcModernTermForm) {
+      document.addEventListener("DOMContentLoaded", function() {
+        const studio = document.getElementById("pc-terms-studio");
+        if (studio) {
+          document.body.classList.add("pc-terms-studio-active");
+          studio.hidden = false;
+        }
+        function returnToTermIndex() {
+          window.location.href = "/term/index";
+        }
+        if (window.LutePcTermCard && typeof window.LutePcTermCard.openTerm === "function") {
+          window.LutePcTermCard.openTerm(
+            {
+              termId: {{ term.id if term.id else 'null' }},
+              langId: {{ term.language_id }},
+              text: {{ (term.text or '') | tojson }},
+              status: {{ term.status or 1 }}
+            },
+            {
+              onDelete: returnToTermIndex
+            }
+          );
+        }
+      });
     } else {
       document.addEventListener("DOMContentLoaded", function() {
         let navigated = false;

@@ -16,6 +16,7 @@
   const DICT_LAYOUT_KEY = "lute_pc_dict_layout";      // legacy
   const DICT_LAYOUT_COMPACT_KEY = "lute_pc_dict_layout_compact"; // "2col" | "1col" (Video visible / Fullscreen)
   const DICT_LAYOUT_TALL_KEY = "lute_pc_dict_layout_tall";       // "1col" | "2col" (Podcast / Audio / Text-only)
+  const TERMS_LAYOUT_KEY = "lute_pc_terms_layout";    // "2col" | "1col" (Standalone Terms pages)
   const PANEL_STYLE_KEY = "lute_pc_panel_style";      // "cards" | "docked"
   const PANELS_HIDDEN_KEY = "lute_pc_panels_hidden";  // "1" | "0"
   const TOOLTIP_MODE_KEY = "lute_pc_tooltip_mode";    // "rich" | "compact" | "off"
@@ -111,10 +112,27 @@
   const pcMQ = window.matchMedia("(min-width: 981px)");
   const pcHoverMQ = window.matchMedia("(min-width: 981px) and (hover: hover)");
 
+  function isReaderPage() {
+    return Boolean(document.getElementById("read_pane_container"));
+  }
+
+  function isStandaloneTermsPage() {
+    if (isReaderPage() || !document.body) return false;
+    return Boolean(
+      document.body.classList.contains("lute-term-form-page") ||
+      document.getElementById("termtable") ||
+      document.getElementById("pc-terms-inline-host")
+    );
+  }
+
+  function isStandaloneModalMode() {
+    return isStandaloneTermsPage() && !document.getElementById("pc-terms-inline-host");
+  }
+
   function isPcActive() {
     if (!pcMQ.matches) return false;
     if (typeof window._isUserUsingMobile === "function" && window._isUserUsingMobile()) return false;
-    return Boolean(document.getElementById("read_pane_container"));
+    return isReaderPage() || isStandaloneTermsPage();
   }
 
   function isPcHoverEnabled() {
@@ -417,8 +435,9 @@
     return cleanZws(langName || getBookLangName()).toLowerCase() === "french";
   }
 
-  function preloadLangAiSettings() {
-    const lang = getBookLangName();
+  function preloadLangAiSettings(langOverride) {
+    const lang = cleanZws(langOverride || "") || getBookLangName();
+    if (!lang || (isStandaloneTermsPage() && lang === "Language")) return;
     fetch("/ai/api/settings?lang=" + encodeURIComponent(lang), { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
@@ -1143,7 +1162,10 @@
   // =========================================================================
   let preferredLayoutCompact = readPref(DICT_LAYOUT_COMPACT_KEY, "2col") === "1col" ? "1col" : "2col";
   let preferredLayoutTall = readPref(DICT_LAYOUT_TALL_KEY, "1col") === "2col" ? "2col" : "1col";
+  let preferredLayoutTerms = readPref(TERMS_LAYOUT_KEY, "2col") === "1col" ? "1col" : "2col";
   let preferredPanelStyle = readPref(PANEL_STYLE_KEY, "cards") === "docked" ? "docked" : "cards";
+  let standaloneModalBackdrop = null;
+  let standaloneCallbacks = { onSave: null, onDelete: null, onClose: null };
   let panelsHidden = readPref(PANELS_HIDDEN_KEY, "0") === "1";
   let effectiveTwoCol = false;
   let morePopoverAnchor = null;
@@ -1461,6 +1483,7 @@
   }
 
   function isTallPaneContext() {
+    if (isStandaloneTermsPage()) return true;
     if (isFullscreenActive()) return false;
     if (!document.body) return true;
     if (document.body.classList.contains("media-podcast-active")) return true;
@@ -1476,6 +1499,7 @@
   }
 
   function getPreferredLayoutForContext() {
+    if (isStandaloneTermsPage()) return preferredLayoutTerms;
     return isTallPaneContext() ? preferredLayoutTall : preferredLayoutCompact;
   }
 
@@ -1497,15 +1521,19 @@
 
   function setLayoutMode(mode) {
     const next = mode === "1col" ? "1col" : "2col";
+    const inStandalone = isStandaloneTermsPage();
     const isTall = isTallPaneContext();
-    if (isTall) {
+    if (inStandalone) {
+      preferredLayoutTerms = next;
+      writePref(TERMS_LAYOUT_KEY, next);
+    } else if (isTall) {
       preferredLayoutTall = next;
       writePref(DICT_LAYOUT_TALL_KEY, next);
     } else {
       preferredLayoutCompact = next;
       writePref(DICT_LAYOUT_COMPACT_KEY, next);
     }
-    writePref(DICT_LAYOUT_KEY, next);
+    if (!inStandalone) writePref(DICT_LAYOUT_KEY, next);
     recomputeEffectiveTwoCol();
     syncBodyModeClasses();
     if (state.open && !state.bulkEditActive) {
@@ -1518,7 +1546,7 @@
     if (state.activeTab === "dicts") {
       requestAnimationFrame(syncExternalDictOverlayRect);
     }
-    const ctxLabel = isTall ? "Tall view" : "Compact view";
+    const ctxLabel = inStandalone ? "Terms view" : (isTall ? "Tall view" : "Compact view");
     if (next === "2col" && !effectiveTwoCol) {
       showToast("Panel too narrow for Split (showing Single)");
     } else {
@@ -1817,7 +1845,12 @@
       setClassIfChanged(document.body, "pc-floating-open", false);
       setClassIfChanged(document.body, "pc-ext-dict-active", false);
       setClassIfChanged(document.body, "pc-bulk-edit-active", false);
+      setClassIfChanged(document.body, "pc-terms-inspector-active", false);
       lastLayoutSig = "off";
+      return;
+    }
+    if (isStandaloneTermsPage()) {
+      setClassIfChanged(document.body, "pc-terms-inspector-active", true);
       return;
     }
     const inFs = isFullscreenActive();
@@ -1996,14 +2029,44 @@
   function ensureHostEl() {
     if (hostEl && hostEl.isConnected) return hostEl;
     hostEl = document.getElementById("pc-term-inspector-host");
-    if (!hostEl) {
-      const rightPane = document.getElementById("read_pane_right");
-      if (!rightPane) return null;
-      hostEl = document.createElement("div");
-      hostEl.id = "pc-term-inspector-host";
-      hostEl.className = "pc-term-inspector-host";
-      rightPane.appendChild(hostEl);
+    if (hostEl) return hostEl;
+    if (isStandaloneTermsPage()) {
+      const inlineMount = document.getElementById("pc-terms-inline-host");
+      if (inlineMount) {
+        hostEl = document.createElement("div");
+        hostEl.id = "pc-term-inspector-host";
+        hostEl.className = "pc-term-inspector-host pc-terms-inline-inspector";
+        inlineMount.appendChild(hostEl);
+        return hostEl;
+      }
+      if (!standaloneModalBackdrop || !standaloneModalBackdrop.isConnected) {
+        standaloneModalBackdrop = document.getElementById("pc-terms-modal-backdrop");
+        if (!standaloneModalBackdrop) {
+          standaloneModalBackdrop = document.createElement("div");
+          standaloneModalBackdrop.id = "pc-terms-modal-backdrop";
+          standaloneModalBackdrop.className = "pc-terms-modal-backdrop";
+          standaloneModalBackdrop.hidden = true;
+          standaloneModalBackdrop.innerHTML =
+            '<div id="pc-terms-modal-dialog" class="pc-terms-modal-dialog" role="dialog" aria-modal="true" aria-label="Term Inspector">' +
+              '<div id="pc-term-inspector-host" class="pc-term-inspector-host pc-terms-modal-inspector"></div>' +
+            '</div>';
+          standaloneModalBackdrop.addEventListener("click", function (e) {
+            if (e.target === standaloneModalBackdrop) {
+              hideInspector();
+            }
+          });
+          document.body.appendChild(standaloneModalBackdrop);
+        }
+      }
+      hostEl = standaloneModalBackdrop.querySelector("#pc-term-inspector-host");
+      return hostEl;
     }
+    const rightPane = document.getElementById("read_pane_right");
+    if (!rightPane) return null;
+    hostEl = document.createElement("div");
+    hostEl.id = "pc-term-inspector-host";
+    hostEl.className = "pc-term-inspector-host";
+    rightPane.appendChild(hostEl);
     return hostEl;
   }
 
@@ -2311,6 +2374,7 @@
     const text = cleanZws(payload.text || "");
     const termId = Number(payload.termId || 0);
     const sentence = cleanZws(payload.sentence || "");
+    const fallbackLangName = cleanZws(payload.langName || "") || getBookLangName();
 
     if (!text && !termId) return;
 
@@ -2318,12 +2382,20 @@
       parentBackStack = [];
     }
 
+    if (isStandaloneTermsPage()) {
+      const prevDictSlot = shellEl ? shellEl.querySelector(".pcd-dicts-iframe-slot") : null;
+      if (prevDictSlot) {
+        const prevFrame = prevDictSlot.querySelector("iframe.pcd-standalone-dict-frame");
+        if (prevFrame) prevFrame.remove();
+      }
+    }
+
     state.open = true;
     state.bulkEditActive = false;
     state.id = termId;
     state.text = text;
     state.lang_id = lid;
-    state.language_name = getBookLangName();
+    state.language_name = fallbackLangName;
     state.status = payload.status != null ? Number(payload.status) : 0;
     state.translation = "";
     state.legacyTranslation = "";
@@ -2407,7 +2479,7 @@
       state.id = Number(cachedTerm.id || termId || 0);
       state.text = cleanZws(cachedTerm.text || text);
       state.lang_id = Number(cachedTerm.lang_id || lid);
-      state.language_name = cleanZws(cachedTerm.language_name || getBookLangName());
+      state.language_name = cleanZws(cachedTerm.language_name || fallbackLangName);
       state.status = Number(cachedTerm.status != null ? cachedTerm.status : state.status);
       state.legacyTranslation = String(cachedTerm.translation || "");
       state.romanization = String(cachedTerm.romanization || "");
@@ -2449,7 +2521,10 @@
         state.id = Number(data.id || 0);
         state.text = cleanZws(data.text || text);
         state.lang_id = Number(data.lang_id || lid);
-        state.language_name = cleanZws(data.language_name || getBookLangName());
+        state.language_name = cleanZws(data.language_name || fallbackLangName);
+        if (isStandaloneTermsPage() && state.language_name && state.language_name !== "Language") {
+          preloadLangAiSettings(state.language_name);
+        }
         if (!state.dirtyFields.has("status")) state.status = Number(data.status || 0);
         state.legacyTranslation = String(data.translation || "");
         if (!state.dirtyFields.has("romanization")) state.romanization = String(data.romanization || "");
@@ -2772,6 +2847,32 @@
     });
   }
 
+  function openTerm(payload, opts) {
+    if (!isPcActive() || !payload) return;
+    const o = opts || {};
+    standaloneCallbacks = {
+      onSave: typeof o.onSave === "function" ? o.onSave : null,
+      onDelete: typeof o.onDelete === "function" ? o.onDelete : null,
+      onClose: typeof o.onClose === "function" ? o.onClose : null
+    };
+    ensureHostEl();
+    if (isStandaloneModalMode() && standaloneModalBackdrop) {
+      standaloneModalBackdrop.hidden = false;
+      standaloneModalBackdrop.classList.add("is-open");
+      document.body.classList.add("pc-terms-modal-open");
+    }
+    openTermPayload(payload, o);
+    requestAnimationFrame(function () {
+      if (!state.open || !isStandaloneTermsPage()) return;
+      if (recomputeEffectiveTwoCol()) {
+        renderInspector();
+      }
+      if (state.activeTab === "dicts") {
+        loadExternalDictInSlot(state.activeDictKey, false);
+      }
+    });
+  }
+
   function hideInspector(opts) {
     const o = opts || {};
     cancelAutoSave();
@@ -2782,6 +2883,29 @@
     state.aiSettingsOpen = false;
     state.promptEditorOpen = false;
     state.bulkEditActive = false;
+    if (isStandaloneModalMode()) {
+      if (standaloneModalBackdrop) {
+        standaloneModalBackdrop.classList.remove("is-open");
+        standaloneModalBackdrop.hidden = true;
+        const oldFrame = standaloneModalBackdrop.querySelector("iframe.pcd-standalone-dict-frame");
+        if (oldFrame) oldFrame.remove();
+      }
+      document.body.classList.remove("pc-terms-modal-open");
+      state.open = false;
+      state.id = 0;
+      state.text = "";
+      state.pages = [];
+      parentBackStack = [];
+      clearOpUnsubs();
+      stopTtsAudio();
+      syncBodyModeClasses();
+      renderInspector();
+      if (!o.skipOnClose && standaloneCallbacks.onClose) {
+        const cbClose = standaloneCallbacks.onClose;
+        try { cbClose(); } catch (e) {}
+      }
+      return;
+    }
     if (isEffectiveFloating()) {
       state.floatingVisible = false;
       parentBackStack = [];
@@ -3003,10 +3127,12 @@
           window.LuteQuickTooltip.invalidateCache();
         }
 
-        if (!prevId && !wasNewMultiword && state.anchorEl) {
-          applySingleWordNewTermId(state.anchorEl, state.id, state.status);
-        } else {
-          updateDomWordsAfterSave(res, { forceRefresh: wasNewMultiword });
+        if (isReaderPage()) {
+          if (!prevId && !wasNewMultiword && state.anchorEl) {
+            applySingleWordNewTermId(state.anchorEl, state.id, state.status);
+          } else {
+            updateDomWordsAfterSave(res, { forceRefresh: wasNewMultiword });
+          }
         }
 
         renderTopChrome();
@@ -3016,6 +3142,9 @@
         if (dualTipState.open && isDualTipSameTerm()) renderTooltip();
         if (o.closeIfFloating && isEffectiveFloating()) {
           hideInspector({ resume: true });
+        }
+        if (isStandaloneTermsPage() && standaloneCallbacks.onSave) {
+          try { standaloneCallbacks.onSave(res); } catch (e) {}
         }
         if (!o.silent) showToast("Saved \"" + state.text + "\"");
         return res;
@@ -3218,15 +3347,17 @@
     const oldText = state.text;
     const lid = state.lang_id;
 
-    // Synchronously scrub DOM spans
-    document.querySelectorAll('#thetext span.word[data-wid="' + tid + '"]').forEach(function (sp) {
-      ["status1", "status2", "status3", "status4", "status5", "status98", "status99"].forEach(function (c) {
-        sp.classList.remove(c);
+    if (isReaderPage()) {
+      // Synchronously scrub DOM spans
+      document.querySelectorAll('#thetext span.word[data-wid="' + tid + '"]').forEach(function (sp) {
+        ["status1", "status2", "status3", "status4", "status5", "status98", "status99"].forEach(function (c) {
+          sp.classList.remove(c);
+        });
+        sp.classList.add("status0");
+        sp.setAttribute("data-status-class", "status0");
+        sp.removeAttribute("data-wid");
       });
-      sp.classList.add("status0");
-      sp.setAttribute("data-status-class", "status0");
-      sp.removeAttribute("data-wid");
-    });
+    }
 
     fetchWithTimeout("/term/bulk_delete", {
       method: "POST",
@@ -3239,9 +3370,17 @@
         if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.invalidateCache === "function") {
           window.LuteQuickTooltip.invalidateCache();
         }
-        updateDomWordsAfterSave({ term_id: tid, affected_term_ids: [] }, { forceRefresh: true });
-        hideTooltip({ resume: false });
-        hideInspector({ clearSelection: true });
+        if (isReaderPage()) {
+          updateDomWordsAfterSave({ term_id: tid, affected_term_ids: [] }, { forceRefresh: true });
+          hideTooltip({ resume: false });
+          hideInspector({ clearSelection: true });
+        } else {
+          const cbDel = standaloneCallbacks.onDelete;
+          hideInspector({ clearSelection: true, skipOnClose: true });
+          if (cbDel) {
+            try { cbDel(tid); } catch (e) {}
+          }
+        }
         showToast("Deleted \"" + oldText + "\"");
       })
       .catch(function () {
@@ -3502,9 +3641,16 @@
   // 11. EXTERNAL DICTIONARIES INTEGRATION (ZERO IFRAME REPARENTING!)
   // =========================================================================
   function getExternalDicts() {
-    const list = (window.LookupButton && Array.isArray(window.LookupButton.TERM_DICTS))
-      ? window.LookupButton.TERM_DICTS
-      : [];
+    let list = [];
+    if (isStandaloneTermsPage()) {
+      const all = window.LUTE_PC_ALL_DICTS;
+      const entry = all && all[String(state.lang_id || 0)];
+      list = (entry && Array.isArray(entry.term)) ? entry.term : [];
+    } else {
+      list = (window.LookupButton && Array.isArray(window.LookupButton.TERM_DICTS))
+        ? window.LookupButton.TERM_DICTS
+        : [];
+    }
     return list.map(function (d, idx) {
       let label = (d.url || "").slice(0, 14);
       let fav = "";
@@ -3540,6 +3686,7 @@
   }
 
   function syncExternalDictOverlayRect() {
+    if (isStandaloneTermsPage()) return;
     const shell = document.getElementById("media-fs-lookup-shell");
     if (!shell) return;
     const isVisibleCard = state.open && (!isEffectiveFloating() || state.floatingVisible);
@@ -3575,6 +3722,56 @@
   }
 
   function loadExternalDictInSlot(dictKey, isUserAction) {
+    if (isStandaloneTermsPage()) {
+      const dicts = getExternalDicts();
+      if (!dicts.length) {
+        renderDictsView();
+        return;
+      }
+      const chosen = dicts.find(function (d) { return d.key === dictKey; })
+        || dicts.find(function (d) { return !d.isPopup; })
+        || dicts[0];
+      if (!chosen) return;
+
+      state.activeDictKey = chosen.key;
+      const lookupTerm = state.text || "";
+      if (chosen.isPopup) {
+        if (isUserAction && lookupTerm) {
+          const popUrl = interpolateDictUrl(chosen.url, lookupTerm);
+          const settings = (window.LUTE_USER_SETTINGS && window.LUTE_USER_SETTINGS.open_popup_in_new_tab)
+            ? null
+            : "width=840,height=640,scrollbars=yes,menubar=no,resizable=yes,status=no";
+          if (window.LutePopups && typeof window.LutePopups.open_popup === "function") {
+            window.LutePopups.open_popup(popUrl, settings);
+          } else {
+            window.open(popUrl, "_blank", "noopener");
+          }
+        }
+        renderDictsView();
+        return;
+      }
+      renderDictsView();
+      const slot = shellEl ? shellEl.querySelector(".pcd-dicts-iframe-slot") : null;
+      if (slot && lookupTerm) {
+        let targetUrl = interpolateDictUrl(chosen.url, lookupTerm);
+        if (chosen.url.indexOf("www.bing.com/images") !== -1) {
+          const binghash = chosen.url.replace("https://www.bing.com/images/search?", "");
+          targetUrl = "/bing/search/" + encodeURIComponent(String(state.lang_id || 0)) + "/" + encodeURIComponent(lookupTerm) + "/" + encodeURIComponent(binghash);
+        }
+        let frame = slot.querySelector("iframe.pcd-standalone-dict-frame");
+        if (!frame) {
+          slot.innerHTML = "";
+          frame = document.createElement("iframe");
+          frame.className = "pcd-standalone-dict-frame";
+          frame.setAttribute("frameborder", "0");
+          slot.appendChild(frame);
+        }
+        if (frame.getAttribute("src") !== targetUrl) {
+          frame.setAttribute("src", targetUrl);
+        }
+      }
+      return;
+    }
     ensureLookupButtonsInitialized();
     const dicts = getExternalDicts();
     if (!dicts.length) {
@@ -3710,12 +3907,30 @@
     const anchor = morePopoverAnchor || mBtn;
 
     if (state.morePopoverView === "layout") {
+      const inStandalone = isStandaloneTermsPage();
       const activePref = getPreferredLayoutForContext();
       const isSplitPref = activePref === "2col";
       const isCardsPref = preferredPanelStyle === "cards";
       const ctxNote = (isSplitPref && !effectiveTwoCol)
         ? '<span class="pcd-pop-subnote">Auto 1-col</span>'
-        : '<span class="pcd-pop-subnote">' + (isTallPaneContext() ? "Tall view" : "Compact view") + '</span>';
+        : '<span class="pcd-pop-subnote">' + (inStandalone ? "Terms view" : (isTallPaneContext() ? "Tall view" : "Compact view")) + '</span>';
+      const readerOnlyLayoutGroups = inStandalone ? "" : (
+        '<div class="pcd-pop-layout-group">' +
+          '<div class="pcd-pop-layout-label"><span>Panel style</span></div>' +
+          '<div class="pcd-pop-seg" role="group" aria-label="Right panel style">' +
+            '<button type="button" class="pcd-pop-seg-btn' + (isCardsPref ? " is-active" : "") + '" data-pc-action="set-panel-style" data-val="cards" aria-pressed="' + (isCardsPref ? "true" : "false") + '">Cards</button>' +
+            '<button type="button" class="pcd-pop-seg-btn' + (!isCardsPref ? " is-active" : "") + '" data-pc-action="set-panel-style" data-val="docked" aria-pressed="' + (!isCardsPref ? "true" : "false") + '">Docked</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="pcd-pop-layout-group">' +
+          '<div class="pcd-pop-layout-label"><span>Mini-Tooltip</span></div>' +
+          '<div class="pcd-pop-seg is-3col" role="group" aria-label="Mini-Tooltip display mode">' +
+            '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "rich" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="rich" data-val="rich" aria-pressed="' + (tooltipMode === "rich" ? "true" : "false") + '">Rich</button>' +
+            '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "compact" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="compact" data-val="compact" aria-pressed="' + (tooltipMode === "compact" ? "true" : "false") + '">Compact</button>' +
+            '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "off" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="off" data-val="off" aria-pressed="' + (tooltipMode === "off" ? "true" : "false") + '">Off</button>' +
+          '</div>' +
+        '</div>'
+      );
       portal.innerHTML =
         '<div class="pcd-more-popover is-open" role="menu" aria-label="Layout settings">' +
           '<button type="button" class="pcd-pop-subhdr" data-pc-action="back-more-main" role="menuitem">' +
@@ -3730,21 +3945,7 @@
               '<button type="button" class="pcd-pop-seg-btn' + (!isSplitPref ? " is-active" : "") + '" data-pc-action="set-layout-cols" data-val="1col" aria-pressed="' + (!isSplitPref ? "true" : "false") + '">Single (1 col)</button>' +
             '</div>' +
           '</div>' +
-          '<div class="pcd-pop-layout-group">' +
-            '<div class="pcd-pop-layout-label"><span>Panel style</span></div>' +
-            '<div class="pcd-pop-seg" role="group" aria-label="Right panel style">' +
-              '<button type="button" class="pcd-pop-seg-btn' + (isCardsPref ? " is-active" : "") + '" data-pc-action="set-panel-style" data-val="cards" aria-pressed="' + (isCardsPref ? "true" : "false") + '">Cards</button>' +
-              '<button type="button" class="pcd-pop-seg-btn' + (!isCardsPref ? " is-active" : "") + '" data-pc-action="set-panel-style" data-val="docked" aria-pressed="' + (!isCardsPref ? "true" : "false") + '">Docked</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="pcd-pop-layout-group">' +
-            '<div class="pcd-pop-layout-label"><span>Mini-Tooltip</span></div>' +
-            '<div class="pcd-pop-seg is-3col" role="group" aria-label="Mini-Tooltip display mode">' +
-              '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "rich" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="rich" data-val="rich" aria-pressed="' + (tooltipMode === "rich" ? "true" : "false") + '">Rich</button>' +
-              '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "compact" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="compact" data-val="compact" aria-pressed="' + (tooltipMode === "compact" ? "true" : "false") + '">Compact</button>' +
-              '<button type="button" class="pcd-pop-seg-btn' + (tooltipMode === "off" ? " is-active" : "") + '" data-pc-action="set-tooltip-mode" data-pc-tooltip-mode="off" data-val="off" aria-pressed="' + (tooltipMode === "off" ? "true" : "false") + '">Off</button>' +
-            '</div>' +
-          '</div>' +
+          readerOnlyLayoutGroups +
         '</div>';
     } else {
       const activePage = getActivePage();
@@ -4272,10 +4473,10 @@
       delBtn.title = state.pages.length >= 2 ? "Delete active sense / term" : "Delete term";
     }
 
-    // Close button (fullscreen popup only)
+    // Close button (fullscreen popup or standalone Terms modal)
     const closeBtn = s.querySelector(".pcd-close-btn");
     if (closeBtn) {
-      closeBtn.classList.toggle("is-hidden", !isEffectiveFloating());
+      closeBtn.classList.toggle("is-hidden", !(isEffectiveFloating() || isStandaloneModalMode()));
     }
   }
 
@@ -4994,7 +5195,9 @@
     const activeDict = dicts.find(function (d) { return d.key === state.activeDictKey; });
     if (activeDict && activeDict.isPopup) {
       slot.innerHTML = '<div class="pc-empty-mini">Opened in popup window. Click the dictionary pill again to re-open.</div>';
-    } else {
+    } else if (!isStandaloneTermsPage()) {
+      slot.innerHTML = "";
+    } else if (!slot.querySelector("iframe.pcd-standalone-dict-frame")) {
       slot.innerHTML = "";
     }
     attachHostResizeObservers();
@@ -7496,6 +7699,9 @@
         if (isEffectiveFloating() && state.floatingVisible) {
           e.preventDefault(); e.stopImmediatePropagation(); hideInspector({ resume: true }); return;
         }
+        if (isStandaloneModalMode() && state.open) {
+          e.preventDefault(); e.stopImmediatePropagation(); hideInspector(); return;
+        }
         return;
       }
 
@@ -7504,7 +7710,7 @@
       if (["INPUT", "TEXTAREA", "SELECT"].indexOf(tag) !== -1 || (tgt && tgt.isContentEditable)) return;
       if (aiModalOpen || scModalOpen || lightboxEl || state.aiSettingsOpen || state.promptEditorOpen) return;
 
-      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (isReaderPage() && e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         e.stopImmediatePropagation();
         toggleShortcutsModal();
@@ -7512,7 +7718,7 @@
       }
 
       // '\' toggles Text-only mode (collapse/expand right panels) in Window Mode
-      if (e.code === "Backslash" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isFullscreenActive()) {
+      if (isReaderPage() && e.code === "Backslash" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isFullscreenActive()) {
         const userBoundBs = (typeof window.get_hotkey_name === "function") ? window.get_hotkey_name(e) : null;
         if (!userBoundBs) {
           e.preventDefault();
@@ -7524,6 +7730,7 @@
 
       // 'A' plays TTS of active/hovered word unless user bound 'KeyA' in LUTE_USER_HOTKEYS
       if (e.code === "KeyA" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (isStandaloneTermsPage() && !state.open) return;
         const userBound = (typeof window.get_hotkey_name === "function") ? window.get_hotkey_name(e) : null;
         if (!userBound && playActiveTermTts()) {
           e.preventDefault();
@@ -7675,6 +7882,16 @@
 
   // Initialize once DOM is ready
   function init() {
+    if (isStandaloneTermsPage()) {
+      ensureHostEl();
+      wireInspectorEvents();
+      wireGlobalEvents();
+      syncBodyModeClasses();
+      if (isPcActive() && !isStandaloneModalMode()) {
+        renderInspector();
+      }
+      return;
+    }
     if (isPcActive()) {
       setAttrIfChanged(document.documentElement, "data-pc-panel-style", preferredPanelStyle);
     }
@@ -7713,6 +7930,7 @@
     setDualSync: setDualSync,
     applyTooltipScale: applyTooltipScale,
     openWord: openWord,
+    openTerm: openTerm,
     openMultiword: openMultiword,
     showBulkEdit: showBulkEdit,
     hide: hideInspector,
