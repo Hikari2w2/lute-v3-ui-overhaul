@@ -13,7 +13,9 @@
   // =========================================================================
   // 1. CONSTANTS, KEYS & SVG ICONS (Monochrome stroke-width: 2)
   // =========================================================================
-  const DICT_LAYOUT_KEY = "lute_pc_dict_layout";      // "2col" | "1col"
+  const DICT_LAYOUT_KEY = "lute_pc_dict_layout";      // legacy
+  const DICT_LAYOUT_COMPACT_KEY = "lute_pc_dict_layout_compact"; // "2col" | "1col" (Video visible / Fullscreen)
+  const DICT_LAYOUT_TALL_KEY = "lute_pc_dict_layout_tall";       // "1col" | "2col" (Podcast / Audio / Text-only)
   const PANEL_STYLE_KEY = "lute_pc_panel_style";      // "cards" | "docked"
   const PANELS_HIDDEN_KEY = "lute_pc_panels_hidden";  // "1" | "0"
   const TOOLTIP_MODE_KEY = "lute_pc_tooltip_mode";    // "rich" | "compact" | "off"
@@ -1139,7 +1141,8 @@
   // =========================================================================
   // 6. MAIN STATE & PREFERENCES
   // =========================================================================
-  let preferredLayout = readPref(DICT_LAYOUT_KEY, "2col") === "1col" ? "1col" : "2col";
+  let preferredLayoutCompact = readPref(DICT_LAYOUT_COMPACT_KEY, "2col") === "1col" ? "1col" : "2col";
+  let preferredLayoutTall = readPref(DICT_LAYOUT_TALL_KEY, "1col") === "2col" ? "2col" : "1col";
   let preferredPanelStyle = readPref(PANEL_STYLE_KEY, "cards") === "docked" ? "docked" : "cards";
   let panelsHidden = readPref(PANELS_HIDDEN_KEY, "0") === "1";
   let effectiveTwoCol = false;
@@ -1364,20 +1367,57 @@
     return shellEl.querySelector(effectiveTwoCol ? ".pcd-top-chrome .pcd-term-bar" : ".pcd-single-term-row");
   }
 
+  function syncHorizontalChipFade(strip) {
+    if (!strip || !strip.isConnected) return;
+    const maxScroll = strip.scrollWidth - strip.clientWidth;
+    const hasOverflow = maxScroll > 2;
+    strip.classList.toggle("pcd-fade-left", hasOverflow && strip.scrollLeft > 2);
+    strip.classList.toggle("pcd-fade-right", hasOverflow && (strip.scrollLeft < maxScroll - 2));
+  }
+
+  function syncVerticalScrollFade(el) {
+    if (!el || !el.isConnected) return;
+    const maxScroll = el.scrollHeight - el.clientHeight;
+    const hasMoreBelow = maxScroll > 2 && (el.scrollTop < maxScroll - 2);
+    el.classList.toggle("pcd-scroll-fade-bottom", hasMoreBelow);
+  }
+
+  function refreshAllScrollFades() {
+    if (!shellEl || !shellEl.isConnected) return;
+    shellEl.querySelectorAll(".pcd-meanings-grid, .pcd-synonyms-line, .pcd-meta-row, .pcd-inline-chips-track").forEach(syncHorizontalChipFade);
+    shellEl.querySelectorAll(".pcd-dict-slot, .pcd-images-view, .pcd-sentences-view, .pcd-body").forEach(function (pane) {
+      if (pane.dataset.pcScrollFadeBound !== "1") {
+        pane.dataset.pcScrollFadeBound = "1";
+        pane.addEventListener("scroll", function () {
+          syncVerticalScrollFade(pane);
+        }, { passive: true });
+      }
+      syncVerticalScrollFade(pane);
+    });
+  }
+
   function bindHorizontalChipWheel(rootEl) {
     if (!rootEl) return;
     rootEl.querySelectorAll(".pcd-meanings-grid, .pcd-synonyms-line, .pcd-meta-row, .pcd-inline-chips-track").forEach(function (strip) {
-      if (strip.dataset.pcWheelBound === "1") return;
-      strip.dataset.pcWheelBound = "1";
-      strip.addEventListener("wheel", function (e) {
-        if (strip.scrollWidth <= strip.clientWidth + 1) return;
-        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        let delta = e.deltaY;
-        if (e.deltaMode === 1) delta *= 16;
-        else if (e.deltaMode === 2) delta *= strip.clientWidth;
-        strip.scrollLeft += delta;
-        e.preventDefault();
-      }, { passive: false });
+      if (strip.dataset.pcWheelBound !== "1") {
+        strip.dataset.pcWheelBound = "1";
+        strip.addEventListener("wheel", function (e) {
+          if (strip.scrollWidth <= strip.clientWidth + 1) return;
+          if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+          let delta = e.deltaY;
+          if (e.deltaMode === 1) delta *= 16;
+          else if (e.deltaMode === 2) delta *= strip.clientWidth;
+          strip.scrollLeft += delta;
+          syncHorizontalChipFade(strip);
+          e.preventDefault();
+        }, { passive: false });
+        strip.addEventListener("scroll", function () {
+          syncHorizontalChipFade(strip);
+        }, { passive: true });
+      }
+      requestAnimationFrame(function () {
+        syncHorizontalChipFade(strip);
+      });
     });
   }
 
@@ -1420,6 +1460,25 @@
     updateSaveButtonUI();
   }
 
+  function isTallPaneContext() {
+    if (isFullscreenActive()) return false;
+    if (!document.body) return true;
+    if (document.body.classList.contains("media-podcast-active")) return true;
+    if (document.body.classList.contains("has-media-audio-only")) return true;
+    if (document.body.classList.contains("has-media-book")) {
+      if (document.body.classList.contains("media-dock-left")) return true;
+      if (document.body.classList.contains("media-dock-right")) return false;
+      const vidPos = readPref("lute_media_video_pos", "right");
+      const podPref = readPref("lute_media_podcast_mode", "0") === "1";
+      return (vidPos !== "right") || podPref;
+    }
+    return true;
+  }
+
+  function getPreferredLayoutForContext() {
+    return isTallPaneContext() ? preferredLayoutTall : preferredLayoutCompact;
+  }
+
   function recomputeEffectiveTwoCol() {
     const host = ensureHostEl();
     let w = 0;
@@ -1430,7 +1489,7 @@
         w = host.getBoundingClientRect().width || 0;
       }
     }
-    const next = (preferredLayout === "2col" && w >= TWO_COL_MIN_WIDTH);
+    const next = (getPreferredLayoutForContext() === "2col" && w >= TWO_COL_MIN_WIDTH);
     const changed = (next !== effectiveTwoCol);
     effectiveTwoCol = next;
     return changed;
@@ -1438,7 +1497,14 @@
 
   function setLayoutMode(mode) {
     const next = mode === "1col" ? "1col" : "2col";
-    preferredLayout = next;
+    const isTall = isTallPaneContext();
+    if (isTall) {
+      preferredLayoutTall = next;
+      writePref(DICT_LAYOUT_TALL_KEY, next);
+    } else {
+      preferredLayoutCompact = next;
+      writePref(DICT_LAYOUT_COMPACT_KEY, next);
+    }
     writePref(DICT_LAYOUT_KEY, next);
     recomputeEffectiveTwoCol();
     syncBodyModeClasses();
@@ -1452,10 +1518,11 @@
     if (state.activeTab === "dicts") {
       requestAnimationFrame(syncExternalDictOverlayRect);
     }
+    const ctxLabel = isTall ? "Tall view" : "Compact view";
     if (next === "2col" && !effectiveTwoCol) {
       showToast("Panel too narrow for Split (showing Single)");
     } else {
-      showToast(next === "2col" ? "Dictionary layout: Split (2 columns)" : "Dictionary layout: Single (1 column)");
+      showToast(ctxLabel + ": " + (next === "2col" ? "Split (2 col)" : "Single (1 col)"));
     }
   }
 
@@ -3476,11 +3543,12 @@
     const anchor = morePopoverAnchor || mBtn;
 
     if (state.morePopoverView === "layout") {
-      const isSplitPref = preferredLayout === "2col";
+      const activePref = getPreferredLayoutForContext();
+      const isSplitPref = activePref === "2col";
       const isCardsPref = preferredPanelStyle === "cards";
-      const autoSingleNote = (isSplitPref && !effectiveTwoCol)
+      const ctxNote = (isSplitPref && !effectiveTwoCol)
         ? '<span class="pcd-pop-subnote">Auto 1-col</span>'
-        : "";
+        : '<span class="pcd-pop-subnote">' + (isTallPaneContext() ? "Tall view" : "Compact view") + '</span>';
       portal.innerHTML =
         '<div class="pcd-more-popover is-open" role="menu" aria-label="Layout settings">' +
           '<button type="button" class="pcd-pop-subhdr" data-pc-action="back-more-main" role="menuitem">' +
@@ -3489,7 +3557,7 @@
           '</button>' +
           '<div class="pcd-pop-sep"></div>' +
           '<div class="pcd-pop-layout-group">' +
-            '<div class="pcd-pop-layout-label"><span>Columns</span>' + autoSingleNote + '</div>' +
+            '<div class="pcd-pop-layout-label"><span>Columns</span>' + ctxNote + '</div>' +
             '<div class="pcd-pop-seg" role="group" aria-label="Dictionary columns">' +
               '<button type="button" class="pcd-pop-seg-btn' + (isSplitPref ? " is-active" : "") + '" data-pc-action="set-layout-cols" data-val="2col" aria-pressed="' + (isSplitPref ? "true" : "false") + '">Split (2 col)</button>' +
               '<button type="button" class="pcd-pop-seg-btn' + (!isSplitPref ? " is-active" : "") + '" data-pc-action="set-layout-cols" data-val="1col" aria-pressed="' + (!isSplitPref ? "true" : "false") + '">Single (1 col)</button>' +
@@ -3648,7 +3716,7 @@
       setTooltipMode(btn.getAttribute("data-val") || "rich");
     } else if (action === "toggle-layout") {
       closePopovers();
-      setLayoutMode(preferredLayout === "2col" ? "1col" : "2col");
+      setLayoutMode(getPreferredLayoutForContext() === "2col" ? "1col" : "2col");
     } else if (action === "regen-sense") {
       closePopovers();
       regenerateActiveSense();
@@ -3909,6 +3977,7 @@
         if (state.activeTab === "dicts") {
           syncExternalDictOverlayRect();
         }
+        requestAnimationFrame(refreshAllScrollFades);
       });
       hostResizeObserver.observe(host);
     }
@@ -4573,6 +4642,40 @@
         '</div>'
       : "";
 
+    let inlineAiExamplesHtml = "";
+    if (!effectiveTwoCol && isTallPaneContext() && !isLoading && ai) {
+      const inlineExamples = parseAiExampleItems(ai, state.language_name, currentTranslationLang);
+      if (inlineExamples.length > 0) {
+        const previewItems = inlineExamples.slice(0, 2);
+        const showMoreLink = inlineExamples.length > 2 || state.sentencesCount > 0;
+        const moreLabel = state.sentencesCount > 0
+          ? ("All sentences (" + state.sentencesCount + ") ›")
+          : "All examples ›";
+        inlineAiExamplesHtml =
+          '<div class="pcd-subcard pcd-inline-ai-examples">' +
+            '<div class="pcd-inline-ex-hdr">' +
+              '<span class="pcd-dict-title">AI Examples · Sense ' + (state.activePageIdx + 1) + '</span>' +
+              (showMoreLink
+                ? '<button type="button" class="pcd-inline-ex-more" data-pc-action="switch-tab" data-tab="sentences">' + escHtml(moreLabel) + '</button>'
+                : '') +
+            '</div>' +
+            '<div class="pcd-inline-ex-list">' +
+              previewItems.map(function (ex) {
+                return (
+                  '<div class="pcd-inline-ex-row">' +
+                    '<div class="pcd-sent-body">' +
+                      '<div class="pcd-sent-orig">' + escHtml(ex.sentence) + '</div>' +
+                      (ex.translation ? '<div class="pcd-sent-tr">' + escHtml(ex.translation) + '</div>' : '') +
+                    '</div>' +
+                    '<button type="button" class="pcd-circle-btn is-sm pcd-sent-tts-btn" data-pc-action="play-example-tts" data-sent="' + escHtml(ex.sentence) + '" title="Listen to original sentence" aria-label="Listen">' + ICONS.speaker + '</button>' +
+                  '</div>'
+                );
+              }).join("") +
+            '</div>' +
+          '</div>';
+      }
+    }
+
     slot.innerHTML =
       '<div class="pcd-subcard pcd-dict-card">' +
         '<div class="pcd-dict-hdr">' +
@@ -4591,7 +4694,8 @@
         defBodyHtml +
         synsHtml +
       '</div>' +
-      notesHtml;
+      notesHtml +
+      inlineAiExamplesHtml;
     bindHorizontalChipWheel(slot);
   }
 
@@ -4799,6 +4903,7 @@
       requestAnimationFrame(syncExternalDictOverlayRect);
     }
     renderStatusCapsule();
+    requestAnimationFrame(refreshAllScrollFades);
 
     if (state.editingTitle && shellEl) {
       const root = getActiveTermBarRoot();
@@ -5155,7 +5260,7 @@
           if (dualTipState.open && isDualTipSameTerm()) renderTooltip();
         }
       } else if (action === "toggle-layout") {
-        setLayoutMode(preferredLayout === "2col" ? "1col" : "2col");
+        setLayoutMode(getPreferredLayoutForContext() === "2col" ? "1col" : "2col");
       } else if (action === "toggle-more-popover") {
         e.stopPropagation();
         openMorePopover(btn);
@@ -7316,23 +7421,44 @@
       }
     });
 
-    // Fullscreen, menu-open & media-dock-right change listener (strictly guarded against self-trigger loops)
+    // Fullscreen, menu-open, dock-pos & podcast change listener (strictly guarded against self-trigger loops)
     let lastObsInFs = isFullscreenActive();
     let lastObsDockRight = Boolean(document.body && document.body.classList.contains("media-dock-right"));
+    let lastObsDockLeft = Boolean(document.body && document.body.classList.contains("media-dock-left"));
+    let lastObsPodcast = Boolean(document.body && document.body.classList.contains("media-podcast-active"));
+    let lastObsAudioOnly = Boolean(document.body && document.body.classList.contains("has-media-audio-only"));
     let lastObsMenuOpen = Boolean(document.body && document.body.classList.contains("reading-menu-open"));
     const obs = new MutationObserver(function () {
       if (!isPcActive()) return;
       const inFs = isFullscreenActive();
       const dockRight = document.body.classList.contains("media-dock-right");
+      const dockLeft = document.body.classList.contains("media-dock-left");
+      const podcastActive = document.body.classList.contains("media-podcast-active");
+      const audioOnly = document.body.classList.contains("has-media-audio-only");
       const menuOpen = document.body.classList.contains("reading-menu-open");
       if (menuOpen && !lastObsMenuOpen && dualTipState.open && dualTipState.mode === "hover") {
         hideTooltip({ resume: false });
       }
       lastObsMenuOpen = menuOpen;
-      if (inFs === lastObsInFs && dockRight === lastObsDockRight) return;
+      if (
+        inFs === lastObsInFs &&
+        dockRight === lastObsDockRight &&
+        dockLeft === lastObsDockLeft &&
+        podcastActive === lastObsPodcast &&
+        audioOnly === lastObsAudioOnly
+      ) return;
       const fsChanged = (inFs !== lastObsInFs);
+      const geometryChanged = (
+        dockRight !== lastObsDockRight ||
+        dockLeft !== lastObsDockLeft ||
+        podcastActive !== lastObsPodcast ||
+        audioOnly !== lastObsAudioOnly
+      );
       lastObsInFs = inFs;
       lastObsDockRight = dockRight;
+      lastObsDockLeft = dockLeft;
+      lastObsPodcast = podcastActive;
+      lastObsAudioOnly = audioOnly;
 
       if (fsChanged) {
         closePopovers();
@@ -7345,9 +7471,12 @@
         }
       }
       syncBodyModeClasses();
-      if (fsChanged) {
-        recomputeEffectiveTwoCol();
+      const layoutFlipped = recomputeEffectiveTwoCol();
+      if (fsChanged || layoutFlipped || geometryChanged) {
         renderInspector();
+        if (state.morePopoverOpen && state.morePopoverView === "layout") {
+          renderMorePopover();
+        }
       } else if (state.activeTab === "dicts") {
         requestAnimationFrame(syncExternalDictOverlayRect);
       }
@@ -7381,7 +7510,8 @@
 
   window.LutePcTermCard = {
     isActive: isPcActive,
-    getLayoutMode: function () { return preferredLayout; },
+    getLayoutMode: function () { return getPreferredLayoutForContext(); },
+    isTallPaneContext: isTallPaneContext,
     setLayoutMode: setLayoutMode,
     getPanelStyle: function () { return preferredPanelStyle; },
     setPanelStyle: setPanelStyle,
