@@ -15,6 +15,7 @@
   // =========================================================================
   const DICT_LAYOUT_KEY = "lute_pc_dict_layout";      // "2col" | "1col"
   const PANEL_STYLE_KEY = "lute_pc_panel_style";      // "cards" | "docked"
+  const PANELS_HIDDEN_KEY = "lute_pc_panels_hidden";  // "1" | "0"
   const TOOLTIP_MODE_KEY = "lute_pc_tooltip_mode";    // "rich" | "compact" | "off"
   const TIP_STATUS_FILTER_KEY = "lute_pc_tooltip_statuses"; // JSON { learning, known, ignored }
   const DUAL_SYNC_KEY = "lute_pc_dual_sync";          // "1" | "0"
@@ -97,7 +98,9 @@
     branchSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>',
     waveSm: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h0"/></svg>',
     arrowBack: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
-    moveToParent: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>'
+    moveToParent: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>',
+    panelRightClose: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M9 9l3 3-3 3"/></svg>',
+    panelRightOpen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M12 9l-3 3 3 3"/></svg>'
   };
 
   // =========================================================================
@@ -1138,6 +1141,7 @@
   // =========================================================================
   let preferredLayout = readPref(DICT_LAYOUT_KEY, "2col") === "1col" ? "1col" : "2col";
   let preferredPanelStyle = readPref(PANEL_STYLE_KEY, "cards") === "docked" ? "docked" : "cards";
+  let panelsHidden = readPref(PANELS_HIDDEN_KEY, "0") === "1";
   let effectiveTwoCol = false;
   let morePopoverAnchor = null;
   let tooltipMode = "rich";
@@ -1507,10 +1511,75 @@
     return true;
   }
 
+  function isPanelsHiddenActive() {
+    return Boolean(isPcActive() && !isFullscreenActive() && panelsHidden);
+  }
+
+  function syncPanelsHiddenUI() {
+    const active = isPcActive();
+    const hiddenNow = Boolean(active && panelsHidden);
+    setAttrIfChanged(document.documentElement, "data-pc-panels-hidden", hiddenNow ? "1" : null);
+    setClassIfChanged(document.body, "pc-panels-hidden", hiddenNow);
+
+    const hdrBtn = document.getElementById("pc-hdr-panels-toggle-btn");
+    if (hdrBtn) {
+      hdrBtn.classList.toggle("is-active", hiddenNow);
+      hdrBtn.setAttribute("aria-pressed", hiddenNow ? "true" : "false");
+      const label = hiddenNow ? "Show side panels (\\)" : "Hide side panels (\\)";
+      hdrBtn.title = label;
+      hdrBtn.setAttribute("aria-label", label);
+      hdrBtn.innerHTML = hiddenNow ? ICONS.panelRightOpen : ICONS.panelRightClose;
+    }
+
+    const mp = document.getElementById("pc-mini-player");
+    if (mp) {
+      const showMp = Boolean(isPanelsHiddenActive() && document.body.classList.contains("has-media-book"));
+      mp.setAttribute("aria-hidden", showMp ? "false" : "true");
+    }
+  }
+
+  function setPanelsHidden(hidden, opts) {
+    const next = Boolean(hidden);
+    if (panelsHidden === next && !(opts && opts.force)) {
+      syncPanelsHiddenUI();
+      return;
+    }
+    panelsHidden = next;
+    writePref(PANELS_HIDDEN_KEY, next ? "1" : "0");
+    closePopovers();
+    if (next) {
+      clearExternalDictOverlayRect();
+    }
+    syncBodyModeClasses();
+    syncPanelsHiddenUI();
+    if (!next && isPcActive() && !isFullscreenActive()) {
+      if (typeof window.LutePcSyncPaneLayout === "function") {
+        window.LutePcSyncPaneLayout();
+      }
+      if (recomputeEffectiveTwoCol() && state.open && !state.bulkEditActive) {
+        renderInspector();
+      }
+      if (state.activeTab === "dicts" && state.open && !state.bulkEditActive) {
+        requestAnimationFrame(syncExternalDictOverlayRect);
+      }
+    }
+    if (window.LuteMediaSync && typeof window.LuteMediaSync.onPcPanelsHiddenChanged === "function") {
+      window.LuteMediaSync.onPcPanelsHiddenChanged(next);
+    }
+    if (dualTipState.open) {
+      requestAnimationFrame(positionTooltip);
+    }
+    if (opts && opts.toast) {
+      showToast(next ? "Text-only mode" : "Side panels shown");
+    }
+  }
+
   function syncBodyModeClasses() {
     const active = isPcActive();
     if (!active) {
       setAttrIfChanged(document.documentElement, "data-pc-dict-mode", null);
+      setAttrIfChanged(document.documentElement, "data-pc-panels-hidden", null);
+      setClassIfChanged(document.body, "pc-panels-hidden", false);
       setClassIfChanged(document.body, "pc-reader-overhaul-active", false);
       setClassIfChanged(document.body, "pc-dict-floating", false);
       setClassIfChanged(document.body, "pc-floating-open", false);
@@ -1521,8 +1590,9 @@
     }
     const inFs = isFullscreenActive();
     const dockRight = document.body.classList.contains("media-dock-right");
+    const panelsHid = isPanelsHiddenActive();
     const isVisibleCard = state.open && (!isEffectiveFloating() || state.floatingVisible);
-    const showExtDict = Boolean(isVisibleCard && state.activeTab === "dicts" && !state.bulkEditActive && !state.aiSettingsOpen && !state.promptEditorOpen);
+    const showExtDict = Boolean(!panelsHid && isVisibleCard && state.activeTab === "dicts" && !state.bulkEditActive && !state.aiSettingsOpen && !state.promptEditorOpen);
     setClassIfChanged(document.body, "pc-reader-overhaul-active", true);
     setAttrIfChanged(document.documentElement, "data-pc-dict-mode", null);
     setAttrIfChanged(document.documentElement, "data-pc-panel-style", preferredPanelStyle);
@@ -1530,15 +1600,16 @@
     setClassIfChanged(document.body, "pc-floating-open", isFullscreenActive() && state.floatingVisible);
     setClassIfChanged(document.body, "pc-ext-dict-active", showExtDict);
     setClassIfChanged(document.body, "pc-bulk-edit-active", state.bulkEditActive);
+    syncPanelsHiddenUI();
     syncMenuControls();
     if (!showExtDict) {
       clearExternalDictOverlayRect();
     }
 
-    const nextSig = "on|docked|" + (dockRight ? "1" : "0") + "|" + (inFs ? "1" : "0");
+    const nextSig = "on|docked|" + (dockRight ? "1" : "0") + "|" + (inFs ? "1" : "0") + "|" + (panelsHid ? "1" : "0");
     if (nextSig !== lastLayoutSig) {
       lastLayoutSig = nextSig;
-      if (typeof window.LutePcSyncPaneLayout === "function") {
+      if (!panelsHid && typeof window.LutePcSyncPaneLayout === "function") {
         window.LutePcSyncPaneLayout();
       }
     }
@@ -2281,7 +2352,7 @@
 
     window.LUTE_ACTIVE_SENTENCE = sentence;
 
-    const isDual = dualSyncEnabled && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
+    const isDual = (dualSyncEnabled || isPanelsHiddenActive()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
     if (isDual) {
       const sameLoadedInInspector = Boolean(
         state.open &&
@@ -2349,7 +2420,7 @@
     const sentence = getSentenceForWordEl(firstEl);
     window.LUTE_ACTIVE_SENTENCE = sentence;
 
-    const isDual = dualSyncEnabled && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
+    const isDual = (dualSyncEnabled || isPanelsHiddenActive()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
     if (isDual) {
       const sameLoadedInInspector = Boolean(
         state.open &&
@@ -6933,6 +7004,7 @@
             row(["A"], "Play active term TTS audio") +
             row([formatHotkeyDisplay(hk.hotkey_TranslateSentence || "KeyT")], "Translate sentence") +
             row([formatHotkeyDisplay(hk.hotkey_ToggleHighlight || "KeyH")], "Toggle highlights") +
+            row(["\\"], "Toggle side panels (Text-only)") +
             row([formatHotkeyDisplay(hk.hotkey_StartHover || "Escape")], "Clear selection / Close panel") +
             row(["?"], "Toggle this shortcuts guide") +
           "</div>" +
@@ -7033,6 +7105,20 @@
           hideTooltip({ resume: false });
         }
       }
+      const panelsToggleBtn = e.target.closest && e.target.closest("#pc-hdr-panels-toggle-btn");
+      if (panelsToggleBtn) {
+        e.preventDefault();
+        setPanelsHidden(!panelsHidden);
+        try { panelsToggleBtn.blur(); } catch (err) {}
+        return;
+      }
+      const mpExpandBtn = e.target.closest && e.target.closest("#pc-mp-expand-btn");
+      if (mpExpandBtn) {
+        e.preventDefault();
+        setPanelsHidden(false);
+        try { mpExpandBtn.blur(); } catch (err) {}
+        return;
+      }
       if (e.target.closest && (e.target.closest("#pc-hdr-shortcuts-btn") || e.target.closest("#rm-pc-shortcuts-btn"))) {
         e.preventDefault();
         openShortcutsModal();
@@ -7049,7 +7135,7 @@
 
       // Close Dual Sync tooltip when clicking outside word & tooltip
       if (dualTipState.open && dualTipState.mode === "dual") {
-        if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-term-inspector-host") && !e.target.closest("#pcd-popover-portal")) {
+        if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-term-inspector-host") && !e.target.closest("#pcd-popover-portal") && !e.target.closest("#pc-mini-player")) {
           hideTooltip({ resume: false });
         }
       }
@@ -7131,6 +7217,17 @@
         e.stopImmediatePropagation();
         toggleShortcutsModal();
         return;
+      }
+
+      // '\' toggles Text-only mode (collapse/expand right panels) in Window Mode
+      if (e.code === "Backslash" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !isFullscreenActive()) {
+        const userBoundBs = (typeof window.get_hotkey_name === "function") ? window.get_hotkey_name(e) : null;
+        if (!userBoundBs) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setPanelsHidden(!panelsHidden);
+          return;
+        }
       }
 
       // 'A' plays TTS of active/hovered word unless user bound 'KeyA' in LUTE_USER_HOTKEYS
@@ -7288,6 +7385,9 @@
     setLayoutMode: setLayoutMode,
     getPanelStyle: function () { return preferredPanelStyle; },
     setPanelStyle: setPanelStyle,
+    isPanelsHidden: isPanelsHiddenActive,
+    setPanelsHidden: setPanelsHidden,
+    togglePanelsHidden: function () { setPanelsHidden(!panelsHidden); },
     getTooltipMode: function () { return tooltipMode; },
     setTooltipMode: setTooltipMode,
     getTooltipStatusFilter: function () { return Object.assign({}, tooltipStatusFilter); },

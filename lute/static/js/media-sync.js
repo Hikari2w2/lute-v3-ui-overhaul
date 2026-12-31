@@ -46,15 +46,34 @@
   var podcastFill = document.getElementById('media-podcast-fill');
   var podcastThumb = document.getElementById('media-podcast-thumb');
   var podPlayBtn = document.getElementById('media-pod-play-btn');
+  var podPrevCueBtn = document.getElementById('media-pod-prev-cue-btn');
   var podSkipBackBtn = document.getElementById('media-pod-skip-back-btn');
   var podSkipFwdBtn = document.getElementById('media-pod-skip-fwd-btn');
+  var podNextCueBtn = document.getElementById('media-pod-next-cue-btn');
+  var podSpeedBtn = document.getElementById('media-pod-speed-btn');
   var podMuteBtn = document.getElementById('media-pod-mute-btn');
   var podVolSlider = document.getElementById('media-pod-vol-slider');
   var podTimeDisplay = document.getElementById('media-pod-time-display');
   var podLoopBtn = document.getElementById('media-pod-loop-btn');
   var podSettingsBtn = document.getElementById('media-pod-settings-btn');
   var podPosBtn = document.getElementById('media-pod-pos-btn');
+  var podShowSep = document.getElementById('media-pod-show-sep');
   var podShowBtn = document.getElementById('media-pod-show-btn');
+
+  // PC Text-Only Floating Mini-Player controls (> 980px when right panels are hidden)
+  var pcMiniPlayer = document.getElementById('pc-mini-player');
+  var pcMpScrubber = document.getElementById('pc-mp-scrubber');
+  var pcMpFill = document.getElementById('pc-mp-fill');
+  var pcMpThumb = document.getElementById('pc-mp-thumb');
+  var pcMpTimeDisplay = document.getElementById('pc-mp-time-display');
+  var pcMpPrevCueBtn = document.getElementById('pc-mp-prev-cue-btn');
+  var pcMpSkipBackBtn = document.getElementById('pc-mp-skip-back-btn');
+  var pcMpPlayBtn = document.getElementById('pc-mp-play-btn');
+  var pcMpSkipFwdBtn = document.getElementById('pc-mp-skip-fwd-btn');
+  var pcMpNextCueBtn = document.getElementById('pc-mp-next-cue-btn');
+  var pcMpSpeedBtn = document.getElementById('pc-mp-speed-btn');
+  var pcMpSpoilerBtn = document.getElementById('pc-mp-spoiler-btn');
+  var pcMpSettingsBtn = document.getElementById('pc-mp-settings-btn');
 
   // Mobile vertical floating dock & top-right settings button
   var mobVideoSettingsBtn = document.getElementById('media-mob-video-settings-btn');
@@ -167,6 +186,7 @@
     loop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
     eyeOff: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
     eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    videoShow: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',
     gear: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     fullscreen: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
     fullscreenExit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
@@ -258,7 +278,7 @@
   var parsedWordColor = readPref('lute_media_word_hl_color', 'blue');
   if (ALLOWED_WORD_COLORS.indexOf(parsedWordColor) === -1) parsedWordColor = 'blue';
 
-  var clampedHeight = Math.max(140, Math.min(560, parseInt(readPref('lute_media_video_height', '220'), 10) || 220));
+  var clampedHeight = Math.max(140, Math.min(560, parseInt(readPref('lute_media_video_height_169', '560'), 10) || 560));
   var clampedSplitCol = Math.max(28, Math.min(72, parseFloat(readPref('lute_media_split_col_pct', '54')) || 54));
   var clampedGap = Math.max(2, Math.min(24, parseInt(readPref('lute_media_cue_gap', '10'), 10) || 10));
   var clampedOffset = Math.max(0, Math.min(240, parseInt(readPref('lute_media_text_offset', '0'), 10) || 0));
@@ -1016,6 +1036,12 @@
     if (ps[idx]) ps[idx].classList.add('is-spoiler-revealed');
   }
 
+  function isPcPanelsHidden() {
+    return !isMobileViewport() &&
+      !state.isFullscreen &&
+      document.documentElement.getAttribute('data-pc-panels-hidden') === '1';
+  }
+
   function updateSpoilerUI() {
     document.body.classList.toggle('lute-sub-spoiler-active', Boolean(prefs.subSpoiler));
     var icon = prefs.subSpoiler ? ICONS.spoilerOn : ICONS.spoilerOff;
@@ -1023,7 +1049,7 @@
     var pcSpoilerBtn = document.getElementById('media-pc-spoiler-btn');
     var podSpoilerBtn = document.getElementById('media-pod-spoiler-btn');
     var rmPcSpoiler = document.getElementById('rm-pc-spoiler-switch');
-    [mobSpoilerBtn, fsSpoilerBtn, pcSpoilerBtn, podSpoilerBtn].forEach(function (b) {
+    [mobSpoilerBtn, fsSpoilerBtn, pcSpoilerBtn, podSpoilerBtn, pcMpSpoilerBtn].forEach(function (b) {
       if (!b) return;
       b.innerHTML = icon;
       b.classList.toggle('is-active', Boolean(prefs.subSpoiler));
@@ -1191,6 +1217,11 @@
       podPlayBtn.innerHTML = icon;
       podPlayBtn.title = label;
     }
+    if (pcMpPlayBtn) {
+      pcMpPlayBtn.innerHTML = icon;
+      pcMpPlayBtn.title = label + ' (Space)';
+      pcMpPlayBtn.setAttribute('aria-label', label);
+    }
     if (mobPlayBtn) {
       mobPlayBtn.innerHTML = icon;
       mobPlayBtn.title = label;
@@ -1220,12 +1251,12 @@
   function updateSkipUI() {
     var backTitle = 'Rewind ' + prefs.skipSec + 's';
     var fwdTitle = 'Forward ' + prefs.skipSec + 's';
-    [skipBackBtn, podSkipBackBtn].forEach(function (btn) {
+    [skipBackBtn, podSkipBackBtn, pcMpSkipBackBtn].forEach(function (btn) {
       if (!btn) return;
       btn.title = backTitle;
       btn.setAttribute('aria-label', backTitle);
     });
-    [skipFwdBtn, podSkipFwdBtn].forEach(function (btn) {
+    [skipFwdBtn, podSkipFwdBtn, pcMpSkipFwdBtn].forEach(function (btn) {
       if (!btn) return;
       btn.title = fwdTitle;
       btn.setAttribute('aria-label', fwdTitle);
@@ -1246,6 +1277,14 @@
     if (fsSpeedBtn) {
       fsSpeedBtn.textContent = label;
       fsSpeedBtn.classList.toggle('is-active', isActive);
+    }
+    if (podSpeedBtn) {
+      podSpeedBtn.textContent = label;
+      podSpeedBtn.classList.toggle('is-active', isActive);
+    }
+    if (pcMpSpeedBtn) {
+      pcMpSpeedBtn.textContent = label;
+      pcMpSpeedBtn.classList.toggle('is-active', isActive);
     }
   }
 
@@ -1276,7 +1315,9 @@
     var maxStr = dur > 0 ? String(dur) : '100';
     var valStr = dur > 0 ? String(Math.round(cur * 5) / 5) : '0';
 
-    var activeMode = (prefs.podcastMode || isAudioOnly()) && !state.isFullscreen ? 'podcast' : 'video';
+    var activeMode = isPcPanelsHidden()
+      ? 'pc-mini'
+      : ((prefs.podcastMode || isAudioOnly()) && !state.isFullscreen ? 'podcast' : 'video');
     var cache = state.scrubberCache;
     if (
       !forceWrite &&
@@ -1290,7 +1331,19 @@
     }
     var modeChanged = forceWrite || cache.mode !== activeMode;
 
-    if (activeMode === 'podcast') {
+    if (activeMode === 'pc-mini') {
+      if (modeChanged || cache.label !== label) {
+        if (pcMpTimeDisplay) pcMpTimeDisplay.textContent = label;
+      }
+      if (modeChanged || cache.pctStr !== pctStr) {
+        if (pcMpFill) pcMpFill.style.width = pctStr;
+        if (pcMpThumb) pcMpThumb.style.left = pctStr;
+      }
+      if (!state.scrubberDragging && pcMpScrubber) {
+        if (modeChanged || cache.maxStr !== maxStr) pcMpScrubber.max = maxStr;
+        if (modeChanged || cache.valStr !== valStr) pcMpScrubber.value = valStr;
+      }
+    } else if (activeMode === 'podcast') {
       if (modeChanged || cache.label !== label) {
         if (podTimeDisplay) podTimeDisplay.textContent = label;
         if (mobTimeDisplay) mobTimeDisplay.textContent = label;
@@ -1384,7 +1437,7 @@
     }
     var theText = document.getElementById('thetext');
     if (theText) {
-      theText.classList.toggle('media-cc-dimmed', !prefs.ccEnabled);
+      theText.classList.toggle('media-cc-dimmed', isMobileViewport() && !prefs.ccEnabled);
     }
     renderFsSubtitle();
     try {
@@ -1932,6 +1985,11 @@
     showOverlayBar(true);
     placeDock(false);
     updateMobileLayoutMetrics();
+    if (pcMiniPlayer) {
+      pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
+    }
+    updateScrubberUI(getEffectiveTime(), getDuration(), true);
+    positionJumpActiveBtn();
 
     if (!fromNativeChange) {
       var fsEl = getNativeFsEl();
@@ -3049,7 +3107,7 @@
   function applyPodcastMode() {
     var audioOnly = isAudioOnly();
     var podcastActive = audioOnly || prefs.podcastMode;
-    var podcastBottom = !isMobileViewport() && podcastActive && prefs.podcastPos === 'bottom';
+    var podcastBottom = !isMobileViewport() && podcastActive;
     dock.classList.toggle('is-podcast', podcastActive);
     dock.classList.toggle('is-podcast-bottom', podcastBottom);
     dock.classList.toggle('is-audio-only', audioOnly);
@@ -3058,10 +3116,13 @@
     document.body.classList.toggle('media-podcast-active', podcastActive);
     document.body.classList.toggle('media-podcast-bottom', podcastBottom);
     if (podcastBar) {
-      podcastBar.style.display = podcastActive ? 'block' : 'none';
+      podcastBar.style.display = podcastActive ? 'flex' : 'none';
     }
     if (podShowBtn) {
       podShowBtn.style.display = audioOnly ? 'none' : '';
+    }
+    if (podShowSep) {
+      podShowSep.style.display = audioOnly ? 'none' : '';
     }
     var rmPcPod = document.getElementById('rm-pc-podcast-switch');
     if (rmPcPod) {
@@ -3094,9 +3155,10 @@
   function updateSettingsPopoverBounds() {
     if (!settingsPopover || !state.settingsOpen) return;
     if (state.isFullscreen) {
-      settingsPopover.classList.remove('is-over-video', 'is-mob-video-pop', 'is-mob-dock-pop');
+      settingsPopover.classList.remove('is-over-video', 'is-mob-video-pop', 'is-mob-dock-pop', 'is-pc-mini-pop');
       settingsPopover.style.removeProperty('--media-pop-top');
       settingsPopover.style.removeProperty('--media-pop-bottom');
+      settingsPopover.style.removeProperty('--media-pop-right');
       settingsPopover.style.removeProperty('--media-pop-max-h');
       return;
     }
@@ -3111,7 +3173,8 @@
       var hdrBottom = mobHdr ? Math.ceil(mobHdr.getBoundingClientRect().bottom) : 48;
       var mobDockRect = mobileDock ? mobileDock.getBoundingClientRect() : null;
       var mobDockH = mobDockRect ? Math.ceil(mobDockRect.height) : 64;
-      settingsPopover.classList.remove('is-over-video');
+      settingsPopover.classList.remove('is-over-video', 'is-pc-mini-pop');
+      settingsPopover.style.removeProperty('--media-pop-right');
 
       if (dock.classList.contains('is-podcast')) {
         settingsPopover.classList.add('is-mob-dock-pop');
@@ -3141,9 +3204,25 @@
       return;
     }
 
-    settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop');
+    if (isPcPanelsHidden() && pcMiniPlayer) {
+      settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop', 'is-over-video');
+      settingsPopover.classList.add('is-pc-mini-pop');
+      var vwPc = window.innerWidth || document.documentElement.clientWidth || 1280;
+      var mpRect = pcMiniPlayer.getBoundingClientRect();
+      var mpBottomPx = (mpRect && mpRect.height > 0) ? Math.ceil(vh - mpRect.top + 10) : 112;
+      var mpRightPx = (mpRect && mpRect.width > 0) ? Math.max(12, Math.ceil(vwPc - mpRect.right)) : 24;
+      var mpAvailH = (mpRect && mpRect.top > 0) ? Math.floor(mpRect.top - 74) : Math.floor(vh - 180);
+      settingsPopover.style.removeProperty('--media-pop-top');
+      settingsPopover.style.setProperty('--media-pop-bottom', mpBottomPx + 'px');
+      settingsPopover.style.setProperty('--media-pop-right', mpRightPx + 'px');
+      settingsPopover.style.setProperty('--media-pop-max-h', Math.max(160, mpAvailH) + 'px');
+      return;
+    }
+
+    settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop', 'is-pc-mini-pop');
     settingsPopover.style.removeProperty('--media-pop-top');
     settingsPopover.style.removeProperty('--media-pop-bottom');
+    settingsPopover.style.removeProperty('--media-pop-right');
 
     var dockRect = dock.getBoundingClientRect();
     var isPodcastBottom = dock.classList.contains('is-podcast-bottom');
@@ -3194,6 +3273,7 @@
     state.settingsOpen = Boolean(open);
     if (settingsBtn) settingsBtn.classList.toggle('is-active', state.settingsOpen);
     if (podSettingsBtn) podSettingsBtn.classList.toggle('is-active', state.settingsOpen);
+    if (pcMpSettingsBtn) pcMpSettingsBtn.classList.toggle('is-active', state.settingsOpen);
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.classList.toggle('is-active', state.settingsOpen);
 
     if (state.settingsOpen) {
@@ -4334,6 +4414,11 @@
       var lr = leftPane ? leftPane.getBoundingClientRect() : null;
       var centerPx = (lr && lr.width > 0) ? (lr.left + lr.width / 2) : ((window.innerWidth || 1280) * 0.25);
       var bottomPxPc = (document.body.classList.contains('media-podcast-bottom') && document.body.classList.contains('media-dock-left')) ? 92 : 26;
+      if (isPcPanelsHidden() && pcMiniPlayer) {
+        var mpR = pcMiniPlayer.getBoundingClientRect();
+        var vhNow = window.innerHeight || document.documentElement.clientHeight || 800;
+        bottomPxPc = (mpR && mpR.height > 0) ? Math.max(96, Math.ceil(vhNow - mpR.top + 12)) : 114;
+      }
       jumpActiveBtn.style.setProperty('--pc-jump-left', centerPx.toFixed(1) + 'px');
       jumpActiveBtn.style.setProperty('--pc-jump-bottom', bottomPxPc + 'px');
       return;
@@ -4951,11 +5036,18 @@
   function initStaticIcons() {
     if (skipBackBtn) skipBackBtn.innerHTML = ICONS.skipBack;
     if (skipFwdBtn) skipFwdBtn.innerHTML = ICONS.skipFwd;
+    if (podPrevCueBtn) podPrevCueBtn.innerHTML = ICONS.prevCue;
     if (podSkipBackBtn) podSkipBackBtn.innerHTML = ICONS.skipBack;
     if (podSkipFwdBtn) podSkipFwdBtn.innerHTML = ICONS.skipFwd;
-    if (podcastBtn) podcastBtn.innerHTML = ICONS.eyeOff;
+    if (podNextCueBtn) podNextCueBtn.innerHTML = ICONS.nextCue;
+    if (podcastBtn) podcastBtn.innerHTML = ICONS.headphones;
     if (settingsBtn) settingsBtn.innerHTML = ICONS.gear;
     if (podSettingsBtn) podSettingsBtn.innerHTML = ICONS.gear;
+    if (pcMpPrevCueBtn) pcMpPrevCueBtn.innerHTML = ICONS.prevCue;
+    if (pcMpSkipBackBtn) pcMpSkipBackBtn.innerHTML = ICONS.skipBack;
+    if (pcMpSkipFwdBtn) pcMpSkipFwdBtn.innerHTML = ICONS.skipFwd;
+    if (pcMpNextCueBtn) pcMpNextCueBtn.innerHTML = ICONS.nextCue;
+    if (pcMpSettingsBtn) pcMpSettingsBtn.innerHTML = ICONS.gear;
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.innerHTML = ICONS.gear;
     if (mobPrevCueBtn) mobPrevCueBtn.innerHTML = ICONS.skipBack;
     if (mobPodcastBtn) mobPodcastBtn.innerHTML = ICONS.headphones;
@@ -4963,7 +5055,7 @@
     updateFullscreenBtnUI();
     applyFsSubtitleStyle();
     if (podShowBtn) {
-      podShowBtn.innerHTML = ICONS.eye + '<span class="media-show-video-label">Show video</span>';
+      podShowBtn.innerHTML = ICONS.videoShow;
     }
     updatePlayPauseUI();
     updateSkipUI();
@@ -5033,8 +5125,12 @@
     applyFsSubtitleStyle();
     syncSettingsPopoverUI();
 
+    if (pcMiniPlayer) {
+      pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
+    }
+
     var initialSec = readSavedProgress(info);
-    updateScrubberUI(initialSec, info.duration_sec || 0);
+    updateScrubberUI(initialSec, info.duration_sec || 0, true);
 
     if (info.media_type === 'youtube') {
       if (window.YT && window.YT.Player) {
@@ -5668,8 +5764,14 @@
     var down = null;
     var EXCLUDE_SEL = 'span.word, .media-ts-pill, a, button, input, select, textarea, #reading-footer, .read-footer, #thetexttitle, #media-sync-dock, #reading-header, #reading_menu, #read_pane_right, #lute-quick-tooltip';
 
-    var findCueParagraphAtPoint = function (targetEl, clientY, theText) {
+    var findCueParagraphAtPoint = function (targetEl, clientX, clientY, theText) {
       var direct = (targetEl && targetEl.closest) ? targetEl.closest('p[data-media-decorated="1"][data-cue-start]') : null;
+      if (!isMobileViewport()) {
+        // Desktop (> 980px): strictly limit hit-area to the cue block (<p>) itself (full blue highlight block)
+        return (direct && theText.contains(direct)) ? direct : null;
+      }
+
+      // Mobile (<= 980px): preserve existing generous tap behavior untouched
       if (direct && theText.contains(direct)) return direct;
 
       var tRect = theText.getBoundingClientRect();
@@ -5707,7 +5809,7 @@
       if (!theText || theText.classList.contains('media-flow-paragraphs')) return;
       var tgt = e.target;
       if (!tgt || !tgt.closest || tgt.closest(EXCLUDE_SEL)) return;
-      var pEl = findCueParagraphAtPoint(tgt, e.clientY, theText);
+      var pEl = findCueParagraphAtPoint(tgt, e.clientX, e.clientY, theText);
       if (!pEl) return;
 
       down = {
@@ -5968,6 +6070,7 @@
     wireScrubber(overlayScrubber);
     wireScrubber(podcastScrubber);
     wireScrubber(mobScrubber);
+    wireScrubber(pcMpScrubber);
     wireVolume(muteBtn, volSlider);
     wireVolume(podMuteBtn, podVolSlider);
 
@@ -6005,6 +6108,118 @@
 
     if (loopBtn) loopBtn.addEventListener('click', onLoopClick);
     if (podLoopBtn) podLoopBtn.addEventListener('click', onLoopClick);
+    if (podPlayBtn) {
+      podPlayBtn.addEventListener('click', function (e) {
+        triggerMobBtnPop(podPlayBtn);
+      });
+    }
+    if (podPrevCueBtn) {
+      podPrevCueBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        jumpSmartPrevCue();
+        triggerMobBtnPop(podPrevCueBtn);
+      });
+    }
+    if (podNextCueBtn) {
+      podNextCueBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        jumpNextCue();
+        triggerMobBtnPop(podNextCueBtn);
+      });
+    }
+    if (podSkipBackBtn) {
+      podSkipBackBtn.addEventListener('click', function () {
+        triggerMobBtnPop(podSkipBackBtn);
+      });
+    }
+    if (podSkipFwdBtn) {
+      podSkipFwdBtn.addEventListener('click', function () {
+        triggerMobBtnPop(podSkipFwdBtn);
+      });
+    }
+    if (podSpeedBtn) {
+      podSpeedBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var curIdx = ALLOWED_SPEEDS.indexOf(prefs.speed);
+        var nextSp = ALLOWED_SPEEDS[(curIdx + 1) % ALLOWED_SPEEDS.length];
+        prefs.speed = nextSp;
+        writePref('lute_media_speed', String(nextSp));
+        applySpeedToPlayer();
+        syncSettingsPopoverUI();
+        updateSpeedUI();
+        triggerMobBtnPop(podSpeedBtn);
+      });
+    }
+    if (pcMpPlayBtn) {
+      pcMpPlayBtn.addEventListener('click', function (e) {
+        onPlayClick(e);
+        triggerMobBtnPop(pcMpPlayBtn);
+      });
+    }
+    if (pcMpPrevCueBtn) {
+      pcMpPrevCueBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        jumpSmartPrevCue();
+        triggerMobBtnPop(pcMpPrevCueBtn);
+      });
+    }
+    if (pcMpNextCueBtn) {
+      pcMpNextCueBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        jumpNextCue();
+        triggerMobBtnPop(pcMpNextCueBtn);
+      });
+    }
+    if (pcMpSkipBackBtn) {
+      pcMpSkipBackBtn.addEventListener('click', function (e) {
+        onSkip(-1, false)(e);
+        triggerMobBtnPop(pcMpSkipBackBtn);
+      });
+    }
+    if (pcMpSkipFwdBtn) {
+      pcMpSkipFwdBtn.addEventListener('click', function (e) {
+        onSkip(1, false)(e);
+        triggerMobBtnPop(pcMpSkipFwdBtn);
+      });
+    }
+    if (pcMpSpeedBtn) {
+      pcMpSpeedBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var curIdx = ALLOWED_SPEEDS.indexOf(prefs.speed);
+        var nextSp = ALLOWED_SPEEDS[(curIdx + 1) % ALLOWED_SPEEDS.length];
+        prefs.speed = nextSp;
+        writePref('lute_media_speed', String(nextSp));
+        applySpeedToPlayer();
+        syncSettingsPopoverUI();
+        updateSpeedUI();
+        triggerMobBtnPop(pcMpSpeedBtn);
+      });
+    }
+    if (pcMpSpoilerBtn) {
+      pcMpSpoilerBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSubSpoiler(!prefs.subSpoiler, true);
+        triggerMobBtnPop(pcMpSpoilerBtn);
+      });
+    }
+    if (pcMiniPlayer) {
+      pcMiniPlayer.addEventListener('mousedown', function (e) {
+        e.stopPropagation();
+      });
+      pcMiniPlayer.addEventListener('click', function (e) {
+        var ctrl = e.target && e.target.closest ? e.target.closest('button, input[type="range"]') : null;
+        if (ctrl && typeof ctrl.blur === 'function') {
+          setTimeout(function () { try { ctrl.blur(); } catch (err) {} }, 0);
+        }
+      }, true);
+    }
     if (mobSpoilerBtn) {
       mobSpoilerBtn.addEventListener('click', function (e) {
         e.preventDefault();
@@ -6105,6 +6320,7 @@
 
     if (podcastBtn) {
       podcastBtn.addEventListener('click', function (e) {
+        if (state.isFullscreen) return;
         e.preventDefault();
         e.stopPropagation();
         prefs.podcastMode = true;
@@ -6118,6 +6334,7 @@
       podShowBtn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        triggerMobBtnPop(podShowBtn);
         prefs.podcastMode = false;
         writePref('lute_media_podcast_mode', '0');
         setSettingsOpen(false);
@@ -6144,6 +6361,7 @@
     };
     if (settingsBtn) settingsBtn.addEventListener('click', onSettingsToggle);
     if (podSettingsBtn) podSettingsBtn.addEventListener('click', onSettingsToggle);
+    if (pcMpSettingsBtn) pcMpSettingsBtn.addEventListener('click', onSettingsToggle);
     if (menuPlayerSettingsBtn) {
       menuPlayerSettingsBtn.addEventListener('click', function (e) {
         e.preventDefault();
@@ -6191,6 +6409,7 @@
         e.preventDefault();
         e.stopPropagation();
         setSubSpoiler(!prefs.subSpoiler, true);
+        if (e.currentTarget) triggerMobBtnPop(e.currentTarget);
         if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur();
       };
       if (pcSpoilerBtn) pcSpoilerBtn.addEventListener('click', onSpoilerToggle);
@@ -6217,10 +6436,12 @@
           e.preventDefault();
           e.stopPropagation();
           var startY = e.clientY;
-          var mediaEl = stage ? (stage.querySelector('iframe, video') || stage) : viewport;
+          var mediaEl = viewport || (stage ? (stage.querySelector('iframe, video') || stage) : null);
           var measuredH = mediaEl ? Math.round(mediaEl.getBoundingClientRect().height) : 0;
-          var startH = (measuredH >= 80) ? measuredH : (prefs.videoHeight || 220);
-          var maxH = Math.max(240, Math.min(560, Math.round((window.innerHeight || 800) * 0.62)));
+          var startH = (measuredH >= 80) ? measuredH : (prefs.videoHeight || 240);
+          var slotEl = (rightSlot && rightSlot.offsetParent !== null) ? rightSlot : dock;
+          var slotW = slotEl ? Math.round(slotEl.getBoundingClientRect().width) : 0;
+          var maxH = Math.max(140, Math.min(560, Math.round((window.innerHeight || 800) * 0.58), slotW > 180 ? Math.round(slotW * 9 / 16) : 560));
           var activePid = e.pointerId;
           try {
             if (vidResizeHandle.setPointerCapture) vidResizeHandle.setPointerCapture(activePid);
@@ -6247,7 +6468,11 @@
             } catch (err) {}
             if (shield.parentNode) shield.parentNode.removeChild(shield);
             document.body.classList.remove('pc-video-resizing');
-            writePref('lute_media_video_height', prefs.videoHeight);
+            if (prefs.videoHeight >= maxH - 2) {
+              prefs.videoHeight = 560;
+              applyCustomization();
+            }
+            writePref('lute_media_video_height_169', prefs.videoHeight);
           };
           window.addEventListener('pointermove', onMove, true);
           window.addEventListener('pointerup', onUp, true);
@@ -6257,10 +6482,8 @@
           if (isMobileViewport() || state.isFullscreen) return;
           e.preventDefault();
           e.stopPropagation();
-          var vpW = viewport ? Math.round(viewport.getBoundingClientRect().width) : 0;
-          var idealH = vpW > 180 ? Math.max(180, Math.min(360, Math.round(vpW * 9 / 16))) : 240;
-          prefs.videoHeight = idealH;
-          writePref('lute_media_video_height', prefs.videoHeight);
+          prefs.videoHeight = 560;
+          writePref('lute_media_video_height_169', 560);
           applyCustomization();
         });
       }
@@ -6308,7 +6531,10 @@
         if (!isMobileViewport() && state.mounted) scheduleJumpActiveBtnUpdate();
       }, { passive: true });
       window.addEventListener('resize', function () {
-        if (!isMobileViewport() && state.mounted) positionJumpActiveBtn();
+        if (!isMobileViewport() && state.mounted) {
+          positionJumpActiveBtn();
+          if (state.settingsOpen) updateSettingsPopoverBounds();
+        }
       }, { passive: true });
     })();
 
@@ -7120,6 +7346,7 @@
         e.target.closest('#media-settings-popover') ||
         e.target.closest('#media-settings-btn') ||
         e.target.closest('#media-pod-settings-btn') ||
+        e.target.closest('#pc-mp-settings-btn') ||
         e.target.closest('#media-mob-video-settings-btn') ||
         e.target.closest('#media-menu-player-settings-btn')
       )) {
@@ -7404,7 +7631,19 @@
     },
     getState: function () { return state; },
     getPrefs: function () { return prefs; },
-    setFullscreenHandler: function (fn) { state.fullscreenHandler = fn; }
+    setFullscreenHandler: function (fn) { state.fullscreenHandler = fn; },
+    onPcPanelsHiddenChanged: function () {
+      if (state.settingsOpen) setSettingsOpen(false);
+      if (pcMiniPlayer) {
+        pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
+      }
+      updateScrubberUI(getEffectiveTime(), getDuration(), true);
+      positionJumpActiveBtn();
+      setTimeout(function () {
+        updateScrubberUI(getEffectiveTime(), getDuration(), true);
+        positionJumpActiveBtn();
+      }, 220);
+    }
   };
 
   function setupMobileEnhancements() {
@@ -7455,7 +7694,7 @@
       } else {
         var loopRow = document.createElement('div');
         loopRow.id = 'media-pop-loop-row';
-        loopRow.className = 'media-pop-row media-mobile-only';
+        loopRow.className = 'media-pop-row';
         loopRow.innerHTML =
           '<label class="media-pop-row-label" for="media-pop-loop">Loop cue</label>' +
           '<select id="media-pop-loop" class="media-pop-select" autocomplete="off" aria-label="Loop cue">' +

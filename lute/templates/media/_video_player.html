@@ -93,37 +93,35 @@
   <!-- PC Video Height Drag-Resize Handle (hidden on mobile & podcast/fullscreen) -->
   <div id="pc-video-resize-handle" class="pc-video-resize-handle media-desktop-only" title="Drag to resize video height" role="separator" aria-orientation="horizontal" aria-label="Resize video height"></div>
 
-  <!-- High-Contrast Mini-Player Dock for Podcast Mode & Local Audio -->
-  <div id="media-podcast-bar" class="media-podcast-bar" style="display: none;">
-    <div class="media-podcast-top">
-      <div class="media-scrubber-wrap media-scrubber-podcast" data-scrubber-role="podcast">
+  <!-- Unified Symmetrical Mini-Player Card for PC Podcast Mode & Local Audio -->
+  <div id="media-podcast-bar" class="media-podcast-bar pc-mp-unified" style="display: none;" role="region" aria-label="Podcast media player">
+    <div class="media-podcast-top pc-mp-top">
+      <div class="media-scrubber-wrap media-scrubber-podcast media-scrubber-pc-mini" data-scrubber-role="podcast">
         <div class="media-scrubber-track">
           <div class="media-scrubber-fill" id="media-podcast-fill"></div>
           <div class="media-scrubber-thumb" id="media-podcast-thumb"></div>
         </div>
         <input type="range" id="media-podcast-scrubber" class="media-scrubber-input" min="0" max="100" step="0.1" value="0" aria-label="Seek audio" />
       </div>
+      <span class="media-time-display pc-mp-time" id="media-pod-time-display">00:00 / 00:00</span>
     </div>
 
-    <div class="media-podcast-controls">
-      <div class="media-bar-left">
-        <button type="button" class="media-icon-btn media-pod-play-btn" id="media-pod-play-btn" title="Play / Pause" aria-label="Play or Pause"></button>
-        <button type="button" class="media-icon-btn media-skip-btn" id="media-pod-skip-back-btn" title="Rewind 5s" aria-label="Rewind 5s"></button>
-        <button type="button" class="media-icon-btn media-skip-btn" id="media-pod-skip-fwd-btn" title="Forward 5s" aria-label="Forward 5s"></button>
-        <div class="media-vol-wrap media-desktop-only">
-          <button type="button" class="media-icon-btn" id="media-pod-mute-btn" title="Mute / Unmute" aria-label="Mute or Unmute"></button>
-          <input type="range" id="media-pod-vol-slider" class="media-vol-slider" min="0" max="1" step="0.02" value="1" aria-label="Volume" />
-        </div>
-        <span class="media-time-display" id="media-pod-time-display">00:00 / 00:00</span>
+    <div class="media-podcast-controls pc-mp-controls">
+      <div class="pc-mp-group pc-mp-transport">
+        <button type="button" class="pc-mp-btn" id="media-pod-prev-cue-btn" title="Previous line ([)" aria-label="Previous subtitle line"></button>
+        <button type="button" class="pc-mp-btn" id="media-pod-skip-back-btn" title="Rewind 5s (J)" aria-label="Rewind"></button>
+        <button type="button" class="pc-mp-btn pc-mp-play-btn media-pod-play-btn" id="media-pod-play-btn" title="Play / Pause (Space)" aria-label="Play or Pause"></button>
+        <button type="button" class="pc-mp-btn" id="media-pod-skip-fwd-btn" title="Forward 5s (L)" aria-label="Forward"></button>
+        <button type="button" class="pc-mp-btn" id="media-pod-next-cue-btn" title="Next line (])" aria-label="Next subtitle line"></button>
       </div>
-
-      <div class="media-bar-right">
-        <button type="button" class="media-icon-btn media-desktop-only" id="media-pod-spoiler-btn" title="Spoiler / Blur mode (S)" aria-label="Spoiler blur mode"></button>
-        <button type="button" class="media-icon-btn media-loop-btn" id="media-pod-loop-btn" title="Loop cue: Off" aria-label="Loop cue"></button>
-        <button type="button" class="media-icon-btn" id="media-pod-settings-btn" title="Player settings" aria-label="Player settings"></button>
-        <button type="button" class="media-icon-btn" id="media-pod-pos-btn" title="Move player to bottom" aria-label="Move player top or bottom"></button>
-        <button type="button" class="media-show-video-btn" id="media-pod-show-btn" title="Show video" aria-label="Show video"></button>
+      <span class="pc-mp-sep" aria-hidden="true"></span>
+      <div class="pc-mp-group pc-mp-utils">
+        <button type="button" class="pc-mp-btn pc-mp-speed-btn" id="media-pod-speed-btn" title="Cycle playback speed" aria-label="Playback speed">1x</button>
+        <button type="button" class="pc-mp-btn" id="media-pod-spoiler-btn" title="Blur subtitles / Spoiler (S)" aria-label="Toggle subtitle spoiler blur"></button>
+        <button type="button" class="pc-mp-btn" id="media-pod-settings-btn" title="Player settings" aria-label="Player settings"></button>
       </div>
+      <span class="pc-mp-sep media-pod-show-sep" id="media-pod-show-sep" aria-hidden="true"></span>
+      <button type="button" class="pc-mp-btn pc-mp-expand-btn media-show-video-btn" id="media-pod-show-btn" title="Show video (V)" aria-label="Show video"></button>
     </div>
   </div>
 

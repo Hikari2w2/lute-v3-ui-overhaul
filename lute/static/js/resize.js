@@ -385,6 +385,7 @@ function computePillTargetAndY(clientY, forcedTarget) {
 function startDesktopColResize(e) {
   if (window.innerWidth <= 980) return;
   if (document.body.classList.contains("media-fullscreen-active")) return;
+  if (document.documentElement.getAttribute("data-pc-panels-hidden") === "1") return;
   isColOrRowResizing = true;
   document.body.classList.add("pc-col-resizing");
   if (isCardsPanelStyle() && pcColResizeHandle) {
@@ -407,6 +408,7 @@ function startDesktopColResize(e) {
 function toggleDesktopColWide() {
   if (window.innerWidth <= 980) return;
   if (document.body.classList.contains("media-fullscreen-active")) return;
+  if (document.documentElement.getAttribute("data-pc-panels-hidden") === "1") return;
   if (readPaneLeft.style.width == "95%") {
     const width = getFromLocalStorage("textWidth", widthDefault);
     readPaneLeft.style.width = `${width}%`;

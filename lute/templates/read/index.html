@@ -80,6 +80,9 @@
               <!-- </div> -->
             </div>
             <div id="page_indicator">{{ page_num }}/{{ page_count }}</div>
+            <button type="button" id="pc-hdr-panels-toggle-btn" class="pc-hdr-btn pc-hdr-panels-toggle-btn media-desktop-only" title="Hide side panels (\)" aria-label="Toggle side panels" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M9 9l3 3-3 3"/></svg>
+            </button>
             <div class="pc-hdr-quick-actions media-desktop-only">
               <button type="button" id="pc-hdr-shortcuts-btn" class="pc-hdr-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg>
@@ -249,6 +252,38 @@
   </div>
 </div>
 
+</div>
+
+<div id="pc-mini-player" class="pc-mini-player media-desktop-only" role="region" aria-label="Mini media player" aria-hidden="true">
+  <div class="pc-mp-top">
+    <div class="media-scrubber-wrap media-scrubber-pc-mini" data-scrubber-role="pc-mini">
+      <div class="media-scrubber-track">
+        <div class="media-scrubber-fill" id="pc-mp-fill"></div>
+        <div class="media-scrubber-thumb" id="pc-mp-thumb"></div>
+      </div>
+      <input type="range" id="pc-mp-scrubber" class="media-scrubber-input" min="0" max="100" step="0.1" value="0" aria-label="Seek media" />
+    </div>
+    <span class="media-time-display pc-mp-time" id="pc-mp-time-display">00:00 / 00:00</span>
+  </div>
+  <div class="pc-mp-controls">
+    <div class="pc-mp-group pc-mp-transport">
+      <button type="button" class="pc-mp-btn" id="pc-mp-prev-cue-btn" title="Previous line ([)" aria-label="Previous subtitle line"></button>
+      <button type="button" class="pc-mp-btn" id="pc-mp-skip-back-btn" title="Rewind 5s (J)" aria-label="Rewind"></button>
+      <button type="button" class="pc-mp-btn pc-mp-play-btn" id="pc-mp-play-btn" title="Play / Pause (Space)" aria-label="Play or Pause"></button>
+      <button type="button" class="pc-mp-btn" id="pc-mp-skip-fwd-btn" title="Forward 5s (L)" aria-label="Forward"></button>
+      <button type="button" class="pc-mp-btn" id="pc-mp-next-cue-btn" title="Next line (])" aria-label="Next subtitle line"></button>
+    </div>
+    <span class="pc-mp-sep" aria-hidden="true"></span>
+    <div class="pc-mp-group pc-mp-utils">
+      <button type="button" class="pc-mp-btn pc-mp-speed-btn" id="pc-mp-speed-btn" title="Cycle playback speed" aria-label="Playback speed">1x</button>
+      <button type="button" class="pc-mp-btn" id="pc-mp-spoiler-btn" title="Blur subtitles / Spoiler (S)" aria-label="Toggle subtitle spoiler blur"></button>
+      <button type="button" class="pc-mp-btn" id="pc-mp-settings-btn" title="Player settings" aria-label="Player settings"></button>
+    </div>
+    <span class="pc-mp-sep" aria-hidden="true"></span>
+    <button type="button" class="pc-mp-btn pc-mp-expand-btn" id="pc-mp-expand-btn" title="Show side panels (\)" aria-label="Show side panels">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M12 9l-3 3 3 3"/></svg>
+    </button>
+  </div>
 </div>
 
 <div id="lute-quick-tooltip" class="lute-quick-tooltip" style="display: none;" role="tooltip" aria-live="polite"></div>
