@@ -110,12 +110,17 @@
           if (pcCols === 1 || pcCols === 2) {
             document.documentElement.style.setProperty('--pc-col-count', String(pcCols));
           }
-          var pcVidH = parseInt(localStorage.getItem('lute_media_video_height'), 10);
-          if (!isNaN(pcVidH) && pcVidH >= 150 && pcVidH <= 520) {
+          var pcVidH = parseInt(localStorage.getItem('lute_media_video_height_169'), 10);
+          if (!isNaN(pcVidH) && pcVidH >= 140 && pcVidH <= 560) {
             document.documentElement.style.setProperty('--media-video-height', pcVidH + 'px');
           }
           var pcPanelStyle = localStorage.getItem('lute_pc_panel_style') === 'docked' ? 'docked' : 'cards';
           document.documentElement.setAttribute('data-pc-panel-style', pcPanelStyle);
+          if (localStorage.getItem('lute_pc_panels_hidden') === '1') {
+            document.documentElement.setAttribute('data-pc-panels-hidden', '1');
+          } else {
+            document.documentElement.removeAttribute('data-pc-panels-hidden');
+          }
         }
       } catch (e) {}
     })();

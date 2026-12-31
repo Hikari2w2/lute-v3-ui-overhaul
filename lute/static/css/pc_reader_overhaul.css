@@ -257,15 +257,11 @@
   }
 
   #reading-header .reading_header_mid_top {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    gap: 12px !important;
+    display: contents !important;
   }
 
   #reading-header .texttitlecontainer {
+    order: 1 !important;
     flex: 1 1 auto !important;
     min-width: 0 !important;
     overflow: hidden !important;
@@ -309,9 +305,10 @@
 
   /* Inline sleek LingQ-style page scrubber + hover/drag page tooltip */
   #reading-header .read-slide-container {
+    order: 2 !important;
     position: relative !important;
-    flex: 0 1 250px !important;
-    min-width: 130px !important;
+    flex: 0 1 240px !important;
+    min-width: 120px !important;
     display: flex !important;
     align-items: center !important;
     gap: 8px !important;
@@ -443,15 +440,43 @@
   }
 
   #reading-header .reading_header_page {
+    order: 3 !important;
     display: flex !important;
     align-items: center !important;
-    gap: 6px !important;
+    gap: 8px !important;
     flex: 0 0 auto !important;
   }
 
-  /* Keep #page_indicator in DOM for Lute JS, hide visually on PC */
+  /* Compact tabular page counter (e.g. 5/16) next to the side-panels toggle */
   #reading-header #page_indicator {
-    display: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 40px !important;
+    height: 28px !important;
+    padding: 0 8px !important;
+    border-radius: 8px !important;
+    background: var(--pc-card-subtle) !important;
+    border: 1px solid var(--pc-glass-border) !important;
+    color: var(--text-main) !important;
+    font-family: "Poppins", system-ui, sans-serif !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    font-variant-numeric: tabular-nums !important;
+    letter-spacing: 0.01em !important;
+    white-space: nowrap !important;
+    user-select: none !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  #reading-header #pc-hdr-panels-toggle-btn {
+    display: inline-flex !important;
+    flex-shrink: 0 !important;
+  }
+
+  #reading-header #pc-hdr-panels-toggle-btn svg {
+    display: block !important;
   }
 
   /* Hide keyboard shortcut icon from PC reading header */
@@ -2322,8 +2347,46 @@
   /* ------------------------------------------------------------------------
      7. VIDEO HEIGHT RESIZE HANDLE, PODCAST DOCK & CLASSIC AUDIO PLAYER
      ------------------------------------------------------------------------ */
-  #media-sync-dock .media-player-viewport {
+  /* Exact 16:9 proportional video container (zero black bars; PC Window Mode only, never Solo Texto or Fullscreen) */
+  html:not([data-pc-panels-hidden="1"]) body.pc-reader-overhaul-active:not(.media-fullscreen-active) #media-sync-dock:not(.is-podcast) #media-player-viewport,
+  html:not([data-pc-panels-hidden="1"])[data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot .media-sync-dock:not(.is-podcast) #media-player-viewport,
+  html:not([data-pc-panels-hidden="1"]).lute-no-blur[data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot .media-sync-dock:not(.is-podcast) #media-player-viewport {
+    position: relative !important;
+    width: min(100%, calc(min(var(--media-video-height, 560px), 58vh) * 16 / 9)) !important;
+    max-width: 100% !important;
+    aspect-ratio: 16 / 9 !important;
+    height: auto !important;
     max-height: 58vh !important;
+    margin: 0 auto !important;
+    background-color: #000000 !important;
+    overflow: hidden !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.pc-reader-overhaul-active:not(.media-fullscreen-active) #media-sync-dock:not(.is-podcast) .media-player-stage {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    aspect-ratio: 16 / 9 !important;
+    height: auto !important;
+    max-height: none !important;
+    line-height: 0 !important;
+    font-size: 0 !important;
+    border: 0 !important;
+    outline: none !important;
+    overflow: hidden !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.pc-reader-overhaul-active:not(.media-fullscreen-active) #media-sync-dock:not(.is-podcast) .media-player-stage iframe,
+  html:not([data-pc-panels-hidden="1"]) body.pc-reader-overhaul-active:not(.media-fullscreen-active) #media-sync-dock:not(.is-podcast) .media-player-stage video {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    display: block !important;
+    vertical-align: top !important;
+    border: 0 !important;
+    outline: none !important;
   }
 
   #pc-video-resize-handle {
@@ -2361,44 +2424,114 @@
     display: none !important;
   }
 
-  /* Spoiler button active state on PC video/podcast bar */
-  #media-pc-spoiler-btn.is-active,
-  #media-pod-spoiler-btn.is-active {
+  /* Hide Loop button from entire PC player (available in ⚙ Settings & Shift+R) */
+  #media-overlay-bar #media-loop-btn {
+    display: none !important;
+  }
+
+  /* Window Mode: hide CC dim button (keep Spoiler eye + Headphones podcast); never dim text */
+  body:not(.media-fullscreen-active) #media-overlay-bar #media-cc-btn {
+    display: none !important;
+  }
+
+  body.has-media-book #thetext.media-cc-dimmed {
+    opacity: 1 !important;
+  }
+
+  /* Fullscreen: hide Podcast headphones button (keep Spoiler + CC floating subs) */
+  body.media-fullscreen-active #media-overlay-bar #media-podcast-btn {
+    display: none !important;
+  }
+
+  /* Spoiler button active state on PC video bar */
+  #media-pc-spoiler-btn.is-active {
     color: var(--primary) !important;
     background: rgba(51, 154, 240, 0.22) !important;
   }
 
-  /* Modernized Frosted-Glass Centered Podcast Dock on PC */
-  .media-podcast-bar {
+  /* Keep Podcast Dock anchored at bottom-right below Extended Dictionary on PC */
+  body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #read_pane_right #media-right-slot {
+    order: 10 !important;
+  }
+
+  html[data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #read_pane_right #media-right-slot {
+    margin-top: 10px !important;
+    margin-bottom: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  html[data-pc-panel-style="docked"] body.pc-reader-overhaul-active.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #read_pane_right #media-right-slot {
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    border-top: 1px solid var(--pc-glass-border) !important;
+    border-bottom: none !important;
+    background: transparent !important;
+  }
+
+  /* Only show Podcast Mini-Player when Podcast mode is active & right panels are NOT collapsed */
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    display: flex !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-podcast-bar.pc-mp-unified,
+  body.has-media-book:not(.media-fullscreen-active) .media-sync-dock:not(.is-podcast) #media-podcast-bar.pc-mp-unified {
+    display: none !important;
+  }
+
+  /* Symmetrical Podcast Mini-Player Card aligned 100% with Extended Dictionary */
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 10px 14px 11px !important;
+    border-radius: 14px !important;
+    box-sizing: border-box !important;
+    user-select: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  html[data-pc-panel-style="cards"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    background: var(--pcd-panel-card-bg) !important;
+    border: 1px solid var(--pcd-panel-card-border) !important;
+    box-shadow: var(--pcd-panel-card-shadow) !important;
+  }
+
+  html[data-pc-panel-style="docked"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    background: var(--pc-card-bg) !important;
+    border: 1px solid var(--pc-glass-border) !important;
+    box-shadow: var(--shadow-sm) !important;
+  }
+
+  /* Keep left-docked Podcast mode looking consistent with the floating capsule */
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    flex-direction: column !important;
+    gap: 8px !important;
     width: fit-content !important;
-    min-width: min(360px, calc(100% - 20px)) !important;
-    max-width: calc(100% - 20px) !important;
+    min-width: min(440px, calc(100% - 32px)) !important;
+    max-width: calc(100% - 32px) !important;
     margin: 10px auto !important;
-    padding: 10px 14px !important;
+    padding: 9px 14px 10px !important;
     border-radius: 20px !important;
     background: var(--pc-glass-bg) !important;
     backdrop-filter: blur(18px) saturate(145%) !important;
     -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
     border: 1px solid var(--pc-glass-border) !important;
-    box-shadow: var(--pc-shadow-tip) !important;
+    box-shadow: var(--pc-shadow-float) !important;
+    box-sizing: border-box !important;
+    user-select: none !important;
   }
 
-  .media-podcast-bar .media-pod-play-btn {
-    width: 36px !important;
-    height: 36px !important;
-    border-radius: 50% !important;
-    background: #ffffff !important;
-    color: #141518 !important;
-    transition: transform var(--lute-motion-tap) var(--lute-ease-tap) !important;
-  }
-
-  html[data-color-scheme="light"] .media-podcast-bar .media-pod-play-btn {
-    background: #1a1b1e !important;
-    color: #ffffff !important;
-  }
-
-  .media-podcast-bar .media-pod-play-btn:active {
-    transform: scale(0.92) !important;
+  /* Hide Show-Video button & divider in local audio-only books */
+  .media-sync-dock.is-audio-only #media-podcast-bar.pc-mp-unified #media-pod-show-btn,
+  .media-sync-dock.is-audio-only #media-podcast-bar.pc-mp-unified #media-pod-show-sep {
+    display: none !important;
   }
 
   /* Modernized Classic Audio Player (#audio-player-container) on PC */
@@ -2433,6 +2566,384 @@
 
   html[data-color-scheme="light"] body.has-classic-audio #audio-player-container #rewind-option {
     color-scheme: light !important;
+  }
+
+  /* ------------------------------------------------------------------------
+     7B. PC TEXT-ONLY MODE (COLLAPSED RIGHT PANELS), FLOATING MINI-PLAYER & CUE HIT-AREA
+     Zero iframe reparenting, audio-safe collapse, Dark/Light/no-blur parity.
+     ------------------------------------------------------------------------ */
+
+  /* Desktop cue lines: prevent misleading pointer cursor on empty whitespace */
+  body.has-media-book:not(.media-fullscreen-active) #thetext:not(.media-flow-paragraphs) p[data-media-decorated="1"] {
+    cursor: default !important;
+  }
+
+  /* Expand & center reading column in Text-Only mode (780px optimal measure) */
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_left {
+    width: 100% !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #thetext,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #thetexttitle,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #reading-footer {
+    max-width: 780px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
+    padding-bottom: 132px !important;
+  }
+
+  /* Collapse #read_pane_right WITHOUT display:none so YouTube iframe stays alive & playing */
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right,
+  html[data-pc-panels-hidden="1"][data-pc-panel-style="cards"] body.pc-reader-overhaul-active:not(.media-fullscreen-active) #read_pane_right {
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    contain: none !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right #media-right-slot,
+  html[data-pc-panels-hidden="1"][data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_left #media-left-slot {
+    position: static !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-sync-dock,
+  html[data-pc-panels-hidden="1"][data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot .media-sync-dock {
+    position: static !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+  }
+
+  /* Audio-safe 1x1 clip collapse for video viewport (both videoPos right & left, Cards & Docked) */
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-sync-dock #media-player-viewport,
+  html[data-pc-panels-hidden="1"][data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot .media-sync-dock:not(.is-podcast) #media-player-viewport,
+  html.lute-no-blur[data-pc-panels-hidden="1"][data-pc-panel-style="cards"] body.pc-reader-overhaul-active.media-dock-right:not(.media-fullscreen-active) #read_pane_right #media-right-slot .media-sync-dock:not(.is-podcast) #media-player-viewport {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    max-height: 1px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    opacity: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    clip-path: inset(50%) !important;
+  }
+
+  /* Hide non-media right-pane panels & handles while collapsed */
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right #pc-term-inspector-host,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right #pc-col-resize-handle,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right #media-fs-lookup-shell,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #read_pane_right .read-pane-right-close-btn,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-sync-dock #pc-video-resize-handle,
+  html[data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-sync-dock #media-podcast-bar {
+    display: none !important;
+  }
+
+  /* Anchor #media-settings-popover cleanly above the PC Mini-Player */
+  html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-settings-popover.is-pc-mini-pop {
+    position: fixed !important;
+    top: auto !important;
+    left: auto !important;
+    bottom: var(--media-pop-bottom, 112px) !important;
+    right: var(--media-pop-right, 24px) !important;
+    z-index: 10120 !important;
+    transform-origin: bottom right !important;
+    pointer-events: auto !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-settings-popover.is-pc-mini-pop.is-open {
+    animation: media-pop-snap-up var(--lute-motion-enter, 215ms) var(--lute-ease-spring) !important;
+  }
+
+  /* Floating Desktop Mini-Player Capsule (ONLY shown when media is active & panels hidden) */
+  #pc-mini-player {
+    display: none !important;
+    position: fixed !important;
+    left: 50% !important;
+    bottom: 18px !important;
+    transform: translateX(-50%) !important;
+    z-index: 90 !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: fit-content !important;
+    min-width: min(468px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+    padding: 9px 14px 10px !important;
+    border-radius: 20px !important;
+    background: var(--pc-glass-bg) !important;
+    backdrop-filter: blur(18px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+    border: 1px solid var(--pc-glass-border) !important;
+    box-shadow: var(--pc-shadow-float) !important;
+    color: var(--text-bright) !important;
+    box-sizing: border-box !important;
+    user-select: none !important;
+    transform-origin: bottom center !important;
+  }
+
+  html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player {
+    display: flex !important;
+    animation: pc-mini-player-in var(--lute-motion-enter, 215ms) var(--lute-ease-spring) both !important;
+  }
+
+  #pc-mini-player .pc-mp-top,
+  #media-podcast-bar.pc-mp-unified .pc-mp-top {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  #pc-mini-player .media-scrubber-pc-mini,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-pc-mini {
+    flex: 1 1 auto !important;
+    min-width: 120px !important;
+    margin: 0 !important;
+  }
+
+  #pc-mini-player .media-scrubber-track,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-track {
+    height: 4px !important;
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    border-radius: 999px !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .media-scrubber-track,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .media-scrubber-track {
+    background-color: rgba(15, 23, 42, 0.14) !important;
+  }
+
+  #pc-mini-player .media-scrubber-wrap:hover .media-scrubber-track,
+  #pc-mini-player .media-scrubber-wrap.is-dragging .media-scrubber-track,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-wrap:hover .media-scrubber-track,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-wrap.is-dragging .media-scrubber-track {
+    height: 6px !important;
+  }
+
+  #pc-mini-player .media-scrubber-fill,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-fill {
+    background-color: var(--primary, #339af0) !important;
+    border-radius: 999px !important;
+  }
+
+  #pc-mini-player .media-scrubber-thumb,
+  #media-podcast-bar.pc-mp-unified .media-scrubber-thumb {
+    width: 12px !important;
+    height: 12px !important;
+    background-color: #ffffff !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42) !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .media-scrubber-thumb,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .media-scrubber-thumb {
+    background-color: var(--primary, #228be6) !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25) !important;
+  }
+
+  #pc-mini-player .pc-mp-time,
+  #media-podcast-bar.pc-mp-unified .pc-mp-time {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    font-family: "Poppins", system-ui, sans-serif !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    font-variant-numeric: tabular-nums !important;
+    color: var(--text-main) !important;
+    white-space: nowrap !important;
+  }
+
+  #pc-mini-player .pc-mp-controls,
+  #media-podcast-bar.pc-mp-unified .pc-mp-controls {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: clamp(2px, 0.4vw, 6px) !important;
+    width: 100% !important;
+    flex-wrap: nowrap !important;
+    margin: 0 !important;
+  }
+
+  #pc-mini-player .pc-mp-group,
+  #media-podcast-bar.pc-mp-unified .pc-mp-group {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: clamp(1px, 0.28vw, 4px) !important;
+    min-width: 0 !important;
+  }
+
+  #pc-mini-player .pc-mp-sep,
+  #media-podcast-bar.pc-mp-unified .pc-mp-sep {
+    display: inline-block !important;
+    width: 1px !important;
+    height: 20px !important;
+    margin: 0 clamp(2px, 0.35vw, 4px) !important;
+    background: var(--pc-glass-border) !important;
+    flex-shrink: 0 !important;
+  }
+
+  #pc-mini-player .pc-mp-btn,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn {
+    position: relative !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 0 !important;
+    border-radius: 10px !important;
+    border: 1px solid transparent !important;
+    background: transparent !important;
+    color: var(--text-main) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap) !important;
+  }
+
+  #pc-mini-player .pc-mp-btn svg,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn svg {
+    display: block !important;
+    width: 16px !important;
+    height: 16px !important;
+  }
+
+  #pc-mini-player .pc-mp-btn:hover,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn:hover {
+    background: var(--pc-card-hover) !important;
+    color: var(--text-bright) !important;
+  }
+
+  #pc-mini-player .pc-mp-btn:active,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn:active {
+    transform: scale(0.92) !important;
+  }
+
+  #pc-mini-player .pc-mp-btn.is-active,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn.is-active,
+  html body.has-media-book #media-podcast-bar.pc-mp-unified #media-pod-spoiler-btn.is-active {
+    background: rgba(51, 154, 240, 0.16) !important;
+    border-color: rgba(51, 154, 240, 0.36) !important;
+    color: var(--primary, #339af0) !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .pc-mp-btn.is-active,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .pc-mp-btn.is-active,
+  html[data-color-scheme="light"] body.has-media-book #media-podcast-bar.pc-mp-unified #media-pod-spoiler-btn.is-active {
+    background: rgba(34, 139, 230, 0.12) !important;
+    border-color: rgba(34, 139, 230, 0.32) !important;
+    color: #1971c2 !important;
+  }
+
+  #pc-mini-player .pc-mp-btn.is-popping,
+  #media-podcast-bar.pc-mp-unified .pc-mp-btn.is-popping {
+    animation: pc-mp-tap-pop 220ms var(--lute-ease-tap) !important;
+  }
+
+  #pc-mini-player .pc-mp-play-btn,
+  #media-podcast-bar.pc-mp-unified .pc-mp-play-btn {
+    width: 38px !important;
+    height: 38px !important;
+    margin: 0 2px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #141518 !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28) !important;
+  }
+
+  #pc-mini-player .pc-mp-play-btn:hover,
+  #media-podcast-bar.pc-mp-unified .pc-mp-play-btn:hover {
+    background: #f1f3f5 !important;
+    color: #141518 !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .pc-mp-play-btn,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .pc-mp-play-btn {
+    background: #1a1b1e !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.22) !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .pc-mp-play-btn:hover,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .pc-mp-play-btn:hover {
+    background: #2c2e33 !important;
+    color: #ffffff !important;
+  }
+
+  #pc-mini-player .pc-mp-speed-btn,
+  #media-podcast-bar.pc-mp-unified .pc-mp-speed-btn {
+    width: auto !important;
+    min-width: 38px !important;
+    padding: 0 8px !important;
+    font-family: "Poppins", system-ui, sans-serif !important;
+    font-size: 0.76rem !important;
+    font-weight: 600 !important;
+    font-variant-numeric: tabular-nums !important;
+  }
+
+  #pc-mini-player .pc-mp-expand-btn,
+  #media-podcast-bar.pc-mp-unified .pc-mp-expand-btn,
+  #media-podcast-bar.pc-mp-unified .media-show-video-btn {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+    color: var(--text-bright) !important;
+    background: var(--pc-card-subtle) !important;
+    border: 1px solid var(--pc-glass-border) !important;
+    gap: 0 !important;
+  }
+
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .media-show-video-btn {
+    color: var(--text-bright) !important;
+    background: var(--pc-card-subtle) !important;
+    border-color: var(--pc-glass-border) !important;
+  }
+
+  #pc-mini-player .pc-mp-expand-btn:hover,
+  #media-podcast-bar.pc-mp-unified .pc-mp-expand-btn:hover,
+  #media-podcast-bar.pc-mp-unified .media-show-video-btn:hover,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .media-show-video-btn:hover {
+    background: rgba(51, 154, 240, 0.16) !important;
+    border-color: rgba(51, 154, 240, 0.42) !important;
+    color: var(--primary, #339af0) !important;
   }
 
   /* ------------------------------------------------------------------------
@@ -2867,6 +3378,7 @@
   html.lute-no-blur body.media-fullscreen-active #pc-term-inspector-host,
   html.lute-no-blur #pc-mini-tooltip,
   html.lute-no-blur .media-podcast-bar,
+  html.lute-no-blur #pc-mini-player,
   html.lute-no-blur .media-settings-popover,
   html.lute-no-blur .media-fs-page-prompt,
   html.lute-no-blur #media-jump-active-btn,
@@ -2886,6 +3398,7 @@
   html.lute-no-blur[data-color-scheme="light"] body.media-fullscreen-active #pc-term-inspector-host,
   html.lute-no-blur[data-color-scheme="light"] #pc-mini-tooltip,
   html.lute-no-blur[data-color-scheme="light"] .media-podcast-bar,
+  html.lute-no-blur[data-color-scheme="light"] #pc-mini-player,
   html.lute-no-blur[data-color-scheme="light"] .media-settings-popover,
   html.lute-no-blur[data-color-scheme="light"] .media-fs-page-prompt,
   html.lute-no-blur[data-color-scheme="light"] #media-jump-active-btn,
@@ -2904,6 +3417,17 @@
   @keyframes pc-pop-in {
     0%   { transform: scale(0.95) translateY(4px); }
     100% { transform: scale(1) translateY(0); }
+  }
+
+  @keyframes pc-mini-player-in {
+    0%   { transform: translateX(-50%) translateY(10px) scale(0.92); }
+    100% { transform: translateX(-50%) translateY(0) scale(1); }
+  }
+
+  @keyframes pc-mp-tap-pop {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.09); }
+    100% { transform: scale(1); }
   }
 
   @keyframes pc-shimmer {
@@ -2938,6 +3462,11 @@
     .pc-tip-ico-btn[data-tip-action="tts"].is-playing,
     #reading-header #headertexttitle .pc-title-marquee-inner,
     #reading-header .pc-slider-tooltip,
+    #pc-mini-player,
+    #pc-mini-player .pc-mp-btn,
+    #pc-mini-player .pc-mp-btn.is-popping,
+    #media-podcast-bar .pc-mp-btn,
+    #media-podcast-bar .pc-mp-btn.is-popping,
     .pc-skel-pill,
     .pc-skel-line {
       animation: none !important;
