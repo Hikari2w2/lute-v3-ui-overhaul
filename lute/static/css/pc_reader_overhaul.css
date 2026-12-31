@@ -2947,6 +2947,131 @@
   }
 
   /* ------------------------------------------------------------------------
+     7C. PC DICTIONARY POLISH (TAGS ORDER, INLINE AI EXAMPLES, FADE MASKS & UNDERLINE)
+     Strictly > 980px. Zero mobile impact. Full Dark / Light / Glass / no-blur parity.
+     ------------------------------------------------------------------------ */
+
+  /* 1. Single (1-col) Meaning tab: group Tags right below Translation (before AI Definition/Context) */
+  .pcd-shell:not(.is-two-col)[data-active-tab="meaning"] .pcd-meta-slot {
+    order: 3 !important;
+  }
+
+  .pcd-shell:not(.is-two-col)[data-active-tab="meaning"] .pcd-dict-slot {
+    order: 4 !important;
+  }
+
+  /* 2. Inline AI Examples in tall Single mode (spans full grid width under Definition + Context) */
+  .pcd-inline-ai-examples {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .pcd-inline-ex-hdr {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  .pcd-inline-ex-more {
+    border: none !important;
+    background: transparent !important;
+    color: var(--primary, #339af0) !important;
+    font-family: "Poppins", system-ui, sans-serif !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    padding: 2px 6px !important;
+    border-radius: 7px !important;
+    cursor: pointer !important;
+    transition: background-color 140ms ease, transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap) !important;
+  }
+
+  .pcd-inline-ex-more:hover {
+    background: rgba(51, 154, 240, 0.12) !important;
+  }
+
+  .pcd-inline-ex-more:active {
+    transform: scale(0.94) !important;
+  }
+
+  .pcd-inline-ex-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+  }
+
+  .pcd-inline-ex-row {
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    padding: 9px 11px !important;
+    border-radius: 10px !important;
+    background: var(--pcd-input-bg) !important;
+    border: 1px solid var(--pcd-sub-border) !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 3. Soft edge fade mask on horizontal chip strips (only applied when overflowing) */
+  .pcd-meanings-grid.pcd-fade-right:not(.pcd-fade-left),
+  .pcd-synonyms-line.pcd-fade-right:not(.pcd-fade-left),
+  .pcd-meta-row.pcd-fade-right:not(.pcd-fade-left),
+  .pcd-inline-chips-track.pcd-fade-right:not(.pcd-fade-left) {
+    mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent 100%) !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent 100%) !important;
+  }
+
+  .pcd-meanings-grid.pcd-fade-left:not(.pcd-fade-right),
+  .pcd-synonyms-line.pcd-fade-left:not(.pcd-fade-right),
+  .pcd-meta-row.pcd-fade-left:not(.pcd-fade-right),
+  .pcd-inline-chips-track.pcd-fade-left:not(.pcd-fade-right) {
+    mask-image: linear-gradient(to right, transparent 0%, #000 22px) !important;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 22px) !important;
+  }
+
+  .pcd-meanings-grid.pcd-fade-left.pcd-fade-right,
+  .pcd-synonyms-line.pcd-fade-left.pcd-fade-right,
+  .pcd-meta-row.pcd-fade-left.pcd-fade-right,
+  .pcd-inline-chips-track.pcd-fade-left.pcd-fade-right {
+    mask-image: linear-gradient(to right, transparent 0%, #000 22px, #000 calc(100% - 26px), transparent 100%) !important;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 22px, #000 calc(100% - 26px), transparent 100%) !important;
+  }
+
+  /* 4. Suggestion #4: Soft bottom scroll fade & extra breathing room (works on Light, Dark & Fullscreen Glass) */
+  .pcd-shell.is-two-col[data-active-tab="meaning"] .pcd-dict-slot,
+  .pcd-shell.is-two-col[data-active-tab="images"] .pcd-images-view,
+  .pcd-shell.is-two-col[data-active-tab="sentences"] .pcd-sentences-view {
+    padding-bottom: 28px !important;
+  }
+
+  .pcd-dict-slot.pcd-scroll-fade-bottom,
+  .pcd-images-view.pcd-scroll-fade-bottom,
+  .pcd-sentences-view.pcd-scroll-fade-bottom,
+  .pcd-shell:not(.is-two-col)[data-active-tab="meaning"] .pcd-body.pcd-scroll-fade-bottom {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%) !important;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%) !important;
+  }
+
+  /* 5. Subtle editable/parent dotted underline on term title (clearer on hover) */
+  html body.pc-reader-overhaul-active .pcd-title-btn.has-parent {
+    text-decoration: underline dotted rgba(248, 249, 250, 0.24) !important;
+    text-underline-offset: 5px !important;
+    text-decoration-thickness: 1.5px !important;
+    transition: text-decoration-color 150ms ease !important;
+  }
+
+  html[data-color-scheme="light"] body.pc-reader-overhaul-active .pcd-title-btn.has-parent {
+    text-decoration-color: rgba(15, 23, 42, 0.22) !important;
+  }
+
+  html body.pc-reader-overhaul-active .pcd-title-btn.has-parent:hover,
+  html[data-color-scheme="light"] body.pc-reader-overhaul-active .pcd-title-btn.has-parent:hover {
+    text-decoration-color: var(--primary, #228be6) !important;
+  }
+
+  /* ------------------------------------------------------------------------
      8. PC FULLSCREEN END-OF-PAGE PROMPT, RETURN-TO-AUDIO & SPOILER / BLUR
      ------------------------------------------------------------------------ */
   .media-fs-page-prompt {
@@ -3467,6 +3592,8 @@
     #pc-mini-player .pc-mp-btn.is-popping,
     #media-podcast-bar .pc-mp-btn,
     #media-podcast-bar .pc-mp-btn.is-popping,
+    .pcd-inline-ex-more,
+    .pcd-title-btn.has-parent,
     .pc-skel-pill,
     .pc-skel-line {
       animation: none !important;
