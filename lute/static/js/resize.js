@@ -28,6 +28,7 @@ function resizeCol(e){
 
   readPaneLeft.style.width = `${lfWidthPct}%`;
   readPaneRight.style.width = `${rtWidthPct}%`;
+  document.documentElement.style.setProperty("--pc-right-pane-w", `${rtWidthPct}%`);
 
   localStorage.setItem("textWidth", lfWidthPct);
 
@@ -411,11 +412,15 @@ function toggleDesktopColWide() {
   if (document.documentElement.getAttribute("data-pc-panels-hidden") === "1") return;
   if (readPaneLeft.style.width == "95%") {
     const width = getFromLocalStorage("textWidth", widthDefault);
+    const rtW = (100 - width) * getReadPaneWidthRatio();
     readPaneLeft.style.width = `${width}%`;
-    readPaneRight.style.width = `${(100 - width) * getReadPaneWidthRatio()}%`;
+    readPaneRight.style.width = `${rtW}%`;
+    document.documentElement.style.setProperty("--pc-right-pane-w", `${rtW}%`);
   } else {
+    const rtW = 5 * getReadPaneWidthRatio();
     readPaneLeft.style.width = "95%";
-    readPaneRight.style.width = `${5 * getReadPaneWidthRatio()}%`;
+    readPaneRight.style.width = `${rtW}%`;
+    document.documentElement.style.setProperty("--pc-right-pane-w", `${rtW}%`);
   }
 }
 
@@ -581,6 +586,7 @@ function applyInitialPaneSizes() {
 
   readPaneLeft.style.width = `${width}%`;
   readPaneRight.style.width = `${pane_right_width}%`;
+  document.documentElement.style.setProperty("--pc-right-pane-w", `${pane_right_width}%`);
   if (!isMediaSideBySideSplit()) {
     readPaneRightBody.style.gridTemplateRows = `${height}% 1fr`;
   }

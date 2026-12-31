@@ -1647,6 +1647,7 @@
       setAttrIfChanged(document.documentElement, "data-pc-dict-mode", null);
       setAttrIfChanged(document.documentElement, "data-pc-panels-hidden", null);
       setClassIfChanged(document.body, "pc-panels-hidden", false);
+      setClassIfChanged(document.body, "pc-tall-header-full", false);
       setClassIfChanged(document.body, "pc-reader-overhaul-active", false);
       setClassIfChanged(document.body, "pc-dict-floating", false);
       setClassIfChanged(document.body, "pc-floating-open", false);
@@ -1658,9 +1659,11 @@
     const inFs = isFullscreenActive();
     const dockRight = document.body.classList.contains("media-dock-right");
     const panelsHid = isPanelsHiddenActive();
+    const tallHeader = Boolean(!inFs && isTallPaneContext());
     const isVisibleCard = state.open && (!isEffectiveFloating() || state.floatingVisible);
     const showExtDict = Boolean(!panelsHid && isVisibleCard && state.activeTab === "dicts" && !state.bulkEditActive && !state.aiSettingsOpen && !state.promptEditorOpen);
     setClassIfChanged(document.body, "pc-reader-overhaul-active", true);
+    setClassIfChanged(document.body, "pc-tall-header-full", tallHeader);
     setAttrIfChanged(document.documentElement, "data-pc-dict-mode", null);
     setAttrIfChanged(document.documentElement, "data-pc-panel-style", preferredPanelStyle);
     setClassIfChanged(document.body, "pc-dict-floating", false);
@@ -1673,7 +1676,7 @@
       clearExternalDictOverlayRect();
     }
 
-    const nextSig = "on|docked|" + (dockRight ? "1" : "0") + "|" + (inFs ? "1" : "0") + "|" + (panelsHid ? "1" : "0");
+    const nextSig = "on|docked|" + (dockRight ? "1" : "0") + "|" + (inFs ? "1" : "0") + "|" + (panelsHid ? "1" : "0") + "|" + (tallHeader ? "1" : "0");
     if (nextSig !== lastLayoutSig) {
       lastLayoutSig = nextSig;
       if (!panelsHid && typeof window.LutePcSyncPaneLayout === "function") {
@@ -7189,6 +7192,18 @@
   }
 
   function wireGlobalEvents() {
+    // Auto-dismiss Mini-Tooltip when interacting with the right pane (dictionary, popovers, or right video/podcast)
+    document.addEventListener("pointerdown", function (e) {
+      if (!isPcActive() || !dualTipState.open) return;
+      const tgt = e.target;
+      if (!tgt || !tgt.closest) return;
+      if (tgt.closest("#pc-mini-tooltip") || tgt.closest("span.word") || tgt.closest("#media-fs-subtitle-box")) return;
+      if (tgt.closest("#read_pane_right") || tgt.closest("#pcd-popover-portal")) {
+        cancelHover();
+        hideTooltip({ resume: false });
+      }
+    }, true);
+
     // Menu & header controls delegation
     document.addEventListener("click", function (e) {
       if (!isPcActive()) return;
@@ -7238,9 +7253,9 @@
         closePopovers();
       }
 
-      // Close Dual Sync tooltip when clicking outside word & tooltip
+      // Close Dual Sync tooltip when clicking outside word & tooltip (including right dictionary/popovers)
       if (dualTipState.open && dualTipState.mode === "dual") {
-        if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-term-inspector-host") && !e.target.closest("#pcd-popover-portal") && !e.target.closest("#pc-mini-player")) {
+        if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-mini-player")) {
           hideTooltip({ resume: false });
         }
       }
