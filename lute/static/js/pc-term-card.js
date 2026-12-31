@@ -1605,11 +1605,155 @@
     }
   }
 
+  let savedScrollBeforeHide = null;
+  let scrollAfterHideY = null;
+  let panelScrollAnchorRaf = 0;
+  let panelScrollAnchorCleanup = null;
+
+  function cancelPanelScrollAnchor() {
+    if (panelScrollAnchorRaf) {
+      cancelAnimationFrame(panelScrollAnchorRaf);
+      panelScrollAnchorRaf = 0;
+    }
+    if (panelScrollAnchorCleanup) {
+      const fn = panelScrollAnchorCleanup;
+      panelScrollAnchorCleanup = null;
+      fn();
+    }
+  }
+
+  function getCurrentPageNumStr() {
+    const el = document.getElementById("page_num");
+    return el ? String(el.value || "") : "";
+  }
+
+  function capturePcReadingAnchor() {
+    if (!isPcActive() || isFullscreenActive()) return null;
+    const se = document.scrollingElement || document.documentElement;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const curY = window.scrollY || (se ? se.scrollTop : 0) || 0;
+    const maxScroll = Math.max(0, (se ? se.scrollHeight : 0) - vh);
+    const atBottom = maxScroll > 8 && (maxScroll - curY) <= 44;
+    const hdr = document.getElementById("reading-header");
+    const probeTop = (hdr ? Math.ceil(hdr.getBoundingClientRect().bottom) : 60) + 18;
+    let anchorEl = null;
+    let anchorOffset = probeTop;
+    const textRoot = document.getElementById("thetext");
+    if (textRoot && !atBottom && curY > 4) {
+      const blocks = textRoot.querySelectorAll("p, span.textitem");
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        const r = b.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > probeTop + 4) {
+          anchorEl = b;
+          anchorOffset = r.top;
+          break;
+        }
+      }
+    }
+    return {
+      atBottom: atBottom,
+      anchorEl: anchorEl,
+      anchorOffset: anchorOffset,
+      scrollY: curY,
+      pageNum: getCurrentPageNumStr()
+    };
+  }
+
+  function applyPcReadingAnchor(anchor) {
+    if (!anchor || !isPcActive() || isFullscreenActive()) return;
+    const se = document.scrollingElement || document.documentElement;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const maxScroll = Math.max(0, (se ? se.scrollHeight : 0) - vh);
+    if (anchor.atBottom) {
+      if (maxScroll > 0) {
+        window.scrollTo({ top: maxScroll, behavior: "auto" });
+      }
+      return;
+    }
+    if (anchor.anchorEl && anchor.anchorEl.isConnected) {
+      const curTop = anchor.anchorEl.getBoundingClientRect().top;
+      const dy = curTop - anchor.anchorOffset;
+      if (Math.abs(dy) > 1) {
+        const nextY = Math.max(0, Math.min(maxScroll, (window.scrollY || 0) + dy));
+        window.scrollTo({ top: nextY, behavior: "auto" });
+      }
+    } else if (anchor.scrollY > 4 && maxScroll > 0) {
+      window.scrollTo({ top: Math.min(maxScroll, anchor.scrollY), behavior: "auto" });
+    }
+  }
+
+  function trackPcReadingAnchorAcrossReflow(anchor, onDone) {
+    cancelPanelScrollAnchor();
+    if (!anchor || !isPcActive() || isFullscreenActive()) {
+      if (typeof onDone === "function") onDone();
+      return;
+    }
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const durationMs = reduced ? 32 : 270;
+    const startTs = performance.now();
+    const stopOnUserInput = function () {
+      cancelPanelScrollAnchor();
+    };
+    panelScrollAnchorCleanup = function () {
+      window.removeEventListener("wheel", stopOnUserInput, { passive: true });
+      window.removeEventListener("touchstart", stopOnUserInput, { passive: true });
+    };
+    window.addEventListener("wheel", stopOnUserInput, { passive: true });
+    window.addEventListener("touchstart", stopOnUserInput, { passive: true });
+
+    const step = function (now) {
+      applyPcReadingAnchor(anchor);
+      if (now - startTs < durationMs) {
+        panelScrollAnchorRaf = requestAnimationFrame(step);
+      } else {
+        panelScrollAnchorRaf = 0;
+        if (panelScrollAnchorCleanup) {
+          const fn = panelScrollAnchorCleanup;
+          panelScrollAnchorCleanup = null;
+          fn();
+        }
+        if (typeof onDone === "function") onDone();
+      }
+    };
+    panelScrollAnchorRaf = requestAnimationFrame(step);
+  }
+
   function setPanelsHidden(hidden, opts) {
     const next = Boolean(hidden);
     if (panelsHidden === next && !(opts && opts.force)) {
       syncPanelsHiddenUI();
       return;
+    }
+    cancelPanelScrollAnchor();
+    let activeAnchor = null;
+    if (isPcActive() && !isFullscreenActive()) {
+      const curPage = getCurrentPageNumStr();
+      if (next) {
+        const snap = capturePcReadingAnchor();
+        savedScrollBeforeHide = snap;
+        scrollAfterHideY = null;
+        if (snap && (snap.atBottom || snap.scrollY > 4)) {
+          activeAnchor = snap;
+        }
+      } else {
+        const curY = window.scrollY || 0;
+        const userStayedPut = Boolean(
+          savedScrollBeforeHide &&
+          savedScrollBeforeHide.pageNum === curPage &&
+          (scrollAfterHideY === null || Math.abs(curY - scrollAfterHideY) <= 14)
+        );
+        if (userStayedPut && (savedScrollBeforeHide.atBottom || savedScrollBeforeHide.scrollY > 4)) {
+          activeAnchor = savedScrollBeforeHide;
+        } else {
+          const snap = capturePcReadingAnchor();
+          if (snap && (snap.atBottom || snap.scrollY > 4)) {
+            activeAnchor = snap;
+          }
+        }
+        savedScrollBeforeHide = null;
+        scrollAfterHideY = null;
+      }
     }
     panelsHidden = next;
     writePref(PANELS_HIDDEN_KEY, next ? "1" : "0");
@@ -1643,6 +1787,15 @@
     }
     if (typeof window.LuteClassicAudioAfterPanelsChange === "function") {
       window.LuteClassicAudioAfterPanelsChange(next);
+    }
+    if (isPcActive() && !isFullscreenActive()) {
+      if (activeAnchor) {
+        trackPcReadingAnchorAcrossReflow(activeAnchor, function () {
+          if (next) scrollAfterHideY = window.scrollY || 0;
+        });
+      } else if (next) {
+        scrollAfterHideY = window.scrollY || 0;
+      }
     }
     if (dualTipState.open) {
       requestAnimationFrame(positionTooltip);

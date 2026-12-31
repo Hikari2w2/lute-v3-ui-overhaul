@@ -700,6 +700,31 @@ function isClassicAudioVisibleForFlip() {
 }
 
 let syncPcClassicAudioDockHeight = null;
+let pendingClassicFooterWasVisible = false;
+
+function isPcReadingFooterVisible() {
+  if (mobileAudioMQ.matches || window.innerWidth <= 980) return false;
+  const footer = document.getElementById("reading-footer");
+  if (!footer) return false;
+  const r = footer.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  return r.height > 0 && r.top < vh && r.bottom > 0;
+}
+
+function ensurePcFooterClearsClassicPlayer(wasVisible) {
+  if (!wasVisible || mobileAudioMQ.matches || window.innerWidth <= 980 || !playerContainer) return;
+  const footer = document.getElementById("reading-footer");
+  if (!footer) return;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const barH = Math.ceil(playerContainer.offsetHeight || 86);
+  const safeBottom = vh - (barH + 18 + 16);
+  const fr = footer.getBoundingClientRect();
+  const overlap = Math.ceil(fr.bottom - safeBottom);
+  if (overlap > 2) {
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy({ top: overlap, behavior: reduced ? "auto" : "smooth" });
+  }
+}
 
 function runClassicAudioFlip(fromRect) {
   if (!playerContainer) return;
@@ -747,6 +772,7 @@ function runClassicAudioFlip(fromRect) {
 
 window.LuteClassicAudioBeforePanelsChange = function () {
   pendingClassicFlipRect = isClassicAudioVisibleForFlip();
+  pendingClassicFooterWasVisible = isPcReadingFooterVisible();
   if (pendingClassicFlipRect && playerContainer && !mobileAudioMQ.matches) {
     playerContainer.classList.add("is-pc-flipping");
   }
@@ -754,7 +780,9 @@ window.LuteClassicAudioBeforePanelsChange = function () {
 
 window.LuteClassicAudioAfterPanelsChange = function () {
   const fromRect = pendingClassicFlipRect;
+  const footerWasVisible = pendingClassicFooterWasVisible;
   pendingClassicFlipRect = null;
+  pendingClassicFooterWasVisible = false;
   if (mobileAudioMQ.matches) {
     if (playerContainer) playerContainer.classList.remove("is-pc-flipping");
     return;
@@ -766,6 +794,9 @@ window.LuteClassicAudioAfterPanelsChange = function () {
     runClassicAudioFlip(fromRect);
   } else if (playerContainer) {
     playerContainer.classList.remove("is-pc-flipping");
+  }
+  if (document.documentElement.getAttribute("data-pc-panels-hidden") === "1") {
+    ensurePcFooterClearsClassicPlayer(footerWasVisible);
   }
 };
 
@@ -1043,6 +1074,7 @@ if (pcPosBtn) {
     e.preventDefault();
     e.stopPropagation();
     const fromRect = isClassicAudioVisibleForFlip();
+    const footerWasVisible = isPcReadingFooterVisible();
     if (fromRect && playerContainer) playerContainer.classList.add("is-pc-flipping");
     const next = document.documentElement.getAttribute("data-pc-mini-pos") === "left" ? "right" : "left";
     if (next === "left") {
@@ -1056,6 +1088,9 @@ if (pcPosBtn) {
     if (typeof syncPcClassicAudioDockHeight === "function") syncPcClassicAudioDockHeight();
     triggerAudioPop(pcPosBtn);
     runClassicAudioFlip(fromRect);
+    if (next === "left") {
+      ensurePcFooterClearsClassicPlayer(footerWasVisible);
+    }
     window.dispatchEvent(new CustomEvent("lute:pc-mini-pos-changed", { detail: { pos: next } }));
   });
 }
