@@ -24461,6 +24461,18 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         border-radius: 0 6px 6px 0 !important;
     }
 
+    #pcd-popover-portal .pcd-pop-seg.is-3col .pcd-pop-seg-btn {
+        flex: 1 1 0 !important;
+    }
+
+    #pcd-popover-portal .pcd-pop-seg.is-3col .pcd-pop-seg-btn:not(:first-child) {
+        margin-left: -1px !important;
+    }
+
+    #pcd-popover-portal .pcd-pop-seg.is-3col .pcd-pop-seg-btn:not(:first-child):not(:last-child) {
+        border-radius: 0 !important;
+    }
+
     #pcd-popover-portal .pcd-pop-seg-btn:hover {
         z-index: 2 !important;
         border-color: var(--primary, #228be6) !important;
@@ -25076,6 +25088,798 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     }
 
     /* ----------------------------------------------------------------------
+       10D. PC MINI-TOOLTIP REDESIGN (#pc-mini-tooltip — Rich, Compact & Dual Sync)
+       Strictly desktop (> 980px), Window & Fullscreen, Dark & Light + lute-no-blur
+       ---------------------------------------------------------------------- */
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col {
+        display: flex !important;
+        width: 100% !important;
+        gap: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        overflow: visible !important;
+        border-radius: 0 !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn {
+        flex: 1 1 0 !important;
+        height: 30px !important;
+        padding: 0 8px !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        background: rgba(255, 255, 255, 0.05) !important;
+        color: #C1C2C5 !important;
+        font-family: "Poppins", system-ui, sans-serif !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+        position: relative !important;
+        border-radius: 0 !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+    }
+
+    html[data-color-scheme="light"] body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn {
+        border-color: rgba(15, 23, 42, 0.14) !important;
+        background: rgba(15, 23, 42, 0.04) !important;
+        color: #343A40 !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:first-child {
+        border-radius: 6px 0 0 6px !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:not(:first-child) {
+        margin-left: -1px !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:last-child {
+        border-radius: 0 6px 6px 0 !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:hover {
+        z-index: 2 !important;
+        border-color: var(--primary, #228be6) !important;
+        color: #F8F9FA !important;
+    }
+
+    html[data-color-scheme="light"] body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:hover {
+        color: #141517 !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn:active {
+        transform: scale(0.95) !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn.is-active {
+        z-index: 2 !important;
+        background: #F8F9FA !important;
+        color: #141517 !important;
+        border-color: #F8F9FA !important;
+    }
+
+    html[data-color-scheme="light"] body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn.is-active {
+        background: #141517 !important;
+        color: #FFFFFF !important;
+        border-color: #141517 !important;
+    }
+
+    html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col.rm-pc-status-filter .rm-pc-seg-btn.is-active + .rm-pc-seg-btn.is-active {
+        border-left-color: rgba(20, 21, 23, 0.22) !important;
+    }
+
+    html[data-color-scheme="light"] body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col.rm-pc-status-filter .rm-pc-seg-btn.is-active + .rm-pc-seg-btn.is-active {
+        border-left-color: rgba(255, 255, 255, 0.24) !important;
+    }
+
+    /* Base Floating Surface (Dark Frosted Glass default) */
+    html body #pc-mini-tooltip {
+        position: fixed !important;
+        z-index: 10130 !important;
+        margin: 0 !important;
+        background: rgba(22, 25, 32, 0.88) !important;
+        backdrop-filter: blur(14px) saturate(140%) !important;
+        -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+        color: #F8F9FA !important;
+        font-family: "Poppins", system-ui, -apple-system, sans-serif !important;
+        font-size: calc(0.84rem * var(--lute-tip-scale, 1)) !important;
+        box-sizing: border-box !important;
+        pointer-events: auto !important;
+        transform-origin: center bottom !important;
+        will-change: transform !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip {
+        background: rgba(255, 255, 255, 0.92) !important;
+        backdrop-filter: blur(16px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+        border: 1px solid rgba(15, 23, 42, 0.14) !important;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+        color: #161922 !important;
+    }
+
+    html body #pc-mini-tooltip[data-placement="below"] {
+        transform-origin: center top !important;
+    }
+
+    /* Invisible hover bridge strictly covering the 8px gap (never invades word or neighbors) */
+    html body #pc-mini-tooltip.is-hover::before {
+        content: "" !important;
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 9px !important;
+        background: transparent !important;
+        pointer-events: auto !important;
+    }
+
+    html body #pc-mini-tooltip.is-hover[data-placement="above"]::before {
+        bottom: -8px !important;
+        top: auto !important;
+    }
+
+    html body #pc-mini-tooltip.is-hover[data-placement="below"]::before {
+        top: -8px !important;
+        bottom: auto !important;
+    }
+
+    /* Snappy Spring GPU-only Entrance (no opacity fade) */
+    @keyframes pct-pop-up {
+        0%   { transform: scale(0.94) translate3d(0, 6px, 0); }
+        100% { transform: scale(1) translate3d(0, 0, 0); }
+    }
+
+    @keyframes pct-pop-down {
+        0%   { transform: scale(0.94) translate3d(0, -6px, 0); }
+        100% { transform: scale(1) translate3d(0, 0, 0); }
+    }
+
+    html body #pc-mini-tooltip.is-visible {
+        animation: pct-pop-up var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    html body #pc-mini-tooltip[data-placement="below"].is-visible {
+        animation: pct-pop-down var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    /* --- Mode 1: Rich & Dual Sync Card Geometry --- */
+    html body #pc-mini-tooltip.is-rich,
+    html body #pc-mini-tooltip.is-dual {
+        width: max-content !important;
+        min-width: calc(256px * var(--lute-tip-scale, 1)) !important;
+        max-width: min(calc(336px * var(--lute-tip-scale, 1)), calc(100vw - 24px)) !important;
+        padding: 11px 13px 10px 13px !important;
+        border-radius: 14px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-head {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        margin-bottom: 7px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-title-wrap {
+        display: flex !important;
+        align-items: center !important;
+        flex-wrap: wrap !important;
+        gap: calc(6px * var(--lute-tip-scale, 1)) !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-word {
+        font-weight: 700 !important;
+        font-size: 1.04em !important;
+        line-height: 1.25 !important;
+        color: #F8F9FA !important;
+        overflow-wrap: anywhere !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-word {
+        color: #141517 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-ipa {
+        font-size: 0.78em !important;
+        font-weight: 500 !important;
+        line-height: 1.2 !important;
+        color: rgba(248, 249, 250, 0.56) !important;
+        white-space: nowrap !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-ipa {
+        color: rgba(22, 25, 34, 0.56) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-head-actions {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
+    }
+
+    html body #pc-mini-tooltip .pct-sense-pager {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: calc(2px * var(--lute-tip-scale, 1)) !important;
+        height: calc(26px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 calc(3px * var(--lute-tip-scale, 1)) !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+        color: #E9ECEF !important;
+        flex: 0 0 auto !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-sense-pager {
+        border-color: rgba(15, 23, 42, 0.12) !important;
+        background: rgba(15, 23, 42, 0.05) !important;
+        color: #212529 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-pager-btn {
+        width: calc(20px * var(--lute-tip-scale, 1)) !important;
+        height: calc(20px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(20px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        color: inherit !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 0.14s ease, color 0.14s ease !important;
+    }
+
+    html body #pc-mini-tooltip .pct-pager-btn svg {
+        width: calc(12px * var(--lute-tip-scale, 1)) !important;
+        height: calc(12px * var(--lute-tip-scale, 1)) !important;
+        display: block !important;
+    }
+
+    html body #pc-mini-tooltip .pct-pager-btn:hover {
+        background: rgba(255, 255, 255, 0.14) !important;
+        color: #FFFFFF !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-pager-btn:hover {
+        background: rgba(15, 23, 42, 0.10) !important;
+        color: #0F172A !important;
+    }
+
+    html body #pc-mini-tooltip .pct-pager-btn:active {
+        transform: scale(0.88) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-pager-count {
+        font-size: 0.74em !important;
+        font-weight: 600 !important;
+        font-variant-numeric: tabular-nums !important;
+        line-height: 1 !important;
+        padding: 0 2px !important;
+        opacity: 0.84 !important;
+        user-select: none !important;
+    }
+
+    html body #pc-mini-tooltip .pct-close-btn {
+        width: calc(26px * var(--lute-tip-scale, 1)) !important;
+        height: calc(26px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(26px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 !important;
+        border-radius: 50% !important;
+        border: 1px solid transparent !important;
+        background: transparent !important;
+        color: rgba(248, 249, 250, 0.62) !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex: 0 0 auto !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 0.14s ease, color 0.14s ease !important;
+    }
+
+    html body #pc-mini-tooltip .pct-close-btn svg {
+        width: calc(13px * var(--lute-tip-scale, 1)) !important;
+        height: calc(13px * var(--lute-tip-scale, 1)) !important;
+        display: block !important;
+    }
+
+    html body #pc-mini-tooltip .pct-close-btn:hover {
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #FFFFFF !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-close-btn {
+        color: rgba(22, 25, 34, 0.54) !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-close-btn:hover {
+        background: rgba(15, 23, 42, 0.08) !important;
+        color: #0F172A !important;
+    }
+
+    html body #pc-mini-tooltip .pct-close-btn:active {
+        transform: scale(0.90) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-skel {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 7px !important;
+        padding: 4px 0 2px 0 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-skel.is-inline {
+        padding: 3px 0 0 0 !important;
+        gap: 4px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-skel-bar {
+        display: block !important;
+        height: 10px !important;
+        width: 92% !important;
+        border-radius: 999px !important;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 25%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.07) 75%) !important;
+        background-size: 200% 100% !important;
+        animation: pct-skel-shimmer 1.15s ease-in-out infinite !important;
+    }
+
+    html body #pc-mini-tooltip .pct-skel-bar.is-short {
+        width: 62% !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-skel-bar {
+        background: linear-gradient(90deg, rgba(15, 23, 42, 0.06) 25%, rgba(15, 23, 42, 0.13) 50%, rgba(15, 23, 42, 0.06) 75%) !important;
+        background-size: 200% 100% !important;
+    }
+
+    @keyframes pct-skel-shimmer {
+        0%   { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+
+    @keyframes pct-sense-shift-next {
+        0%   { opacity: 0.35; transform: translate3d(8px, 0, 0); }
+        100% { opacity: 1;    transform: translate3d(0, 0, 0); }
+    }
+
+    @keyframes pct-sense-shift-prev {
+        0%   { opacity: 0.35; transform: translate3d(-8px, 0, 0); }
+        100% { opacity: 1;    transform: translate3d(0, 0, 0); }
+    }
+
+    @keyframes pct-compact-morph {
+        0%   { transform: scale(0.93); }
+        100% { transform: scale(1); }
+    }
+
+    html body #pc-mini-tooltip .pct-sense-next {
+        animation: pct-sense-shift-next 185ms var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    html body #pc-mini-tooltip .pct-sense-prev {
+        animation: pct-sense-shift-prev 185ms var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn {
+        width: calc(26px * var(--lute-tip-scale, 1)) !important;
+        height: calc(26px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(26px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 !important;
+        border-radius: 8px !important;
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        color: var(--pcd-muted, #ADB5BD) !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex: 0 0 auto !important;
+        cursor: pointer !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 0.14s ease, color 0.14s ease !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn svg {
+        width: calc(15px * var(--lute-tip-scale, 1)) !important;
+        height: calc(15px * var(--lute-tip-scale, 1)) !important;
+        display: block !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn:hover {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: var(--pcd-text, #F8F9FA) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn:active {
+        transform: scale(0.92) !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-audio-btn {
+        color: #5C6470 !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-audio-btn:hover {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: #1A1B1E !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn.is-playing {
+        background: transparent !important;
+        border: none !important;
+        color: #40c057 !important;
+        animation: pc-pulse 0.85s ease-in-out infinite alternate !important;
+    }
+
+    html body #pc-mini-tooltip .pct-audio-btn.is-loading {
+        opacity: 0.65 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-body {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-text-col {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-trans {
+        font-size: 0.94em !important;
+        font-weight: 600 !important;
+        line-height: 1.38 !important;
+        color: #F8F9FA !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 3 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-trans {
+        color: #141517 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-def {
+        font-size: 0.80em !important;
+        font-weight: 400 !important;
+        line-height: 1.44 !important;
+        color: var(--text-muted, #909296) !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 3 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-def {
+        color: #5C6470 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-empty {
+        font-size: 0.80em !important;
+        line-height: 1.35 !important;
+        color: rgba(248, 249, 250, 0.50) !important;
+        font-style: italic !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-empty {
+        color: rgba(22, 25, 34, 0.48) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-rich-thumb {
+        width: calc(56px * var(--lute-tip-scale, 1)) !important;
+        height: calc(56px * var(--lute-tip-scale, 1)) !important;
+        flex: 0 0 calc(56px * var(--lute-tip-scale, 1)) !important;
+        border-radius: 10px !important;
+        object-fit: cover !important;
+        display: block !important;
+        margin: 0 !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        background: rgba(255, 255, 255, 0.04) !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-thumb {
+        border-color: rgba(15, 23, 42, 0.12) !important;
+        background: rgba(15, 23, 42, 0.04) !important;
+    }
+
+    /* Footer: 7 Lute Status Circles (exact PC Dictionary palette) */
+    html body #pc-mini-tooltip .pct-rich-footer {
+        margin-top: 9px !important;
+        padding-top: 9px !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-rich-footer {
+        border-top-color: rgba(15, 23, 42, 0.10) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-status-circles {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: calc(6px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-status-circle {
+        width: calc(28px * var(--lute-tip-scale, 1)) !important;
+        height: calc(28px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(28px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        border: 1.5px solid #373A40 !important;
+        background: transparent !important;
+        color: #C1C2C5 !important;
+        font-family: "Poppins", system-ui, sans-serif !important;
+        font-size: calc(12px * var(--lute-tip-scale, 1)) !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex: 0 0 auto !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+    }
+
+    html body #pc-mini-tooltip .pct-status-circle svg {
+        width: calc(13px * var(--lute-tip-scale, 1)) !important;
+        height: calc(13px * var(--lute-tip-scale, 1)) !important;
+        display: block !important;
+    }
+
+    html body #pc-mini-tooltip .pct-status-circle:hover {
+        filter: brightness(1.12);
+    }
+
+    html body #pc-mini-tooltip .pct-status-circle:active {
+        transform: scale(0.92) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-status-circle.is-popping {
+        animation: pcd-circle-pop 220ms var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
+    }
+
+    /* Dark Mode status ring palette */
+    html body #pc-mini-tooltip .pct-status-circle[data-status="98"] { background-color: rgba(240, 62, 62, 0.08) !important; border-color: rgba(255, 255, 255, 0.24) !important; color: #C1C2C5 !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="1"]  { background-color: rgba(240, 62, 62, 0.16) !important; border-color: #f03e3e !important; color: #f03e3e !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="2"]  { background-color: rgba(245, 159, 0, 0.16) !important; border-color: #f59f00 !important; color: #f59f00 !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="3"]  { background-color: rgba(252, 196, 25, 0.14) !important; border-color: #fcc419 !important; color: #fcc419 !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="4"]  { background-color: rgba(140, 226, 0, 0.14) !important; border-color: #8ce200 !important; color: #8ce200 !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="5"]  { background-color: rgba(64, 192, 87, 0.14) !important; border-color: #40c057 !important; color: #40c057 !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="99"] { background-color: rgba(64, 192, 87, 0.14) !important; border-color: #40c057 !important; color: #40c057 !important; }
+
+    html body #pc-mini-tooltip .pct-status-circle[data-status="98"].is-active { background-color: #f03e3e !important; border-color: #f03e3e !important; color: #FFFFFF !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="1"].is-active  { background-color: #f03e3e !important; border-color: #f03e3e !important; color: #FFFFFF !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="2"].is-active  { background-color: #f59f00 !important; border-color: #f59f00 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="3"].is-active  { background-color: #fcc419 !important; border-color: #fcc419 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="4"].is-active  { background-color: #8ce200 !important; border-color: #8ce200 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="5"].is-active  { background-color: #40c057 !important; border-color: #40c057 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-status-circle[data-status="99"].is-active { background-color: #40c057 !important; border-color: #40c057 !important; color: #FFFFFF !important; }
+
+    /* Light Mode status ring palette */
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="98"] { background-color: transparent !important; border-color: #ADB5BD !important; color: #495057 !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="1"]  { background-color: #FFFFFF !important; border-color: #C92A2A !important; color: #C92A2A !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="2"]  { background-color: #FFFFFF !important; border-color: #D9480F !important; color: #D9480F !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="3"]  { background-color: #FFFFFF !important; border-color: #B08900 !important; color: #B08900 !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="4"]  { background-color: #FFFFFF !important; border-color: #5C940D !important; color: #5C940D !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="5"]  { background-color: #FFFFFF !important; border-color: #2B8A3E !important; color: #2B8A3E !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="99"] { background-color: #FFFFFF !important; border-color: #2B8A3E !important; color: #2B8A3E !important; }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="98"].is-active { background-color: #495057 !important; border-color: #495057 !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="1"].is-active  { background-color: #C92A2A !important; border-color: #C92A2A !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="2"].is-active  { background-color: #D9480F !important; border-color: #D9480F !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="3"].is-active  { background-color: #B08900 !important; border-color: #B08900 !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="4"].is-active  { background-color: #5C940D !important; border-color: #5C940D !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="5"].is-active  { background-color: #2B8A3E !important; border-color: #2B8A3E !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-status-circle[data-status="99"].is-active { background-color: #2B8A3E !important; border-color: #2B8A3E !important; color: #FFFFFF !important; }
+
+    /* --- Mode 2: Compact (Minimalist LingQ-style: interactive status circle + bold word + concise translation + optional sense arrows) --- */
+    html body #pc-mini-tooltip.is-compact {
+        width: max-content !important;
+        min-width: 0 !important;
+        max-width: min(calc(320px * var(--lute-tip-scale, 1)), calc(100vw - 24px)) !important;
+        padding: calc(7px * var(--lute-tip-scale, 1)) calc(11px * var(--lute-tip-scale, 1)) !important;
+        border-radius: calc(12px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip.is-compact.is-compact-picking {
+        max-width: calc(100vw - 24px) !important;
+        padding: calc(8px * var(--lute-tip-scale, 1)) calc(11px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: calc(9px * var(--lute-tip-scale, 1)) !important;
+        min-width: 0 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-row.is-morph-in,
+    html body #pc-mini-tooltip .pct-compact-status-bar.is-morph-in {
+        animation: pct-compact-morph var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)) both !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-status-bar {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-status-bar .pct-status-circles {
+        gap: calc(6px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-status-bar .pct-status-circle {
+        width: calc(29px * var(--lute-tip-scale, 1)) !important;
+        height: calc(29px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(29px * var(--lute-tip-scale, 1)) !important;
+        font-size: calc(12.5px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-status-bar .pct-status-circle svg {
+        width: calc(14px * var(--lute-tip-scale, 1)) !important;
+        height: calc(14px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-badge {
+        width: calc(24px * var(--lute-tip-scale, 1)) !important;
+        height: calc(24px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(24px * var(--lute-tip-scale, 1)) !important;
+        flex: 0 0 calc(24px * var(--lute-tip-scale, 1)) !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-family: "Poppins", system-ui, sans-serif !important;
+        font-size: calc(11.5px * var(--lute-tip-scale, 1)) !important;
+        font-weight: 700 !important;
+        line-height: 1 !important;
+        border: 1.5px solid transparent !important;
+        cursor: pointer !important;
+        transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), filter 0.14s ease, box-shadow 0.14s ease !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-badge:hover {
+        filter: brightness(1.12) !important;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14) !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge:hover {
+        box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.10) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-badge:active {
+        transform: scale(0.90) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-pager {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: calc(1px * var(--lute-tip-scale, 1)) !important;
+        margin-left: calc(2px * var(--lute-tip-scale, 1)) !important;
+        padding-left: calc(6px * var(--lute-tip-scale, 1)) !important;
+        border-left: 1px solid rgba(255, 255, 255, 0.12) !important;
+        color: rgba(248, 249, 250, 0.78) !important;
+        flex: 0 0 auto !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-pager {
+        border-left-color: rgba(15, 23, 42, 0.12) !important;
+        color: rgba(22, 25, 34, 0.72) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-pager .pct-pager-btn {
+        width: calc(20px * var(--lute-tip-scale, 1)) !important;
+        height: calc(20px * var(--lute-tip-scale, 1)) !important;
+        min-width: calc(20px * var(--lute-tip-scale, 1)) !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-pager .pct-pager-count {
+        font-size: 0.72em !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-badge svg {
+        width: calc(12.5px * var(--lute-tip-scale, 1)) !important;
+        height: calc(12.5px * var(--lute-tip-scale, 1)) !important;
+        display: block !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="98"] { background-color: #5C5F66 !important; border-color: #5C5F66 !important; color: #FFFFFF !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="1"]  { background-color: #f03e3e !important; border-color: #f03e3e !important; color: #FFFFFF !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="2"]  { background-color: #f59f00 !important; border-color: #f59f00 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="3"]  { background-color: #fcc419 !important; border-color: #fcc419 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="4"]  { background-color: #8ce200 !important; border-color: #8ce200 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="5"]  { background-color: #40c057 !important; border-color: #40c057 !important; color: #1A1B1E !important; }
+    html body #pc-mini-tooltip .pct-compact-badge[data-status="99"] { background-color: #40c057 !important; border-color: #40c057 !important; color: #FFFFFF !important; }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="98"] { background-color: #495057 !important; border-color: #495057 !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="1"]  { background-color: #C92A2A !important; border-color: #C92A2A !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="2"]  { background-color: #D9480F !important; border-color: #D9480F !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="3"]  { background-color: #B08900 !important; border-color: #B08900 !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="4"]  { background-color: #5C940D !important; border-color: #5C940D !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="5"]  { background-color: #2B8A3E !important; border-color: #2B8A3E !important; color: #FFFFFF !important; }
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-badge[data-status="99"] { background-color: #2B8A3E !important; border-color: #2B8A3E !important; color: #FFFFFF !important; }
+
+    html body #pc-mini-tooltip .pct-compact-text {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 1px !important;
+        min-width: 0 !important;
+        cursor: pointer !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-text:hover .pct-compact-word {
+        text-decoration: underline !important;
+        text-underline-offset: 2px !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-word {
+        font-weight: 700 !important;
+        font-size: 0.92em !important;
+        line-height: 1.25 !important;
+        color: #F8F9FA !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-word {
+        color: #141517 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-trans {
+        font-weight: 500 !important;
+        font-size: 0.84em !important;
+        line-height: 1.32 !important;
+        color: rgba(248, 249, 250, 0.82) !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 2 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+    }
+
+    html[data-color-scheme="light"] body #pc-mini-tooltip .pct-compact-trans {
+        color: #343A40 !important;
+    }
+
+    html body #pc-mini-tooltip .pct-compact-trans.is-muted {
+        opacity: 0.56 !important;
+        font-style: italic !important;
+    }
+
+    /* Mandatory html.lute-no-blur coverage (100% opaque alpha 1 + crisp 1px border — Dark & Light, Rich & Compact & Dual) */
+    html.lute-no-blur body #pc-mini-tooltip,
+    html.lute-no-blur body #pc-mini-tooltip.is-rich,
+    html.lute-no-blur body #pc-mini-tooltip.is-compact,
+    html.lute-no-blur body #pc-mini-tooltip.is-dual {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: #1F2126 !important;
+        border: 1px solid #373A40 !important;
+        color: #F8F9FA !important;
+    }
+
+    html.lute-no-blur[data-color-scheme="light"] body #pc-mini-tooltip,
+    html.lute-no-blur[data-color-scheme="light"] body #pc-mini-tooltip.is-rich,
+    html.lute-no-blur[data-color-scheme="light"] body #pc-mini-tooltip.is-compact,
+    html.lute-no-blur[data-color-scheme="light"] body #pc-mini-tooltip.is-dual {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
+        color: #161922 !important;
+    }
+
+    /* ----------------------------------------------------------------------
        11. KEYFRAMES, SNAPPY SPRING TRANSITIONS & REDUCED MOTION
        ---------------------------------------------------------------------- */
     @keyframes pcd-circle-pop {
@@ -25174,6 +25978,22 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
         .pcd-rm-slider::before,
         #pcd-popover-portal .pcd-more-popover,
         #pcd-popover-portal .pcd-delete-popover,
+        html body #pc-mini-tooltip,
+        html body #pc-mini-tooltip.is-visible,
+        html body #pc-mini-tooltip[data-placement="below"].is-visible,
+        html body #pc-mini-tooltip .pct-audio-btn,
+        html body #pc-mini-tooltip .pct-audio-btn.is-playing,
+        html body #pc-mini-tooltip .pct-pager-btn,
+        html body #pc-mini-tooltip .pct-close-btn,
+        html body #pc-mini-tooltip .pct-compact-badge,
+        html body #pc-mini-tooltip .pct-compact-row.is-morph-in,
+        html body #pc-mini-tooltip .pct-compact-status-bar.is-morph-in,
+        html body #pc-mini-tooltip .pct-sense-next,
+        html body #pc-mini-tooltip .pct-sense-prev,
+        html body #pc-mini-tooltip .pct-skel-bar,
+        html body #pc-mini-tooltip .pct-status-circle,
+        html body #pc-mini-tooltip .pct-status-circle.is-popping,
+        html body #reading_menu #rm-pc-dict-card .rm-pc-seg.is-3col .rm-pc-seg-btn,
         .pcd-audio-btn.is-playing,
         .pcd-sent-tts-btn.is-playing,
         .pcd-back-child-btn,
