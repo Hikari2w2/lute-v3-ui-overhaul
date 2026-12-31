@@ -1081,6 +1081,23 @@
     };
   }
 
+  function clearPcSelectionMarks() {
+    document.querySelectorAll("#thetext .newmultiterm, #thetext .pc-mt-start, #thetext .pc-mt-end").forEach(function (n) {
+      n.classList.remove("newmultiterm", "pc-mt-start", "pc-mt-end");
+    });
+  }
+
+  function syncPcActiveWordMark(el) {
+    if (!isPcActive()) return;
+    clearPcSelectionMarks();
+    document.querySelectorAll("#thetext span.kwordmarked").forEach(function (n) {
+      if (n !== el) n.classList.remove("kwordmarked");
+    });
+    if (el && el.closest && el.closest("#thetext") && el.classList) {
+      el.classList.add("kwordmarked");
+    }
+  }
+
   function updateDomWordsAfterSave(res, opts) {
     const forceRefresh = Boolean(opts && opts.forceRefresh);
     const affected = Array.isArray(res && res.affected_term_ids) ? res.affected_term_ids : [];
@@ -1097,6 +1114,7 @@
         }
         window.jQuery("#thetext").load("/read/refresh_page/" + bookid + "/" + pagenum, function () {
           if (typeof window.add_status_classes === "function") window.add_status_classes();
+          clearPcSelectionMarks();
           markedIds.forEach(function (id) {
             const el = document.getElementById(id);
             if (el) el.classList.add("kwordmarked");
@@ -1129,6 +1147,7 @@
         if (showHl) sp.classList.add(newCls);
       });
     });
+    clearPcSelectionMarks();
 
     if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
       window.LuteMediaSync.renderFsSubtitle();
@@ -2650,6 +2669,7 @@
     if (!isPcActive() || !wordEl) return;
     const el = wordEl.jquery ? wordEl[0] : wordEl;
     if (!el) return;
+    syncPcActiveWordMark(el);
 
     const termId = Number(el.getAttribute("data-wid") || 0);
     const langId = Number(el.getAttribute("data-lang-id") || getBookLangId());
@@ -2909,6 +2929,10 @@
     if (isEffectiveFloating()) {
       state.floatingVisible = false;
       parentBackStack = [];
+      if (isPcActive()) {
+        document.querySelectorAll("#thetext span.kwordmarked").forEach(function (n) { n.classList.remove("kwordmarked"); });
+        clearPcSelectionMarks();
+      }
     } else if (o.clearSelection) {
       state.open = false;
       state.id = 0;
@@ -2916,6 +2940,10 @@
       state.pages = [];
       parentBackStack = [];
       clearOpUnsubs();
+      if (isPcActive()) {
+        document.querySelectorAll("#thetext span.kwordmarked").forEach(function (n) { n.classList.remove("kwordmarked"); });
+        clearPcSelectionMarks();
+      }
     }
     stopTtsAudio();
     if (o.resume !== false && isFullscreenActive()) {
