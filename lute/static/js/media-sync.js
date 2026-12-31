@@ -4564,9 +4564,36 @@
     }
   }
 
+  var pendingPcFooterWasVisible = false;
+
+  function isPcReadingFooterVisible() {
+    if (isMobileViewport() || state.isFullscreen) return false;
+    var footer = document.getElementById('reading-footer');
+    if (!footer) return false;
+    var r = footer.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    return r.height > 0 && r.top < vh && r.bottom > 0;
+  }
+
+  function ensurePcFooterClearsMiniPlayer(wasVisible, barEl) {
+    if (!wasVisible || isMobileViewport() || state.isFullscreen || !barEl) return;
+    var footer = document.getElementById('reading-footer');
+    if (!footer) return;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    var barH = Math.ceil(barEl.offsetHeight || 86);
+    var safeBottom = vh - (barH + 18 + 16);
+    var fr = footer.getBoundingClientRect();
+    var overlap = Math.ceil(fr.bottom - safeBottom);
+    if (overlap > 2) {
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollBy({ top: overlap, behavior: reduced ? 'auto' : 'smooth' });
+    }
+  }
+
   function togglePcMiniPos(btn) {
     if (isMobileViewport()) return;
     var fromRect = isElementVisibleForFlip(podcastBar);
+    var footerWasVisible = isPcReadingFooterVisible();
     if (podcastBar && fromRect) podcastBar.classList.add('is-pc-flipping');
     var next = isPcMiniPosLeft() ? 'right' : 'left';
     if (next === 'left') {
@@ -4580,6 +4607,9 @@
     syncPcMiniPosUI();
     syncPodcastBarHeight();
     runPcMiniFlip(podcastBar, fromRect);
+    if (next === 'left') {
+      ensurePcFooterClearsMiniPlayer(footerWasVisible, podcastBar);
+    }
     setTimeout(positionJumpActiveBtn, 40);
     window.dispatchEvent(new CustomEvent('lute:pc-mini-pos-changed', { detail: { pos: next } }));
   }
@@ -7812,8 +7842,10 @@
     beforePcPanelsHiddenChange: function () {
       if (isMobileViewport() || state.isFullscreen) {
         pendingPcMiniFlipRect = null;
+        pendingPcFooterWasVisible = false;
         return;
       }
+      pendingPcFooterWasVisible = isPcReadingFooterVisible();
       if (isPcPanelsHidden()) {
         pendingPcMiniFlipRect = isElementVisibleForFlip(pcMiniPlayer);
         if (pendingPcMiniFlipRect && podcastBar && dock.classList.contains('is-podcast')) {
@@ -7830,7 +7862,9 @@
     },
     onPcPanelsHiddenChanged: function () {
       var fromRect = pendingPcMiniFlipRect;
+      var footerWasVisible = pendingPcFooterWasVisible;
       pendingPcMiniFlipRect = null;
+      pendingPcFooterWasVisible = false;
       if (state.settingsOpen) setSettingsOpen(false);
       if (pcMiniPlayer) {
         pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
@@ -7848,6 +7882,9 @@
         if (!fromRect && isPcPanelsHidden() && !isMobileViewport() && !state.isFullscreen && pcMiniPlayer) {
           runPcPodcastPopIn(pcMiniPlayer);
         }
+      }
+      if (isPcPanelsHidden() && pcMiniPlayer) {
+        ensurePcFooterClearsMiniPlayer(footerWasVisible, pcMiniPlayer);
       }
       updateScrubberUI(getEffectiveTime(), getDuration(), true);
       positionJumpActiveBtn();

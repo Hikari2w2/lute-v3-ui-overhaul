@@ -92,8 +92,18 @@
 
   /* Keep reading text centered and comfortable in wide / floating view */
   #media-text-scroll {
-    padding: 28px clamp(24px, 4vw, 56px) 36px !important;
+    padding: 28px clamp(24px, 4vw, 56px) 18px !important;
     box-sizing: border-box !important;
+  }
+
+  /* Eliminate legacy ghost bottom spacer on PC (player-styles.css .sticky-player adds ~75px+) */
+  .btm-margin-container,
+  .open-dict.btm-margin-container,
+  .sticky-player .btm-margin-container {
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   body.pc-dict-floating:not(.media-dock-right) #thetext,
@@ -546,8 +556,8 @@
      3. MODERNIZED READING FOOTER (#reading-footer)
      ------------------------------------------------------------------------ */
   #reading-footer {
-    margin: 34px auto 28px !important;
-    padding: 20px 0 8px !important;
+    margin: 26px auto 0 !important;
+    padding: 18px 0 0 !important;
     max-width: 920px !important;
     border-top: 1px solid var(--pc-glass-border) !important;
     background: transparent !important;
@@ -2589,7 +2599,7 @@
 
   /* Media Sync Podcast Mode + Left Position (frees 100% Extended Dictionary height!) */
   html[data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll {
-    padding-bottom: 132px !important;
+    padding-bottom: 122px !important;
   }
 
   html[data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
@@ -2642,7 +2652,7 @@
 
   html[data-pc-panels-hidden="1"] body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll,
   html[data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll {
-    padding-bottom: 132px !important;
+    padding-bottom: 122px !important;
   }
 
   /* Base PC geometry — Panels Open (Cards default), ignores legacy .sticky-player */
@@ -3623,7 +3633,7 @@
   }
 
   html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
-    padding-bottom: 132px !important;
+    padding-bottom: 122px !important;
   }
 
   /* Collapse #read_pane_right WITHOUT display:none so YouTube iframe stays alive & playing */

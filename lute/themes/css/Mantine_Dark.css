@@ -12321,7 +12321,7 @@ iframe#wordframeid.lute-frame-loading,
 
     /* 5. Text scroll & floating dictionary card clearance */
     body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
-        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + 18px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + 24px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     body.has-media-book #media-text-scroll,
@@ -12828,7 +12828,7 @@ iframe#wordframeid.lute-frame-loading,
 
     /* Bottom clearance for classic audio books */
     body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #read_pane_left {
-        padding-bottom: calc(var(--audio-mob-dock-h, 104px) + 18px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(var(--audio-mob-dock-h, 104px) + 24px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
 
@@ -19203,7 +19203,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     #reading-footer {
         background-color: transparent !important;
         border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-        padding: 18px 14px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
         margin-top: 20px !important;
         margin-bottom: 0 !important;
         width: 100% !important;
@@ -19215,15 +19215,15 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
     }
 
     body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #reading-footer {
-        padding-bottom: 24px !important;
+        padding-bottom: 0 !important;
     }
 
     body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
-        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + 28px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + 24px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     body.has-media-book:not(.media-fullscreen-active) #reading-footer {
-        padding-bottom: 24px !important;
+        padding-bottom: 0 !important;
     }
 
     #reading-footer span[id^="footer"]::after {
@@ -20470,7 +20470,7 @@ html.lute-no-blur[data-color-scheme="light"] .lmc-prompt-textarea {
 
     html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #media-text-scroll {
         margin-bottom: calc(-1 * var(--mobile-header-h, 40px)) !important;
-        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + var(--mobile-header-h, 40px) + 28px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(var(--mobile-bottom-dock-h, 76px) + var(--mobile-header-h, 40px) + 24px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     html[data-mobile-topbar-mode="collapsible"] body.has-media-book:not(.media-fullscreen-active):not(.media-podcast-active) #reading-header,
