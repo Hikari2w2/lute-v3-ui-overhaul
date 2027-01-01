@@ -9,6 +9,7 @@ import json
 import hashlib
 import contextlib
 import sqlite3
+import threading
 import urllib.request
 import urllib.error
 import asyncio
@@ -88,77 +89,119 @@ def get_cache_db_path():
     return os.path.join(datapath, "ai_cache.db")
 
 
-def _init_cache_db(db_path):
-    """Ensure ai_cache and ai_settings tables and indexes exist."""
-    with _connect_db(db_path, timeout=10.0) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS ai_cache (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                term TEXT NOT NULL,
-                context_hash TEXT NOT NULL,
-                lang_id INTEGER,
-                response_json TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-            """
-        )
-        conn.execute(
-            """
-            CREATE INDEX IF NOT EXISTS idx_ai_cache_lookup
-            ON ai_cache (term, context_hash);
-            """
-        )
-        conn.execute(
-            """
-            CREATE INDEX IF NOT EXISTS idx_ai_cache_term_lang
-            ON ai_cache (term, lang_id);
-            """
-        )
-        # Idempotent schema migration for multi-sense pages (ai_cache.db only)
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(ai_cache)").fetchall()}
-        if "user_translation" not in cols:
-            conn.execute("ALTER TABLE ai_cache ADD COLUMN user_translation TEXT DEFAULT ''")
-        if "context_sentence" not in cols:
-            conn.execute("ALTER TABLE ai_cache ADD COLUMN context_sentence TEXT DEFAULT ''")
-        if "image" not in cols:
-            conn.execute("ALTER TABLE ai_cache ADD COLUMN image TEXT DEFAULT NULL")
-        if "term_lc" not in cols:
-            conn.execute("ALTER TABLE ai_cache ADD COLUMN term_lc TEXT DEFAULT ''")
-        # Idempotent backfill of term_lc preserving diacritics (ou != où)
-        missing = conn.execute(
-            "SELECT id, term FROM ai_cache WHERE term_lc IS NULL OR term_lc = ''"
-        ).fetchall()
-        if missing:
-            conn.executemany(
-                "UPDATE ai_cache SET term_lc = ? WHERE id = ?",
-                [(_norm_term_lc(r[1]), r[0]) for r in missing],
+_INIT_CACHE_DB_LOCK = threading.Lock()
+_INITIALIZED_CACHE_DBS = {}
+
+
+def _stat_cache_db(norm_path):
+    try:
+        st = os.stat(norm_path)
+        return (st.st_dev, st.st_ino)
+    except OSError:
+        return None
+
+
+def _init_cache_db(db_path, force=False):
+    """Ensure ai_cache and ai_settings tables and indexes exist (memoized per file inode)."""
+    norm_path = os.path.abspath(db_path)
+    if not force:
+        sig = _stat_cache_db(norm_path)
+        if sig is not None and _INITIALIZED_CACHE_DBS.get(norm_path) == sig:
+            return
+    with _INIT_CACHE_DB_LOCK:
+        if not force:
+            sig = _stat_cache_db(norm_path)
+            if sig is not None and _INITIALIZED_CACHE_DBS.get(norm_path) == sig:
+                return
+        with _connect_db(db_path, timeout=10.0) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_cache (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    term TEXT NOT NULL,
+                    context_hash TEXT NOT NULL,
+                    lang_id INTEGER,
+                    response_json TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                """
             )
-        conn.execute(
-            """
-            CREATE INDEX IF NOT EXISTS idx_ai_cache_termlc_lang
-            ON ai_cache (term_lc, lang_id);
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS ai_settings (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            );
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS term_sense_prefs (
-                term_lc TEXT NOT NULL,
-                lang_id INTEGER NOT NULL DEFAULT 0,
-                last_sense_id INTEGER NOT NULL,
-                PRIMARY KEY (term_lc, lang_id)
-            );
-            """
-        )
-        conn.commit()
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_cache_lookup
+                ON ai_cache (term, context_hash);
+                """
+            )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_cache_term_lang
+                ON ai_cache (term, lang_id);
+                """
+            )
+            # Idempotent schema migration for multi-sense pages (ai_cache.db only)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(ai_cache)").fetchall()}
+            if "user_translation" not in cols:
+                conn.execute("ALTER TABLE ai_cache ADD COLUMN user_translation TEXT DEFAULT ''")
+            if "context_sentence" not in cols:
+                conn.execute("ALTER TABLE ai_cache ADD COLUMN context_sentence TEXT DEFAULT ''")
+            if "image" not in cols:
+                conn.execute("ALTER TABLE ai_cache ADD COLUMN image TEXT DEFAULT NULL")
+            if "term_lc" not in cols:
+                conn.execute("ALTER TABLE ai_cache ADD COLUMN term_lc TEXT DEFAULT ''")
+            # Idempotent backfill of term_lc preserving diacritics (ou != où)
+            missing = conn.execute(
+                "SELECT id, term FROM ai_cache WHERE term_lc IS NULL OR term_lc = ''"
+            ).fetchall()
+            if missing:
+                conn.executemany(
+                    "UPDATE ai_cache SET term_lc = ? WHERE id = ?",
+                    [(_norm_term_lc(r[1]), r[0]) for r in missing],
+                )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_ai_cache_termlc_lang
+                ON ai_cache (term_lc, lang_id);
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ai_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS term_sense_prefs (
+                    term_lc TEXT NOT NULL,
+                    lang_id INTEGER NOT NULL DEFAULT 0,
+                    last_sense_id INTEGER NOT NULL,
+                    PRIMARY KEY (term_lc, lang_id)
+                );
+                """
+            )
+            conn.commit()
+        sig = _stat_cache_db(norm_path)
+        if sig is not None:
+            _INITIALIZED_CACHE_DBS[norm_path] = sig
+
+
+def _run_cache_db(db_path, op, timeout=10.0):
+    """Run an ai_cache.db operation with inode-memoized init and 1 schema-drift retry."""
+    norm_path = os.path.abspath(db_path)
+    _init_cache_db(db_path)
+    for attempt in range(2):
+        try:
+            with _connect_db(db_path, timeout=timeout) as conn:
+                return op(conn)
+        except sqlite3.OperationalError as exc:
+            msg = str(exc).lower()
+            if attempt == 0 and ("no such table" in msg or "no such column" in msg):
+                _INITIALIZED_CACHE_DBS.pop(norm_path, None)
+                _init_cache_db(db_path, force=True)
+                continue
+            raise
 
 
 # ==============================================================================
@@ -168,26 +211,30 @@ def _init_cache_db(db_path):
 def get_setting(key, default=None):
     """Read a setting from ai_settings table."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute("SELECT value FROM ai_settings WHERE key = ?", (key,))
         row = cursor.fetchone()
         if row and row[0] is not None:
             return row[0]
-    return default
+        return default
+
+    return _run_cache_db(db_path, _op)
 
 
 def set_setting(key, value):
     """Write or update a setting in ai_settings table."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         conn.execute(
             "INSERT OR REPLACE INTO ai_settings (key, value) VALUES (?, ?)",
             (key, str(value) if value is not None else "")
         )
         conn.commit()
+
+    _run_cache_db(db_path, _op)
 
 
 def _norm_lang_key(language_name):
@@ -231,8 +278,8 @@ def set_translation_language_for(language_name, target_lang):
         return False
     clean_target = str(target_lang or "").replace("\u200b", "").strip()
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute("SELECT value FROM ai_settings WHERE key = ?", (TRANSLATION_LANG_MAP_KEY,))
         row = cursor.fetchone()
@@ -257,24 +304,28 @@ def set_translation_language_for(language_name, target_lang):
             (TRANSLATION_LANG_MAP_KEY, json.dumps(mapping, ensure_ascii=False)),
         )
         conn.commit()
+
+    _run_cache_db(db_path, _op)
     return True
 
 
 def get_all_settings():
     """Get all configured settings dictionary with defaults."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
     settings = {
         "gemini_api_key": "",
         "model_name": DEFAULT_MODEL,
         "native_language": DEFAULT_NATIVE_LANGUAGE,
         "system_prompt": DEFAULT_SYSTEM_PROMPT,
     }
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute("SELECT key, value FROM ai_settings")
         for k, v in cursor.fetchall():
             settings[k] = v or ""
+
+    _run_cache_db(db_path, _op)
 
     # Ensure defaults if empty
     if not settings.get("model_name"):
@@ -311,12 +362,14 @@ def get_gemini_api_key():
 def get_cache_stats():
     """Return count of cached definitions."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute("SELECT COUNT(*) FROM ai_cache")
         row = cursor.fetchone()
         return row[0] if row else 0
+
+    return _run_cache_db(db_path, _op)
 
 
 def get_cache_db_size():
@@ -336,10 +389,12 @@ def get_cache_db_size():
 def clear_cache():
     """Clear all cached entries from ai_cache and vacuum the database."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         conn.execute("DELETE FROM ai_cache")
         conn.commit()
+
+    _run_cache_db(db_path, _op)
     # VACUUM must run outside of a transaction block
     conn = sqlite3.connect(db_path, timeout=10.0, isolation_level=None)
     try:
@@ -382,9 +437,8 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
     lid = int(lang_id) if (lang_id and int(lang_id) > 0) else 0
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         # 1. Exact match by (term_lc, context_hash, lang_id)
         if lid > 0:
@@ -443,7 +497,9 @@ def get_cached_lookup(term, context_sentence, lang_id=None):
                 return data
             except Exception:
                 return None
-    return None
+        return None
+
+    return _run_cache_db(db_path, _op)
 
 
 def save_cached_lookup(term, context_sentence, lang_id, response_dict, user_translation="", image=None):
@@ -457,12 +513,11 @@ def save_cached_lookup(term, context_sentence, lang_id, response_dict, user_tran
     lid = int(lang_id or 0)
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
     # Don't persist temporary metadata flags
     clean_dict = {k: v for k, v in response_dict.items() if not k.startswith("_")}
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         # If saving with empty context, don't create duplicate if any cached entry already exists
         if not clean_context:
@@ -490,6 +545,8 @@ def save_cached_lookup(term, context_sentence, lang_id, response_dict, user_tran
         row_id = cursor.lastrowid
         conn.commit()
         return row_id
+
+    return _run_cache_db(db_path, _op)
 
 
 def _sense_row_to_dict(row, owner=None, owner_term=None):
@@ -581,11 +638,12 @@ def list_term_senses(term, lang_id=None, context_sentence=""):
     target_hash = hashlib.sha256(clean_context.encode("utf-8")).hexdigest()[:16] if clean_context else ""
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
-        rows = _fetch_sense_rows(cursor, term_lc, lid)
+        return _fetch_sense_rows(cursor, term_lc, lid)
+
+    rows = _run_cache_db(db_path, _op)
 
     senses = [_sense_row_to_dict(r, owner="child", owner_term=clean_term) for r in rows]
     match_index = -1
@@ -620,27 +678,29 @@ def list_combined_senses(
     use_parent = bool(parent_lc and parent_lc != term_lc)
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         mutated = False
-        parent_rows = []
+        parent_rows_local = []
         if use_parent:
             raw_parent = _fetch_sense_rows(cursor, parent_lc, lid)
-            parent_rows, p_mut = _migrate_legacy_images(cursor, raw_parent, parent_legacy_image)
+            parent_rows_local, p_mut = _migrate_legacy_images(cursor, raw_parent, parent_legacy_image)
             mutated = mutated or p_mut
         raw_child = _fetch_sense_rows(cursor, term_lc, lid)
-        child_rows, c_mut = _migrate_legacy_images(cursor, raw_child, child_legacy_image)
+        child_rows_local, c_mut = _migrate_legacy_images(cursor, raw_child, child_legacy_image)
         mutated = mutated or c_mut
         cursor.execute(
             "SELECT last_sense_id FROM term_sense_prefs WHERE term_lc = ? AND lang_id = ?",
             (term_lc, lid),
         )
         pref_row = cursor.fetchone()
-        pref_sense_id = int(pref_row[0]) if (pref_row and pref_row[0]) else 0
+        pref_id = int(pref_row[0]) if (pref_row and pref_row[0]) else 0
         if mutated:
             conn.commit()
+        return parent_rows_local, child_rows_local, pref_id
+
+    parent_rows, child_rows, pref_sense_id = _run_cache_db(db_path, _op)
 
     parent_senses = [
         _sense_row_to_dict(r, owner="parent", owner_term=clean_parent) for r in parent_rows
@@ -672,9 +732,8 @@ def set_term_sense_pref(term, lang_id=None, sense_id=None):
     sid = int(sense_id) if sense_id else 0
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         if sid > 0:
             conn.execute(
                 """
@@ -690,6 +749,8 @@ def set_term_sense_pref(term, lang_id=None, sense_id=None):
                 (term_lc, lid),
             )
         conn.commit()
+
+    _run_cache_db(db_path, _op)
     return True
 
 
@@ -717,9 +778,8 @@ def create_term_sense(
     lid = int(lang_id or 0)
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _insert_op(conn):
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -728,14 +788,16 @@ def create_term_sense(
             """,
             (clean_term, term_lc, context_hash, lid, clean_trans, clean_context, img_val),
         )
-        new_id = cursor.lastrowid
+        new_id_local = cursor.lastrowid
         cursor.execute(
             f"SELECT {_SENSE_SELECT_COLS} FROM ai_cache WHERE id = ?",
-            (new_id,),
+            (new_id_local,),
         )
         row = cursor.fetchone()
         conn.commit()
-        sense_dict = _sense_row_to_dict(row, owner="child", owner_term=clean_term)
+        return new_id_local, _sense_row_to_dict(row, owner="child", owner_term=clean_term)
+
+    new_id, sense_dict = _run_cache_db(db_path, _insert_op)
 
     if skip_ai:
         return {"sense": sense_dict, "ai_error": None, "ai_error_message": None}
@@ -762,7 +824,8 @@ def create_term_sense(
         }
 
     clean_dict = {k: v for k, v in result.items() if not k.startswith("_")}
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _update_op(conn):
         cursor = conn.cursor()
         cursor.execute(
             "UPDATE ai_cache SET response_json = ? WHERE id = ?",
@@ -775,6 +838,8 @@ def create_term_sense(
         row = cursor.fetchone()
         conn.commit()
         return {"sense": _sense_row_to_dict(row, owner="child", owner_term=clean_term), "ai_error": None, "ai_error_message": None}
+
+    return _run_cache_db(db_path, _update_op)
 
 
 def sync_single_sense_from_lute(term, lang_id, translation, image):
@@ -793,9 +858,8 @@ def sync_single_sense_from_lute(term, lang_id, translation, image):
     clean_img = (image or "").replace("\u200b", "").strip()
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         rows = _fetch_sense_rows(cursor, term_lc, lid)
         if not rows:
@@ -819,6 +883,8 @@ def sync_single_sense_from_lute(term, lang_id, translation, image):
             return True
         return False
 
+    return _run_cache_db(db_path, _op)
+
 
 def delete_all_term_senses(term, lang_id=None):
     """
@@ -832,9 +898,8 @@ def delete_all_term_senses(term, lang_id=None):
     lid = int(lang_id) if (lang_id and int(lang_id) > 0) else 0
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         if lid > 0:
             cursor.execute(
@@ -860,19 +925,22 @@ def delete_all_term_senses(term, lang_id=None):
         conn.commit()
         return deleted_count
 
+    return _run_cache_db(db_path, _op)
+
 
 def regen_term_sense(sense_id, term=None, context_sentence=None, language_name="English"):
     """Regenerate AI output for a single existing sense row in-place (preserving image)."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _read_op(conn):
         cursor = conn.cursor()
         cursor.execute(
             f"SELECT {_SENSE_SELECT_COLS} FROM ai_cache WHERE id = ?",
             (int(sense_id),),
         )
-        existing = cursor.fetchone()
+        return cursor.fetchone()
+
+    existing = _run_cache_db(db_path, _read_op)
 
     if not existing:
         return {"error": "NOT_FOUND", "message": "Sense not found"}
@@ -892,7 +960,8 @@ def regen_term_sense(sense_id, term=None, context_sentence=None, language_name="
         return result
 
     clean_dict = {k: v for k, v in result.items() if not k.startswith("_")}
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _write_op(conn):
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -909,6 +978,8 @@ def regen_term_sense(sense_id, term=None, context_sentence=None, language_name="
         row = cursor.fetchone()
         conn.commit()
         return {"sense": _sense_row_to_dict(row)}
+
+    return _run_cache_db(db_path, _write_op)
 
 
 def update_sense(sense_id, user_translation=_UNSET, image=_UNSET):
@@ -927,14 +998,13 @@ def update_sense(sense_id, user_translation=_UNSET, image=_UNSET):
         return None
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
-        params.append(int(sense_id))
+        params_local = list(params) + [int(sense_id)]
         cursor.execute(
             f"UPDATE ai_cache SET {', '.join(sets)} WHERE id = ?",
-            params,
+            params_local,
         )
         if cursor.rowcount == 0:
             return None
@@ -954,6 +1024,8 @@ def update_sense(sense_id, user_translation=_UNSET, image=_UNSET):
             "sense": sd,
         }
 
+    return _run_cache_db(db_path, _op)
+
 
 def update_sense_translation(sense_id, user_translation):
     """Persist user_translation for a specific sense row."""
@@ -968,9 +1040,8 @@ def move_sense_to_term(sense_id, target_term, lang_id=None):
         return {"error": "PARAM_ERROR", "message": "Invalid target_term"}
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM ai_cache WHERE id = ?", (int(sense_id),))
         if not cursor.fetchone():
@@ -996,13 +1067,14 @@ def move_sense_to_term(sense_id, target_term, lang_id=None):
             "sense": _sense_row_to_dict(row, owner="parent", owner_term=clean_target),
         }
 
+    return _run_cache_db(db_path, _op)
+
 
 def delete_term_sense(sense_id):
     """Delete a single sense row and return its full snapshot for Undo (never deletes disk images)."""
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
-    with _connect_db(db_path, timeout=10.0) as conn:
+    def _op(conn):
         cursor = conn.cursor()
         cursor.execute(
             f"SELECT {_SENSE_SELECT_COLS} FROM ai_cache WHERE id = ?",
@@ -1027,6 +1099,8 @@ def delete_term_sense(sense_id):
         conn.commit()
         return {"ok": True, "deleted": snapshot}
 
+    return _run_cache_db(db_path, _op)
+
 
 def restore_term_sense(snapshot):
     """Restore a previously deleted sense row (preserving id order, term_lc, and image)."""
@@ -1034,7 +1108,6 @@ def restore_term_sense(snapshot):
         return {"error": "PARAM_ERROR", "message": "Invalid sense snapshot"}
 
     db_path = get_cache_db_path()
-    _init_cache_db(db_path)
 
     resp_json = snapshot.get("response_json")
     if not isinstance(resp_json, str):
@@ -1045,7 +1118,8 @@ def restore_term_sense(snapshot):
     snap_image = snapshot.get("image") if snapshot.get("image") is not None else ""
 
     orig_id = snapshot.get("id")
-    with _connect_db(db_path, timeout=10.0) as conn:
+
+    def _op(conn):
         cursor = conn.cursor()
         inserted_id = None
         if orig_id is not None:
@@ -1096,6 +1170,8 @@ def restore_term_sense(snapshot):
         row = cursor.fetchone()
         conn.commit()
         return {"ok": True, "sense": _sense_row_to_dict(row)}
+
+    return _run_cache_db(db_path, _op)
 
 
 # ==============================================================================

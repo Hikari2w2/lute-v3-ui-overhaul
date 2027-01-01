@@ -56,7 +56,6 @@
   var podTimeDisplay = document.getElementById('media-pod-time-display');
   var podLoopBtn = document.getElementById('media-pod-loop-btn');
   var podSettingsBtn = document.getElementById('media-pod-settings-btn');
-  var podPosBtn = document.getElementById('media-pod-pos-btn');
   var podShowSep = document.getElementById('media-pod-show-sep');
   var podShowBtn = document.getElementById('media-pod-show-btn');
   var podSideBtn = document.getElementById('media-pod-side-btn');
@@ -297,7 +296,6 @@
   var clampedOffset = Math.max(0, Math.min(240, parseInt(readPref('lute_media_text_offset', '0'), 10) || 0));
 
   var prefs = {
-    videoPos: readPref('lute_media_video_pos', 'right'),
     panelMode: readPref('lute_media_panel_mode', 'split'),
     splitColPct: clampedSplitCol,
     splitSwapped: readPref('lute_media_split_swapped', '0') === '1',
@@ -320,7 +318,6 @@
     hoverAutoPause: readPref('lute_media_hover_autopause', '0') === '1',
     tooltipScale: parsedTipScale,
     podcastMode: readPref('lute_media_podcast_mode', '0') === '1',
-    podcastPos: readPref('lute_media_podcast_pos', 'top') === 'bottom' ? 'bottom' : 'top',
     ccEnabled: readPref('lute_media_cc_enabled', '1') !== '0',
     autoScroll: readPref('lute_media_autoscroll', '1') !== '0',
     volume: parsedVol,
@@ -3204,14 +3201,6 @@
     }
   }
 
-  function updatePodcastPosUI() {
-    if (!podPosBtn) return;
-    var isBottom = prefs.podcastPos === 'bottom';
-    podPosBtn.innerHTML = isBottom ? ICONS.dockTop : ICONS.dockBottom;
-    podPosBtn.title = isBottom ? 'Move player to top' : 'Move player to bottom';
-    podPosBtn.setAttribute('aria-label', isBottom ? 'Move player to top' : 'Move player to bottom');
-  }
-
   var podBarHeightObserver = null;
 
   function syncPodcastBarHeight() {
@@ -3275,7 +3264,6 @@
       setNativeYtMode(false);
     }
     updateScrubberUI(getEffectiveTime(), getDuration(), true);
-    updatePodcastPosUI();
     syncMobileTopbarState();
     updateMobileLayoutMetrics();
     positionJumpActiveBtn();
@@ -3341,7 +3329,7 @@
       return;
     }
 
-    var isPcFloatingOrRightPod = !isPcPanelsHidden() && dock.classList.contains('is-podcast') && (document.body.classList.contains('media-dock-right') || document.body.classList.contains('media-dock-left')) && podcastBar;
+    var isPcFloatingOrRightPod = !isPcPanelsHidden() && dock.classList.contains('is-podcast') && document.body.classList.contains('media-dock-right') && podcastBar;
     if ((isPcPanelsHidden() && pcMiniPlayer) || isPcFloatingOrRightPod) {
       var activeMiniBar = isPcPanelsHidden() ? pcMiniPlayer : podcastBar;
       settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop', 'is-over-video');
@@ -3672,7 +3660,7 @@
 
   function placeDock(isInitial) {
     if (!leftSlot || !rightSlot) return;
-    var targetIsRight = !isMobileViewport() && prefs.videoPos === 'right';
+    var targetIsRight = !isMobileViewport();
     var targetContainer = targetIsRight ? rightSlot : leftSlot;
     var alreadyInTarget = dock.parentNode === targetContainer;
 
@@ -3680,11 +3668,9 @@
       rightSlot.style.display = 'block';
       if (rightPane) rightPane.classList.add('has-media-right');
       document.body.classList.add('media-dock-right');
-      document.body.classList.remove('media-dock-left');
     } else {
       rightSlot.style.display = 'none';
       if (rightPane) rightPane.classList.remove('has-media-right');
-      document.body.classList.add('media-dock-left');
       document.body.classList.remove('media-dock-right');
     }
 
@@ -4272,7 +4258,6 @@
           pills[i].classList.toggle('is-active', pills[i].getAttribute(attr) === currentVal);
         }
       };
-      syncGroup('data-media-pos', prefs.videoPos);
       syncGroup('data-media-ts', prefs.tsMode);
       syncGroup('data-media-flow', prefs.flowMode);
       syncGroup('data-media-autoscroll', prefs.autoScroll ? '1' : '0');
@@ -4647,7 +4632,7 @@
     if (isPcPanelsHidden()) return pcMiniPlayer || null;
     if (
       dock.classList.contains('is-podcast') &&
-      (isPcMiniPosLeft() || document.body.classList.contains('media-dock-left'))
+      isPcMiniPosLeft()
     ) {
       return podcastBar || null;
     }
@@ -5718,7 +5703,7 @@
   }
 
   function ensurePlayerVisibleOverFocusMode() {
-    if (isMobileViewport() || prefs.videoPos !== 'right') return;
+    if (isMobileViewport()) return;
     var container = document.getElementById('read_pane_container');
     if (container && container.classList.contains('focus-mode-active')) {
       container.classList.remove('focus-mode-active');
@@ -6994,17 +6979,6 @@
     window.addEventListener('lute:pc-mini-pos-changed', syncPcMiniPosUI);
     wirePcMediaAutohide();
 
-    if (podPosBtn) {
-      podPosBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        prefs.podcastPos = prefs.podcastPos === 'bottom' ? 'top' : 'bottom';
-        writePref('lute_media_podcast_pos', prefs.podcastPos);
-        setSettingsOpen(false);
-        applyPodcastMode();
-      });
-    }
-
     var onSettingsToggle = function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -7109,7 +7083,6 @@
             dock.style.setProperty('--media-video-height', nextH + 'px');
             document.documentElement.style.setProperty('--media-video-height', nextH + 'px');
             applyCustomization();
-            if (prefs.videoPos === 'left') notifyPagedRelayout(false);
           };
           var onUp = function () {
             window.removeEventListener('pointermove', onMove, true);
@@ -7125,7 +7098,6 @@
               applyCustomization();
             }
             writePref('lute_media_video_height_169', prefs.videoHeight);
-            if (prefs.videoPos === 'left') notifyPagedRelayout(true);
           };
           window.addEventListener('pointermove', onMove, true);
           window.addEventListener('pointerup', onUp, true);
@@ -7138,7 +7110,6 @@
           prefs.videoHeight = 560;
           writePref('lute_media_video_height_169', 560);
           applyCustomization();
-          if (prefs.videoPos === 'left') notifyPagedRelayout(true);
         });
       }
 
@@ -8018,15 +7989,6 @@
 
     if (menuSection) {
       menuSection.addEventListener('click', function (e) {
-        var posBtn = e.target.closest('[data-media-pos]');
-        if (posBtn) {
-          prefs.videoPos = posBtn.getAttribute('data-media-pos');
-          writePref('lute_media_video_pos', prefs.videoPos);
-          applyCustomization();
-          placeDock(false);
-          notifyPagedRelayout(true);
-          return;
-        }
         var tsBtn = e.target.closest('[data-media-ts]');
         if (tsBtn) {
           prefs.tsMode = tsBtn.getAttribute('data-media-ts');
@@ -8126,7 +8088,6 @@
           prefs.videoHeight = Math.max(140, Math.min(560, parseInt(heightRange.value, 10) || 220));
           writePref('lute_media_video_height_169', prefs.videoHeight);
           applyCustomization();
-          if (prefs.videoPos === 'left') notifyPagedRelayout(false);
         });
       }
 

@@ -477,6 +477,7 @@
     const inFlightTermLookup = Object.create(null);
     const sentencesCache = Object.create(null);
     const inFlightSentences = Object.create(null);
+    let cachedAllTags = null;
 
     const inFlightFetchSensesByKey = Object.create(null);
     const hoverSensesCache = Object.create(null);
@@ -529,6 +530,7 @@
       if (!termId && !text) {
         Object.keys(termLookupCache).forEach(function (k) { delete termLookupCache[k]; });
         Object.keys(sentencesCache).forEach(function (k) { delete sentencesCache[k]; });
+        cachedAllTags = null;
         return;
       }
       if (termId) delete termLookupCache[termKeyById(termId)];
@@ -611,6 +613,23 @@
       return null;
     }
 
+    function getCachedAllTags() {
+      return cachedAllTags ? cachedAllTags.slice() : null;
+    }
+
+    function mergeCachedAllTags(tags) {
+      if (!Array.isArray(tags) || tags.length === 0) return;
+      if (!cachedAllTags) cachedAllTags = [];
+      for (let i = 0; i < tags.length; i++) {
+        const t = cleanZws(tags[i]);
+        if (!t) continue;
+        const tk = normKey(t);
+        if (!cachedAllTags.some(function (x) { return normKey(x) === tk; })) {
+          cachedAllTags.push(t);
+        }
+      }
+    }
+
     function fetchTermLookup(opts) {
       const termId = opts && opts.termId ? Number(opts.termId) : 0;
       const langId = (opts && opts.langId) || getBookLangId();
@@ -625,9 +644,12 @@
         return inFlightTermLookup[key];
       }
 
-      const qs = termId > 0
+      let qs = termId > 0
         ? "term_id=" + encodeURIComponent(String(termId))
         : "lang_id=" + encodeURIComponent(String(langId)) + "&text=" + encodeURIComponent(text.replace(/\//g, "LUTESLASH"));
+      if (cachedAllTags !== null) {
+        qs += "&include_tags=0";
+      }
 
       const p = fetchWithTimeout("/read/term_lookup_json?" + qs, { credentials: "same-origin" }, 10000)
         .then(function (r) {
@@ -635,6 +657,11 @@
           return r.json();
         })
         .then(function (data) {
+          if (data && Array.isArray(data.all_tags)) {
+            cachedAllTags = data.all_tags.slice();
+          } else if (data && cachedAllTags !== null) {
+            data.all_tags = cachedAllTags.slice();
+          }
           putTermCache(data);
           return data;
         })
@@ -1056,6 +1083,8 @@
       updateCachedTermStatus,
       putTermCache,
       getCachedTerm,
+      getCachedAllTags,
+      mergeCachedAllTags,
       putSensesCache,
       getCachedSenses,
       fetchTermLookup,
@@ -1137,7 +1166,21 @@
         if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === "function") {
           window.LuteMediaSync.setTheTextRefreshing(true);
         }
-        window.jQuery("#thetext").load("/read/refresh_page/" + bookid + "/" + pagenum, function () {
+        if (
+          window.LutePagedReader &&
+          typeof window.LutePagedReader.isActive === "function" &&
+          window.LutePagedReader.isActive() &&
+          typeof window.LutePagedReader.captureAnchor === "function"
+        ) {
+          window.LutePagedReader.captureAnchor();
+        }
+        window.jQuery("#thetext").load("/read/refresh_page/" + bookid + "/" + pagenum, function (_responseText, textStatus) {
+          if (textStatus === "error") {
+            if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === "function") {
+              window.LuteMediaSync.setTheTextRefreshing(false);
+            }
+            return;
+          }
           if (typeof window.add_status_classes === "function") window.add_status_classes();
           clearPcSelectionMarks();
           markedIds.forEach(function (id) {
@@ -1146,8 +1189,19 @@
           });
           if (window.LuteMediaSync && typeof window.LuteMediaSync.onTheTextRefreshed === "function") {
             window.LuteMediaSync.onTheTextRefreshed();
-          } else if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
-            window.LuteMediaSync.renderFsSubtitle();
+          } else {
+            if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === "function") {
+              window.LuteMediaSync.setTheTextRefreshing(false);
+            }
+            if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
+              window.LuteMediaSync.renderFsSubtitle();
+            }
+          }
+          if (typeof window.LutePcApplyTextOptionsSync === "function") {
+            window.LutePcApplyTextOptionsSync();
+          }
+          if (window.LutePagedReader && typeof window.LutePagedReader.onTextRefreshed === "function") {
+            window.LutePagedReader.onTextRefreshed();
           }
         });
       }
@@ -1535,11 +1589,9 @@
     if (document.body.classList.contains("media-podcast-active")) return true;
     if (document.body.classList.contains("has-media-audio-only")) return true;
     if (document.body.classList.contains("has-media-book")) {
-      if (document.body.classList.contains("media-dock-left")) return true;
       if (document.body.classList.contains("media-dock-right")) return false;
-      const vidPos = readPref("lute_media_video_pos", "right");
       const podPref = readPref("lute_media_podcast_mode", "0") === "1";
-      return (vidPos !== "right") || podPref;
+      return podPref;
     }
     return true;
   }
@@ -1793,6 +1845,39 @@
     panelScrollAnchorRaf = requestAnimationFrame(step);
   }
 
+  function anchorPagedReaderToActiveWord(preferredEl) {
+    if (
+      !window.LutePagedReader ||
+      typeof window.LutePagedReader.isActive !== "function" ||
+      !window.LutePagedReader.isActive() ||
+      typeof window.LutePagedReader.anchorToElement !== "function"
+    ) {
+      return null;
+    }
+    if (preferredEl !== undefined) {
+      return preferredEl ? window.LutePagedReader.anchorToElement(preferredEl) : null;
+    }
+    const candidates = [];
+    if (dualTipState.open) {
+      if (dualTipState.anchorEl) candidates.push(dualTipState.anchorEl);
+      if (Array.isArray(dualTipState.anchorEls) && dualTipState.anchorEls.length) {
+        candidates.push(dualTipState.anchorEls[0]);
+      }
+    }
+    const mtEl = document.querySelector("#thetext .pc-mt-start, #thetext .newmultiterm");
+    if (mtEl) candidates.push(mtEl);
+    const markedEl = document.querySelector("#thetext span.kwordmarked");
+    if (markedEl) candidates.push(markedEl);
+    if (state.open && !state.bulkEditActive && state.anchorEl) {
+      candidates.push(state.anchorEl);
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const anchored = window.LutePagedReader.anchorToElement(candidates[i]);
+      if (anchored) return anchored;
+    }
+    return null;
+  }
+
   function setPanelsHidden(hidden, opts) {
     const next = Boolean(hidden);
     if (panelsHidden === next && !(opts && opts.force)) {
@@ -1809,6 +1894,13 @@
     );
     if (isPcActive() && !isFullscreenActive()) {
       if (pagedActive) {
+        if (!next) {
+          if (opts && Object.prototype.hasOwnProperty.call(opts, "anchorEl")) {
+            anchorPagedReaderToActiveWord(opts.anchorEl);
+          } else {
+            anchorPagedReaderToActiveWord();
+          }
+        }
         pagedAnchor = window.LutePagedReader.captureAnchor();
         if (typeof window.LutePagedReader.beginPanelTransition === "function") {
           window.LutePagedReader.beginPanelTransition(pagedAnchor);
@@ -3292,6 +3384,7 @@
         if (res.parent_data !== undefined) state.parent_data = res.parent_data;
         clearDirty();
 
+        Coord.mergeCachedAllTags(state.tags);
         Coord.invalidateCaches(prevId, state.lang_id, state.text);
         Coord.invalidateCaches(state.id, state.lang_id, state.text);
         if (window.LuteQuickTooltip && typeof window.LuteQuickTooltip.invalidateCache === "function") {
@@ -3654,6 +3747,7 @@
       if (!state.all_tags.some(function (x) { return normKey(x) === normKey(t); })) {
         state.all_tags.push(t);
       }
+      Coord.mergeCachedAllTags([t]);
       markDirty("tags");
     }
     if (normKey(state.pendingPosTag) === normKey(t)) state.pendingPosTag = "";
@@ -6206,7 +6300,7 @@
   }
 
   function expandRightPanelFromTooltip() {
-    const anchorEl = dualTipState.anchorEl;
+    const anchorEl = dualTipState.anchorEl || (Array.isArray(dualTipState.anchorEls) ? dualTipState.anchorEls[0] : null);
     const isMultiword = Boolean(dualTipState.isMultiword);
     const termId = dualTipState.termId;
     const langId = dualTipState.langId || getBookLangId();
@@ -6215,13 +6309,15 @@
     const status = dualTipState.status;
     const alreadySynced = isDualTipSameTerm() && state.open && !state.bulkEditActive;
 
+    anchorPagedReaderToActiveWord(anchorEl);
+
     hideTooltip({ resume: false, keepMultiwordMarks: isMultiword });
 
     const container = document.getElementById("read_pane_container");
     const hasFocusMode = Boolean(container && container.classList.contains("focus-mode-active"));
 
     if (panelsHidden) {
-      setPanelsHidden(false);
+      setPanelsHidden(false, { anchorEl: anchorEl });
     }
 
     if (hasFocusMode) {
@@ -8235,7 +8331,6 @@
     // Fullscreen, menu-open, dock-pos & podcast change listener (strictly guarded against self-trigger loops)
     let lastObsInFs = isFullscreenActive();
     let lastObsDockRight = Boolean(document.body && document.body.classList.contains("media-dock-right"));
-    let lastObsDockLeft = Boolean(document.body && document.body.classList.contains("media-dock-left"));
     let lastObsPodcast = Boolean(document.body && document.body.classList.contains("media-podcast-active"));
     let lastObsAudioOnly = Boolean(document.body && document.body.classList.contains("has-media-audio-only"));
     let lastObsMenuOpen = Boolean(document.body && document.body.classList.contains("reading-menu-open"));
@@ -8243,7 +8338,6 @@
       if (!isPcActive()) return;
       const inFs = isFullscreenActive();
       const dockRight = document.body.classList.contains("media-dock-right");
-      const dockLeft = document.body.classList.contains("media-dock-left");
       const podcastActive = document.body.classList.contains("media-podcast-active");
       const audioOnly = document.body.classList.contains("has-media-audio-only");
       const menuOpen = document.body.classList.contains("reading-menu-open");
@@ -8254,20 +8348,17 @@
       if (
         inFs === lastObsInFs &&
         dockRight === lastObsDockRight &&
-        dockLeft === lastObsDockLeft &&
         podcastActive === lastObsPodcast &&
         audioOnly === lastObsAudioOnly
       ) return;
       const fsChanged = (inFs !== lastObsInFs);
       const geometryChanged = (
         dockRight !== lastObsDockRight ||
-        dockLeft !== lastObsDockLeft ||
         podcastActive !== lastObsPodcast ||
         audioOnly !== lastObsAudioOnly
       );
       lastObsInFs = inFs;
       lastObsDockRight = dockRight;
-      lastObsDockLeft = dockLeft;
       lastObsPodcast = podcastActive;
       lastObsAudioOnly = audioOnly;
 
