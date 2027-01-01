@@ -4155,9 +4155,18 @@
         menuAutoScrollSwitch.checked = Boolean(prefs.autoScroll);
       }
       syncGroup('data-media-width', prefs.textWidth);
-      syncGroup('data-media-align', prefs.textAlign);
       if (menuScrollPauseSelect) {
         menuScrollPauseSelect.value = String(prefs.autoScrollPauseMs);
+      }
+    }
+
+    var alignScope = document.getElementById('reading_menu') || menuSection;
+    if (alignScope) {
+      var alignPills = alignScope.querySelectorAll('[data-media-align]');
+      for (var ai = 0; ai < alignPills.length; ai++) {
+        var isAlignActive = alignPills[ai].getAttribute('data-media-align') === prefs.textAlign;
+        alignPills[ai].classList.toggle('is-active', isAlignActive);
+        alignPills[ai].setAttribute('aria-pressed', isAlignActive ? 'true' : 'false');
       }
     }
 
@@ -7672,6 +7681,21 @@
           }
         }
       });
+
+      var mobMediaAlignGroup = document.getElementById('rm-mob-media-text-align-group');
+      if (mobMediaAlignGroup) {
+        mobMediaAlignGroup.addEventListener('click', function (e) {
+          var alignBtn = e.target && e.target.closest ? e.target.closest('[data-media-align]') : null;
+          if (!alignBtn) return;
+          var nextAlign = alignBtn.getAttribute('data-media-align');
+          if (nextAlign === 'left' || nextAlign === 'center' || nextAlign === 'right' || nextAlign === 'justify') {
+            e.preventDefault();
+            prefs.textAlign = nextAlign;
+            writePref('lute_media_text_align', prefs.textAlign);
+            applyCustomization();
+          }
+        });
+      }
 
       var heightRange = document.getElementById('media-height-range');
       if (heightRange) {

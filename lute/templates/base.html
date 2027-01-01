@@ -66,6 +66,11 @@
             document.documentElement.style.setProperty('--reader-window-pad-x', rwPad + 'px');
           }
         }
+        if (localStorage.getItem('lute_mobile_text_align') === 'justify') {
+          document.documentElement.setAttribute('data-mobile-text-align', 'justify');
+        } else {
+          document.documentElement.removeAttribute('data-mobile-text-align');
+        }
         var tbMode = localStorage.getItem('lute_mobile_topbar_mode');
         if (tbMode !== 'compact' && tbMode !== 'overlay' && tbMode !== 'collapsible') {
           tbMode = 'compact';

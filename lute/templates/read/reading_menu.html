@@ -188,6 +188,46 @@
       <input type="range" id="rm-reader-padx-range" class="media-menu-range" min="4" max="32" step="2" value="14" aria-label="Reader horizontal padding" />
     </div>
 
+    <div id="rm-mob-text-align-row" class="rm-mob-only rm-reader-opt-row">
+      <span id="rm-mob-text-align-label" class="rm-reader-opt-label">
+        <span class="rm-mob-ico" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+        </span>
+        <span>Text align</span>
+      </span>
+      <div id="rm-mob-text-align-group" class="theme-mode-group rm-align-icon-group" role="group" aria-labelledby="rm-mob-text-align-label">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn is-active" data-mob-text-align="left" title="Align left" aria-label="Align left" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+        </button>
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-mob-text-align="justify" title="Justify" aria-label="Justify" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="rm-mob-media-text-align-row" class="rm-mob-only rm-media-only rm-reader-opt-row">
+      <span id="rm-mob-media-text-align-label" class="rm-reader-opt-label">
+        <span class="rm-mob-ico" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+        </span>
+        <span>Text align</span>
+      </span>
+      <div id="rm-mob-media-text-align-group" class="theme-mode-group rm-align-icon-group" role="group" aria-labelledby="rm-mob-media-text-align-label">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="left" title="Align left" aria-label="Align left" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+        </button>
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="center" title="Align center" aria-label="Align center" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="right" title="Align right" aria-label="Align right" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="justify" title="Justify" aria-label="Justify" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
     <div id="rm-topbar-mode-row" class="rm-mob-only rm-media-only rm-reader-opt-row">
       <div class="rm-reader-font-head">
         <span id="rm-topbar-mode-label" class="rm-reader-opt-label">
@@ -453,19 +493,19 @@
       <input type="range" id="media-offset-range" class="media-menu-range" min="0" max="240" step="8" value="0" />
     </div>
 
-    <div class="media-menu-row media-menu-desktop-only">
+    <div id="media-text-align-row" class="media-menu-row media-menu-desktop-only">
       <span class="theme-mode-label">Text align</span>
       <div class="theme-mode-group rm-align-icon-group" role="group" aria-label="Text alignment">
-        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="left" title="Align left" aria-label="Align left">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="left" title="Align left" aria-label="Align left" aria-pressed="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
         </button>
-        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="center" title="Align center" aria-label="Align center">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="center" title="Align center" aria-label="Align center" aria-pressed="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
         </button>
-        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="right" title="Align right" aria-label="Align right">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="right" title="Align right" aria-label="Align right" aria-pressed="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
         </button>
-        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="justify" title="Justify" aria-label="Justify">
+        <button type="button" class="theme-mode-pill rm-align-icon-btn" data-media-align="justify" title="Justify" aria-label="Justify" aria-pressed="false">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
       </div>
@@ -1149,6 +1189,42 @@
       } catch (e) {}
       padRange.addEventListener("input", function () {
         applyReaderWindowPadX(padRange.value, true);
+      });
+    }
+
+    const mobTextAlignGroup = document.getElementById("rm-mob-text-align-group");
+    const applyMobileTextAlign = function (rawAlign, persist) {
+      const nextAlign = rawAlign === "justify" ? "justify" : "left";
+      if (nextAlign === "justify") {
+        document.documentElement.setAttribute("data-mobile-text-align", "justify");
+      } else {
+        document.documentElement.removeAttribute("data-mobile-text-align");
+      }
+      if (mobTextAlignGroup) {
+        const btns = mobTextAlignGroup.querySelectorAll("[data-mob-text-align]");
+        for (let i = 0; i < btns.length; i++) {
+          const btn = btns[i];
+          const isActive = btn.getAttribute("data-mob-text-align") === nextAlign;
+          btn.classList.toggle("is-active", isActive);
+          btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+        }
+      }
+      if (persist !== false) {
+        try {
+          localStorage.setItem("lute_mobile_text_align", nextAlign);
+        } catch (e) {}
+      }
+    };
+    if (mobTextAlignGroup) {
+      try {
+        const savedMobAlign = localStorage.getItem("lute_mobile_text_align") || "left";
+        applyMobileTextAlign(savedMobAlign, false);
+      } catch (e) {}
+      mobTextAlignGroup.addEventListener("click", function (e) {
+        const btn = e.target && e.target.closest ? e.target.closest("[data-mob-text-align]") : null;
+        if (!btn) return;
+        e.preventDefault();
+        applyMobileTextAlign(btn.getAttribute("data-mob-text-align"), true);
       });
     }
 
