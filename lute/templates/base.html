@@ -133,6 +133,16 @@
           } else {
             document.documentElement.removeAttribute('data-pc-mini-pos');
           }
+          if (localStorage.getItem('lute_pc_read_mode') === 'paged') {
+            document.documentElement.setAttribute('data-pc-read-mode', 'paged');
+          } else {
+            document.documentElement.setAttribute('data-pc-read-mode', 'scroll');
+          }
+          if (localStorage.getItem('lute_pc_audio_autohide') === '1') {
+            document.documentElement.setAttribute('data-pc-audio-autohide', '1');
+          } else {
+            document.documentElement.removeAttribute('data-pc-audio-autohide');
+          }
         }
       } catch (e) {}
     })();

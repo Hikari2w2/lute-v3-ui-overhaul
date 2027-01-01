@@ -31,11 +31,20 @@ const pcSettingsBtn = document.querySelector("#audio-pc-settings-btn");
 const pcSettingsPopover = document.querySelector("#audio-pc-settings-popover");
 const pcExpandBtn = document.querySelector("#audio-pc-expand-btn");
 const pcPosBtn = document.querySelector("#audio-pc-pos-btn");
+const pcAutohideBtn = document.querySelector("#audio-pc-autohide-btn");
+const pcDockHotzone = document.querySelector("#audio-pc-dock-hotzone");
 const pcScrubTooltip = document.querySelector("#audio-pc-scrub-tooltip");
 const pcVolWrap = document.querySelector("#audio-pc-vol-wrap");
 const pcMuteBtn = document.querySelector("#audio-pc-mute-btn");
 const pcVolSlider = document.querySelector("#audio-pc-vol-slider");
 const mobileAudioMQ = window.matchMedia("(max-width: 980px)");
+const PC_AUDIO_AUTOHIDE_KEY = "lute_pc_audio_autohide";
+
+let pcAutohideHideTimer = null;
+let pcHotzoneHover = false;
+let pcPlayerHover = false;
+let pcTimelineDragging = false;
+let pcVolDragging = false;
 
 var bookmarksArray = [];
 let lastPlayTime = null;
@@ -66,6 +75,8 @@ const AUDIO_MOB_ICONS = {
   restart: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>',
   dockLeft: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="5" x2="4" y2="19"/><polyline points="14 7 9 12 14 17"/><line x1="9" y1="12" x2="20" y2="12"/></svg>',
   dockRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="5" x2="20" y2="19"/><polyline points="10 7 15 12 10 17"/><line x1="4" y1="12" x2="15" y2="12"/></svg>',
+  dockHide: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 10 12 15 17 10"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
+  dockPin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 14 12 9 17 14"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
   moreVert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>'
 };
 
@@ -143,6 +154,7 @@ if (!mobileAudioMQ.matches) {
     pcMuteBtn.setAttribute("aria-label", "Mute");
   }
   syncPcMiniPosBtnUI();
+  syncPcAutohideUI();
 }
 if (mobileMenuBtn) {
   setMobSvg(mobileMenuBtn, AUDIO_MOB_ICONS.moreVert);
@@ -156,8 +168,11 @@ if (mobileMenuBtn) {
 }
 
 let jumpTimeBy = Number(rewindAmountOption.value);
+let audioMetadataLoaded = false;
+let playerPostLoopStarted = false;
 
 player.onloadedmetadata = function () {
+  audioMetadataLoaded = true;
   durationElement.textContent = timeToDisplayString(player.duration);
   timeline.max = player.duration;
   if (player.duration > 0) {
@@ -223,6 +238,7 @@ playBtn.addEventListener("click", function () {
 
 player.addEventListener("pause", function () {
   syncPlayVisual(false);
+  post_if_changed();
 });
 
 // Listening for form opened event created by lute/templates/term/_form.html.
@@ -293,8 +309,71 @@ let post_if_changed = function() {
 
 // Post every 2 seconds, good enough.
 function start_player_post_loop() {
+  if (playerPostLoopStarted) return;
+  playerPostLoopStarted = true;
   setInterval(post_if_changed, 2000);
 }
+
+function flush_player_data_keepalive() {
+  if (!playerPostLoopStarted) return;
+  if (!document.body || !document.body.classList.contains("has-classic-audio")) return;
+  if (!player || !player.src) return;
+
+  const bookid = $('#book_id').val();
+  if (!bookid) return;
+
+  const currentPosition = Number(player.currentTime);
+  if (!isFinite(currentPosition) || currentPosition < 0) return;
+
+  // Never clobber an existing server position with 0 before metadata has loaded.
+  const initialPos = parseFloat($('#book_audio_current_pos').val() || "0") || 0;
+  if (!audioMetadataLoaded && currentPosition === 0 && initialPos > 0) return;
+
+  if (last_sent_pos != null && Math.abs(Number(last_sent_pos) - currentPosition) < 0.05) {
+    return;
+  }
+
+  const bookmarks = $('#book_audio_bookmarks').val() || "";
+  const payloadStr = JSON.stringify({
+    bookid: bookid,
+    position: currentPosition,
+    bookmarks: bookmarks,
+  });
+
+  let sent = false;
+  try {
+    if (navigator && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([payloadStr], { type: "application/json; charset=utf-8" });
+      sent = navigator.sendBeacon('/read/save_player_data', blob);
+    }
+  } catch (e) {
+    sent = false;
+  }
+
+  if (!sent && typeof fetch === "function") {
+    try {
+      fetch('/read/save_player_data', {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: payloadStr
+      }).catch(function () {});
+      sent = true;
+    } catch (e) {}
+  }
+
+  if (sent) {
+    last_sent_pos = currentPosition;
+  }
+}
+
+window.addEventListener("pagehide", flush_player_data_keepalive);
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "hidden") {
+    flush_player_data_keepalive();
+  }
+});
 
 /* ****************************
  * Volume.
@@ -690,9 +769,104 @@ function syncPcVolumeUI(val) {
   }
 }
 
+function isPcAudioFloatingLeft() {
+  if (mobileAudioMQ.matches || !document.body) return false;
+  if (!document.body.classList.contains("has-classic-audio")) return false;
+  if (document.body.classList.contains("has-media-book")) return false;
+  if (document.body.classList.contains("media-fullscreen-active")) return false;
+  const html = document.documentElement;
+  return html.getAttribute("data-pc-panels-hidden") === "1" || html.getAttribute("data-pc-mini-pos") === "left";
+}
+
+function isPcAudioAutohideEnabled() {
+  try {
+    return localStorage.getItem(PC_AUDIO_AUTOHIDE_KEY) === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function isPcClassicAudioAutoHiddenClosed() {
+  return Boolean(
+    isPcAudioFloatingLeft() &&
+    isPcAudioAutohideEnabled() &&
+    playerContainer &&
+    !playerContainer.classList.contains("is-pc-autohide-open")
+  );
+}
+
+function isPcAutohidePointerInside() {
+  if (playerContainer && typeof playerContainer.matches === "function" && playerContainer.matches(":hover")) {
+    return true;
+  }
+  if (pcDockHotzone && typeof pcDockHotzone.matches === "function" && pcDockHotzone.matches(":hover")) {
+    return true;
+  }
+  return false;
+}
+
+function canClosePcAutohide() {
+  if (pcHotzoneHover || pcPlayerHover || isPcAutohidePointerInside() || pcTimelineDragging || pcVolDragging) return false;
+  if (pcSettingsPopover && pcSettingsPopover.classList.contains("is-open")) return false;
+  if (pcVolWrap && pcVolWrap.classList.contains("is-dragging")) return false;
+  if (playerContainer && document.activeElement && playerContainer.contains(document.activeElement)) return false;
+  return true;
+}
+
+function clearPcAutohideTimer() {
+  if (pcAutohideHideTimer) {
+    clearTimeout(pcAutohideHideTimer);
+    pcAutohideHideTimer = null;
+  }
+}
+
+function openPcAutohideDock() {
+  if (!isPcAudioFloatingLeft() || !isPcAudioAutohideEnabled()) return;
+  clearPcAutohideTimer();
+  if (playerContainer) playerContainer.classList.add("is-pc-autohide-open");
+  if (pcDockHotzone) pcDockHotzone.classList.add("is-dock-open");
+}
+
+function scheduleClosePcAutohideDock(delayMs) {
+  clearPcAutohideTimer();
+  if (!isPcAudioFloatingLeft() || !isPcAudioAutohideEnabled()) return;
+  if (!canClosePcAutohide()) return;
+  const ms = typeof delayMs === "number" ? delayMs : 320;
+  pcAutohideHideTimer = setTimeout(function () {
+    pcAutohideHideTimer = null;
+    if (!isPcAudioFloatingLeft() || !isPcAudioAutohideEnabled()) return;
+    if (!canClosePcAutohide()) return;
+    if (playerContainer) playerContainer.classList.remove("is-pc-autohide-open");
+    if (pcDockHotzone) pcDockHotzone.classList.remove("is-dock-open");
+  }, ms);
+}
+
+function syncPcAutohideUI() {
+  const enabled = isPcAudioAutohideEnabled();
+  if (!mobileAudioMQ.matches && enabled) {
+    document.documentElement.setAttribute("data-pc-audio-autohide", "1");
+  } else {
+    document.documentElement.removeAttribute("data-pc-audio-autohide");
+  }
+  if (pcAutohideBtn) {
+    setMobSvg(pcAutohideBtn, enabled ? AUDIO_MOB_ICONS.dockPin : AUDIO_MOB_ICONS.dockHide);
+    pcAutohideBtn.classList.toggle("is-active", enabled);
+    pcAutohideBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+    const label = enabled ? "Pin audio bar (always visible)" : "Auto-hide audio bar (dock)";
+    pcAutohideBtn.title = label;
+    pcAutohideBtn.setAttribute("aria-label", label);
+  }
+  if (!isPcAudioFloatingLeft() || !enabled) {
+    clearPcAutohideTimer();
+    if (playerContainer) playerContainer.classList.remove("is-pc-autohide-open");
+    if (pcDockHotzone) pcDockHotzone.classList.remove("is-dock-open");
+  }
+}
+
 function isClassicAudioVisibleForFlip() {
   if (mobileAudioMQ.matches || !playerContainer) return null;
   if (!document.body.classList.contains("has-classic-audio")) return null;
+  if (isPcClassicAudioAutoHiddenClosed()) return null;
   const cs = window.getComputedStyle(playerContainer);
   if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return null;
   const r = playerContainer.getBoundingClientRect();
@@ -713,6 +887,7 @@ function isPcReadingFooterVisible() {
 
 function ensurePcFooterClearsClassicPlayer(wasVisible) {
   if (!wasVisible || mobileAudioMQ.matches || window.innerWidth <= 980 || !playerContainer) return;
+  if (isPcAudioAutohideEnabled()) return;
   const footer = document.getElementById("reading-footer");
   if (!footer) return;
   const vh = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -789,6 +964,7 @@ window.LuteClassicAudioAfterPanelsChange = function () {
   }
   closePcSettingsPopover();
   syncPcMiniPosBtnUI();
+  syncPcAutohideUI();
   if (typeof syncPcClassicAudioDockHeight === "function") syncPcClassicAudioDockHeight();
   if (fromRect) {
     runClassicAudioFlip(fromRect);
@@ -904,6 +1080,7 @@ function closePcSettingsPopover() {
     pcSettingsBtn.setAttribute("aria-expanded", "false");
   }
   disarmPcRestart();
+  scheduleClosePcAutohideDock(320);
 }
 
 function buildPcSettingsPopoverOnce() {
@@ -1061,6 +1238,7 @@ if (pcSettingsBtn && pcSettingsPopover) {
         closePcSettingsPopover();
       }
       syncPcMiniPosBtnUI();
+      syncPcAutohideUI();
     }).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-pc-panels-hidden", "data-pc-mini-pos"]
@@ -1085,6 +1263,7 @@ if (pcPosBtn) {
     try { localStorage.setItem("lute_pc_mini_pos", next); } catch (err) {}
     closePcSettingsPopover();
     syncPcMiniPosBtnUI();
+    syncPcAutohideUI();
     if (typeof syncPcClassicAudioDockHeight === "function") syncPcClassicAudioDockHeight();
     triggerAudioPop(pcPosBtn);
     runClassicAudioFlip(fromRect);
@@ -1111,6 +1290,74 @@ if (pcExpandBtn) {
   });
 }
 
+if (pcAutohideBtn) {
+  pcAutohideBtn.addEventListener("click", function (e) {
+    if (mobileAudioMQ.matches) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const next = isPcAudioAutohideEnabled() ? "0" : "1";
+    try { localStorage.setItem(PC_AUDIO_AUTOHIDE_KEY, next); } catch (err) {}
+    closePcSettingsPopover();
+    clearPcAutohideTimer();
+    if (next === "1") {
+      pcPlayerHover = false;
+      pcHotzoneHover = false;
+      if (playerContainer) playerContainer.classList.remove("is-pc-autohide-open");
+      if (pcDockHotzone) pcDockHotzone.classList.remove("is-dock-open");
+    }
+    triggerAudioPop(pcAutohideBtn);
+    syncPcAutohideUI();
+    if (typeof pcAutohideBtn.blur === "function") {
+      setTimeout(function () { try { pcAutohideBtn.blur(); } catch (err) {} }, 0);
+    }
+  });
+}
+
+if (pcDockHotzone) {
+  pcDockHotzone.addEventListener("pointerenter", function (e) {
+    if (mobileAudioMQ.matches || e.pointerType !== "mouse") return;
+    pcHotzoneHover = true;
+    openPcAutohideDock();
+  });
+  pcDockHotzone.addEventListener("pointerleave", function (e) {
+    pcHotzoneHover = false;
+    if (e.relatedTarget && playerContainer && playerContainer.contains(e.relatedTarget)) {
+      pcPlayerHover = true;
+      clearPcAutohideTimer();
+      return;
+    }
+    scheduleClosePcAutohideDock(320);
+  });
+}
+
+if (playerContainer) {
+  playerContainer.addEventListener("pointerenter", function (e) {
+    if (mobileAudioMQ.matches || e.pointerType !== "mouse") return;
+    pcPlayerHover = true;
+    openPcAutohideDock();
+  });
+  playerContainer.addEventListener("pointerleave", function (e) {
+    pcPlayerHover = false;
+    if (e.relatedTarget && pcDockHotzone && pcDockHotzone.contains(e.relatedTarget)) {
+      pcHotzoneHover = true;
+      clearPcAutohideTimer();
+      return;
+    }
+    pcHotzoneHover = false;
+    scheduleClosePcAutohideDock(320);
+  });
+  playerContainer.addEventListener("focusin", function () {
+    if (mobileAudioMQ.matches) return;
+    openPcAutohideDock();
+  });
+  playerContainer.addEventListener("focusout", function () {
+    if (mobileAudioMQ.matches) return;
+    setTimeout(function () {
+      scheduleClosePcAutohideDock(320);
+    }, 0);
+  });
+}
+
 if (pcVolSlider) {
   pcVolSlider.addEventListener("input", function () {
     const v = Number(pcVolSlider.value) || 0;
@@ -1118,10 +1365,15 @@ if (pcVolSlider) {
     changeVolume();
   });
   pcVolSlider.addEventListener("pointerdown", function () {
+    pcVolDragging = true;
+    clearPcAutohideTimer();
     if (pcVolWrap) pcVolWrap.classList.add("is-dragging");
   });
   const endVolDrag = function () {
+    const wasDragging = pcVolDragging;
+    pcVolDragging = false;
     if (pcVolWrap) pcVolWrap.classList.remove("is-dragging");
+    if (wasDragging) scheduleClosePcAutohideDock(320);
   };
   window.addEventListener("pointerup", endVolDrag, { passive: true });
   window.addEventListener("pointercancel", endVolDrag, { passive: true });
@@ -1162,8 +1414,17 @@ if (timeline && pcScrubTooltip) {
     pcScrubTooltip.classList.remove("is-visible");
   });
   timeline.addEventListener("pointerdown", function () {
+    pcTimelineDragging = true;
+    clearPcAutohideTimer();
     pcScrubTooltip.classList.remove("is-visible");
   });
+  const endTimelineDrag = function () {
+    if (!pcTimelineDragging) return;
+    pcTimelineDragging = false;
+    scheduleClosePcAutohideDock(320);
+  };
+  window.addEventListener("pointerup", endTimelineDrag, { passive: true });
+  window.addEventListener("pointercancel", endTimelineDrag, { passive: true });
 }
 
 function handleAudioMQChange() {
@@ -1184,6 +1445,7 @@ function handleAudioMQChange() {
     if (pcExpandBtn) setMobSvg(pcExpandBtn, AUDIO_MOB_ICONS.expandPanels);
     if (pcMuteBtn) syncPcVolumeUI(volumeLine ? volumeLine.value : 100);
     syncPcMiniPosBtnUI();
+    syncPcAutohideUI();
     if (bookmarkPrevBtn) bookmarkPrevBtn.title = "Previous bookmark ([)";
     if (bookmarkNextBtn) bookmarkNextBtn.title = "Next bookmark (])";
     buildPcSettingsPopoverOnce();

@@ -136,6 +136,32 @@
           </button>
         </div>
       </div>
+      <div id="rm-pc-read-mode-row" class="text-options-btn-container rm-pc-only media-menu-desktop-only">
+        <span class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">Reading mode</span>
+        <div id="rm-pc-read-mode-group" class="theme-mode-group" role="group" aria-label="Reading mode">
+          <button type="button" class="theme-mode-pill is-active" data-pc-read-mode="scroll" aria-pressed="true" title="Continuous vertical scroll">Scroll</button>
+          <button type="button" class="theme-mode-pill" data-pc-read-mode="paged" aria-pressed="false" title="Horizontal paged sheets">Paged</button>
+        </div>
+      </div>
+      <div id="rm-pc-paged-end-row" class="text-options-btn-container rm-pc-only media-menu-desktop-only">
+        <span class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">Page end</span>
+        <div id="rm-pc-paged-end-group" class="theme-mode-group" role="group" aria-label="Action at end of page">
+          <button type="button" class="theme-mode-pill is-active" data-pc-paged-end="bounce" aria-pressed="true" title="Bounce softly and show page actions">Bounce</button>
+          <button type="button" class="theme-mode-pill" data-pc-paged-end="next" aria-pressed="false" title="Go directly to next page">Next</button>
+          <button type="button" class="theme-mode-pill" data-pc-paged-end="mark_next" aria-pressed="false" title="Mark remaining unknown words as known and continue">Known+</button>
+        </div>
+      </div>
+      <div id="rm-pc-paged-end-btn-row" class="text-options-btn-container rm-pc-only media-menu-desktop-only">
+        <span class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">End button</span>
+        <div id="rm-pc-paged-end-btn-group" class="theme-mode-group" role="group" aria-label="Right rail style on last sheet">
+          <button type="button" class="theme-mode-pill is-active" data-pc-paged-end-btn="split" aria-pressed="true" title="Split: All known &amp; next + Next page">Split</button>
+          <button type="button" class="theme-mode-pill" data-pc-paged-end-btn="single" aria-pressed="false" title="Single: Full green All known &amp; next">Single</button>
+        </div>
+      </div>
+      <div id="rm-pc-paged-end-guard-row" class="text-options-btn-container rm-pc-only media-menu-desktop-only" title="Brief cooldown on the green button when reaching the last sheet">
+        <label for="rm-pc-paged-end-guard-switch" class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">End guard</label>
+        <input type="checkbox" id="rm-pc-paged-end-guard-switch" class="rm-pc-switch" aria-label="Brief cooldown on the green button when reaching the last sheet" checked />
+      </div>
     </div>
 
     <div id="rm-reader-font-row" class="rm-mob-only rm-reader-opt-row">

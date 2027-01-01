@@ -69,7 +69,19 @@ function start_hover_mode(preservePane = false) {
 
 
 /* User can explicitly set the screen type from the reading_menu. (templates/read/reading_menu) */
+let _cachedIsMobile = null;
+if (window.matchMedia) {
+  const _mobileScreenMQ = window.matchMedia("(max-width: 980px)");
+  const _invalidateIsMobileCache = () => { _cachedIsMobile = null; };
+  if (_mobileScreenMQ.addEventListener) {
+    _mobileScreenMQ.addEventListener("change", _invalidateIsMobileCache);
+  } else if (_mobileScreenMQ.addListener) {
+    _mobileScreenMQ.addListener(_invalidateIsMobileCache);
+  }
+}
+
 function set_screen_type(screen_type) {
+  _cachedIsMobile = null;
   localStorage.setItem("screen_interactions_type", screen_type);
   window.location.reload();
 }
@@ -93,6 +105,9 @@ const _isUserUsingMobile = () => {
     return false;
   if (s == 'mobile')
     return true;
+
+  if (_cachedIsMobile !== null)
+    return _cachedIsMobile;
 
   // User agent string method
   let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
@@ -119,6 +134,7 @@ const _isUserUsingMobile = () => {
     isMobile = window.getComputedStyle(bodyElement).getPropertyValue('content').indexOf('mobile') !== -1;
   }
 
+  _cachedIsMobile = isMobile;
   return isMobile;
 }
 
@@ -145,6 +161,7 @@ function prepareTextInteractions() {
         textEl._lutePcHoverBound = true;
         textEl.addEventListener('pointerover', function(ev) {
           if (ev.pointerType !== 'mouse') return;
+          if (selection_start_el != null || (ev.buttons & 1)) return;
           const w = ev.target && ev.target.closest ? ev.target.closest('span.word') : null;
           if (w && textEl.contains(w)) {
             window.LutePcTermCard.scheduleHover(w);
@@ -890,6 +907,9 @@ function handle_select_started(e) {
 
 function select_started(el, e) {
   _hide_element_message_tooltips();
+  if (window.LutePcTermCard && typeof window.LutePcTermCard.cancelHover === 'function') {
+    window.LutePcTermCard.cancelHover();
+  }
   clear_newmultiterm_elements();
   el.addClass('newmultiterm');
   if (_is_pc_reader_mt()) {
@@ -933,6 +953,7 @@ function handle_select_ended(e) {
 }
 
 function select_ended(el, e) {
+  if (selection_start_el == null) return;
   // Handle single word click.
   if (selection_start_el.attr('id') == el.attr('id')) {
     clear_newmultiterm_elements();
@@ -1274,7 +1295,11 @@ let _update_screen_cursor = function(target) {
   target.addClass('kwordmarked');
   save_curr_data_order(target);
   apply_status_class(target);
-  $(window).scrollTo(target, { axis: 'y', offset: -150 });
+  if (window.LutePagedReader && typeof window.LutePagedReader.isActive === "function" && window.LutePagedReader.isActive()) {
+    window.LutePagedReader.revealElement(target[0]);
+  } else {
+    $(window).scrollTo(target, { axis: 'y', offset: -150 });
+  }
   show_term_edit_form(target);
 };
 

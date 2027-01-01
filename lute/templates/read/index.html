@@ -16,6 +16,7 @@
 <script type="text/javascript" src="{{ url_for('static', filename='js/dict-tabs.js') }}" charset="utf-8"></script>
 <script type="text/javascript" src="/static/js/never_cache/media-sync.js" charset="utf-8" defer></script>
 <script type="text/javascript" src="/static/js/never_cache/mobile-term-card.js" charset="utf-8" defer></script>
+<script type="text/javascript" src="/static/js/never_cache/reader-paged.js" charset="utf-8" defer></script>
 <script type="text/javascript" src="/static/js/never_cache/pc-term-card.js" charset="utf-8" defer></script>
 
 <div id="rendering_controls" style="display: none">
@@ -79,6 +80,10 @@
                 <!-- <button id="read-bkm-next-btn" class="read-bkm-btn"></button> -->
               <!-- </div> -->
             </div>
+            <div id="lute-paged-bar" class="lute-paged-bar media-desktop-only is-single-sheet" aria-label="Sheet progress" aria-hidden="true">
+              <div id="lute-paged-progress" class="lute-paged-progress"></div>
+              <span id="lute-paged-counter" class="lute-paged-counter">1/1</span>
+            </div>
             <div id="page_indicator">{{ page_num }}/{{ page_count }}</div>
             <button type="button" id="pc-hdr-panels-toggle-btn" class="pc-hdr-btn pc-hdr-panels-toggle-btn media-desktop-only" title="Hide side panels (\)" aria-label="Toggle side panels" aria-pressed="false">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><path d="M9 9l3 3-3 3"/></svg>
@@ -116,9 +121,28 @@
   </div>
 
   <div id="media-text-scroll" class="media-text-scroll lute-page-loading">
-    <h1 id="thetexttitle" {% if is_rtl %}dir="rtl" {% endif %} class="hide">{{ book.title }}</h1>
-    <div id="thetext" {% if is_rtl %}dir="rtl" {% endif %}>
-      ...
+    <div id="lute-paged-viewport">
+      <div id="lute-paged-track">
+        <h1 id="thetexttitle" {% if is_rtl %}dir="rtl" {% endif %} class="hide">{{ book.title }}</h1>
+        <div id="thetext" {% if is_rtl %}dir="rtl" {% endif %}>
+          ...
+        </div>
+      </div>
+    </div>
+
+    <button type="button" id="lute-paged-prev" class="lute-paged-nav-btn media-desktop-only" aria-label="Previous sheet" title="Previous sheet (PageUp / Alt+Left)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <button type="button" id="lute-paged-next" class="lute-paged-nav-btn media-desktop-only" aria-label="Next sheet" title="Next sheet (PageDown / Alt+Right)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+    </button>
+    <div id="lute-paged-end-group" class="lute-paged-end-group media-desktop-only" role="group" aria-label="End of page actions" aria-hidden="true">
+      <button type="button" id="lute-paged-end-known" class="lute-paged-nav-btn lute-paged-end-btn lute-paged-end-known" aria-label="Mark rest as known and go to next page" title="All known &amp; next">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 6 7 17 2 12"/><polyline points="22 10 11 21 6 16"/></svg>
+      </button>
+      <button type="button" id="lute-paged-end-next" class="lute-paged-nav-btn lute-paged-end-btn lute-paged-end-next" aria-label="Mark page as read and go to next page" title="Next page">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </button>
     </div>
 
   <div id="reading-footer" style="text-align: center">
@@ -1115,6 +1139,9 @@
       if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === "function") {
         window.LuteMediaSync.setTheTextRefreshing(true);
       }
+      if (window.LutePagedReader && typeof window.LutePagedReader.captureAnchor === "function" && window.LutePagedReader.isActive()) {
+        window.LutePagedReader.captureAnchor();
+      }
       $('#thetext').load(url, function() {
         const re_marked = $(`#${marked_id}`);
         re_marked.removeClass('kwordmarked');
@@ -1124,14 +1151,21 @@
         } else if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === "function") {
           window.LuteMediaSync.renderFsSubtitle();
         }
+        if (window.LutePagedReader && typeof window.LutePagedReader.onTextRefreshed === "function") {
+          window.LutePagedReader.onTextRefreshed();
+        }
       });
     };
   };
 
   let _isChangingPage = false;
+  window.__luteChangingPage = false;
 
   $(document).ready(function () {
     const theTextReloadObs = new MutationObserver((mutationList, observer) => {
+      if (window.LutePagedReader && typeof window.LutePagedReader.isActive === "function" && window.LutePagedReader.isActive()) {
+        return;
+      }
       if (!_isChangingPage && scrollYBeforeReload) window.scrollTo(0, scrollYBeforeReload);
     });
     
@@ -1432,6 +1466,7 @@
     const actualPage = getActualPage(p);
 
     _isChangingPage = true;
+    window.__luteChangingPage = true;
     scrollYBeforeReload = 0;
     if (window.LutePcTermCard && typeof window.LutePcTermCard.hideTooltip === "function") {
       window.LutePcTermCard.hideTooltip({ resume: false });
@@ -1459,15 +1494,43 @@
         set_page_fraction();
         set_footer_control_visibility();
         show_hide_title(actualPage);
-        const sc = document.getElementById("media-text-scroll");
-        if (sc) sc.scrollTop = 0;
-        if (!mediaTablet.matches) {
-          window.scrollTo(0, 0);
+        if (typeof window.LutePcApplyTextOptionsSync === "function") {
+          window.LutePcApplyTextOptionsSync();
+        }
+        const pagedApi = window.LutePagedReader;
+        const isPcTextFlow = Boolean(
+          pagedApi &&
+          typeof pagedApi.onPageLoaded === "function" &&
+          !mediaTablet.matches &&
+          !document.body.classList.contains("has-media-book")
+        );
+        if (isPcTextFlow) {
+          const pagedActive = Boolean(typeof pagedApi.isActive === "function" && pagedApi.isActive());
+          const restored = pagedApi.onPageLoaded(actualPage, { initialLoad: initial_page_load });
+          if (!pagedActive) {
+            if (restored) {
+              scrollYBeforeReload = window.scrollY;
+            } else {
+              const sc = document.getElementById("media-text-scroll");
+              if (sc) sc.scrollTop = 0;
+              window.scrollTo(0, 0);
+              scrollYBeforeReload = 0;
+            }
+          }
         } else {
-          $("html, body").animate({ scrollTop: 0 });
+          const sc = document.getElementById("media-text-scroll");
+          if (sc) sc.scrollTop = 0;
+          if (!mediaTablet.matches) {
+            window.scrollTo(0, 0);
+          } else {
+            $("html, body").animate({ scrollTop: 0 });
+          }
         }
         setPageLoadingState(false);
-        setTimeout(function() { _isChangingPage = false; }, 120);
+        setTimeout(function() {
+          _isChangingPage = false;
+          window.__luteChangingPage = false;
+        }, 120);
 
         if (initial_page_load) {
           prepareTextInteractions();
@@ -1481,6 +1544,7 @@
       }
     ).fail(function() {
       _isChangingPage = false;
+      window.__luteChangingPage = false;
       setPageLoadingState(false);
     });
   }

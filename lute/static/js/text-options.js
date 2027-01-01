@@ -46,17 +46,28 @@ function incrementFontSize(delta) {
 
   const sizeRem = `${convertPixelsToRem(newSize)}rem`;
   textItems.forEach((item) => {
-    item.style.fontSize = sizeRem;
+    if (item.style.fontSize !== sizeRem) {
+      item.style.fontSize = sizeRem;
+    }
   });
 
   if (window.innerWidth > 980) {
-    document.documentElement.style.setProperty("--pc-font-size", `${newSize}px`);
+    const nextFontVar = `${newSize}px`;
+    if (document.documentElement.style.getPropertyValue("--pc-font-size") !== nextFontVar) {
+      document.documentElement.style.setProperty("--pc-font-size", nextFontVar);
+    }
   }
   const pcFontVal = document.getElementById("rm-pc-fontsize-val");
   if (pcFontVal) {
-    pcFontVal.textContent = `${Math.round(newSize)}px`;
+    const nextFontLabel = `${Math.round(newSize)}px`;
+    if (pcFontVal.textContent !== nextFontLabel) {
+      pcFontVal.textContent = nextFontLabel;
+    }
   }
   localStorage.setItem(STORAGE_KEY, newSize);
+  if (delta !== 0 && window.LutePagedReader && typeof window.LutePagedReader.scheduleRelayout === "function") {
+    window.LutePagedReader.scheduleRelayout();
+  }
 }
 
 function convertPixelsToRem(sizePx) {
@@ -76,15 +87,28 @@ function incrementLineHeight(delta) {
   current_h = Number(current_h.toPrecision(2));
   let new_h = clamp(current_h + delta, 1.3, 5);
 
-  paras.forEach((p) => { p.style.lineHeight = new_h; });
+  const newLhStr = String(new_h);
+  paras.forEach((p) => {
+    if (p.style.lineHeight !== newLhStr) {
+      p.style.lineHeight = newLhStr;
+    }
+  });
   if (window.innerWidth > 980) {
-    document.documentElement.style.setProperty("--pc-line-height", String(new_h));
+    if (document.documentElement.style.getPropertyValue("--pc-line-height") !== newLhStr) {
+      document.documentElement.style.setProperty("--pc-line-height", newLhStr);
+    }
   }
   const pcLhVal = document.getElementById("rm-pc-lh-val");
   if (pcLhVal) {
-    pcLhVal.textContent = new_h.toFixed(1);
+    const nextLhLabel = new_h.toFixed(1);
+    if (pcLhVal.textContent !== nextLhLabel) {
+      pcLhVal.textContent = nextLhLabel;
+    }
   }
   localStorage.setItem(STORAGE_KEY, new_h);
+  if (delta !== 0 && window.LutePagedReader && typeof window.LutePagedReader.scheduleRelayout === "function") {
+    window.LutePagedReader.scheduleRelayout();
+  }
 }
 
 function setTextWidth(factor) {
@@ -134,10 +158,15 @@ function _resolveEffectivePcCols(mode) {
 
 function syncPcColumns() {
   const offsetRange = document.getElementById("media-offset-range");
+  const root = document.documentElement;
+  const prevColsAttr = root.getAttribute("data-pc-effective-cols");
+  const prevModeAttr = root.getAttribute("data-pc-cols-mode");
+  const prevColVar = root.style.getPropertyValue("--pc-col-count");
+
   if (!_isPcColsViewport()) {
-    document.documentElement.removeAttribute("data-pc-effective-cols");
-    document.documentElement.removeAttribute("data-pc-cols-mode");
-    document.documentElement.style.removeProperty("--pc-col-count");
+    if (prevColsAttr !== null) root.removeAttribute("data-pc-effective-cols");
+    if (prevModeAttr !== null) root.removeAttribute("data-pc-cols-mode");
+    if (prevColVar !== "") root.style.removeProperty("--pc-col-count");
     if (offsetRange) {
       offsetRange.disabled = false;
       offsetRange.removeAttribute("aria-disabled");
@@ -147,12 +176,19 @@ function syncPcColumns() {
 
   const mode = _getPcColsPref();
   const effectiveCols = _resolveEffectivePcCols(mode);
+  const nextColsStr = String(effectiveCols);
 
-  document.documentElement.style.setProperty("--pc-col-count", String(effectiveCols));
-  document.documentElement.setAttribute("data-pc-effective-cols", String(effectiveCols));
-  document.documentElement.setAttribute("data-pc-cols-mode", mode);
+  if (prevColVar !== nextColsStr) {
+    root.style.setProperty("--pc-col-count", nextColsStr);
+  }
+  if (prevColsAttr !== nextColsStr) {
+    root.setAttribute("data-pc-effective-cols", nextColsStr);
+  }
+  if (prevModeAttr !== mode) {
+    root.setAttribute("data-pc-cols-mode", mode);
+  }
 
-  if (typeof theText !== "undefined" && theText) {
+  if (typeof theText !== "undefined" && theText && theText.style.columnCount) {
     theText.style.removeProperty("column-count");
   }
 
@@ -176,6 +212,13 @@ function syncPcColumns() {
     const disableOffset = _isMediaBookContext() && effectiveCols === 2;
     offsetRange.disabled = disableOffset;
     offsetRange.setAttribute("aria-disabled", disableOffset ? "true" : "false");
+  }
+  if (
+    prevColsAttr !== nextColsStr &&
+    window.LutePagedReader &&
+    typeof window.LutePagedReader.scheduleRelayout === "function"
+  ) {
+    window.LutePagedReader.scheduleRelayout();
   }
 }
 
@@ -202,7 +245,9 @@ function _getPcTextAlignPref() {
 
 function syncPcTextAlign() {
   const align = _getPcTextAlignPref();
-  document.documentElement.setAttribute("data-pc-text-align", align);
+  if (document.documentElement.getAttribute("data-pc-text-align") !== align) {
+    document.documentElement.setAttribute("data-pc-text-align", align);
+  }
   const group = document.getElementById("rm-pc-text-align-group");
   if (group) {
     const btns = group.querySelectorAll("[data-pc-text-align]");
@@ -221,6 +266,9 @@ function setPcTextAlign(nextAlign) {
     localStorage.setItem(PC_TEXT_ALIGN_KEY, val);
   } catch (e) {}
   syncPcTextAlign();
+  if (window.LutePagedReader && typeof window.LutePagedReader.scheduleRelayout === "function") {
+    window.LutePagedReader.scheduleRelayout();
+  }
 }
 
 function setColumnCount(num) {
@@ -254,6 +302,12 @@ function setColumnCount(num) {
 window.LutePcSyncColumns = syncPcColumns;
 window.LutePcSetColsMode = setPcColsMode;
 window.LutePcSyncTextAlign = syncPcTextAlign;
+window.LutePcApplyTextOptionsSync = function () {
+  if (document.querySelector("span.textitem")) incrementFontSize(0);
+  if (document.querySelector("#thetext p")) incrementLineHeight(0);
+  syncPcColumns();
+  syncPcTextAlign();
+};
 
 function _bindPcReadingControls() {
   const colsGroup = document.getElementById("rm-pc-cols-group");
