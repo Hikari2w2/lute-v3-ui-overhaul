@@ -15,6 +15,12 @@
  */
 (function () {
   const MODE_KEY = "lute_pc_read_mode";
+  const MODE_VIDEO_KEY = "lute_pc_read_mode_video";
+  function getReadModeKey() {
+    return document.documentElement.getAttribute("data-pc-book-kind") === "video"
+      ? MODE_VIDEO_KEY
+      : MODE_KEY;
+  }
   const END_ACTION_KEY = "lute_pc_paged_end_action";
   const END_BTN_KEY = "lute_pc_paged_end_btn";
   const END_GUARD_KEY = "lute_pc_paged_end_guard";
@@ -74,7 +80,10 @@
     resizeAnchor: null,
     wasColResizing: false,
     lastObservedLeftW: 0,
-    lastObservedVh: 0
+    lastObservedVh: 0,
+    // Fullscreen suspension state
+    fsSuspended: false,
+    fsSavedAnchor: null
   };
 
   let _els = null;
@@ -140,6 +149,9 @@
       container: document.getElementById("read_pane_container"),
       headerEl: document.getElementById("reading-header"),
       audioEl: document.getElementById("audio-player-container"),
+      pcMiniPlayer: document.getElementById("pc-mini-player"),
+      mediaPodcastBar: document.getElementById("media-podcast-bar"),
+      mediaLeftSlot: document.getElementById("media-left-slot"),
       modeGroup: document.getElementById("rm-pc-read-mode-group"),
       endGroup: document.getElementById("rm-pc-paged-end-group"),
       endBtnGroup: document.getElementById("rm-pc-paged-end-btn-group"),
@@ -416,14 +428,52 @@
   function getLeftAudioMetrics() {
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
     const empty = { active: false, overlapPx: 0, topPx: vh, bottomPx: 18, heightPx: 0 };
-    if (!isClassicAudio()) return empty;
+    const media = isMediaBook();
+    const classic = isClassicAudio();
+    if (!media && !classic) return empty;
     if (isLeftAudioAutoHidden()) return empty;
 
     const els = getEls();
-    const audioEl = els.audioEl;
     const leftPane = els.leftPane;
     const panelsHidden = isPanelsHidden();
     const miniLeft = document.documentElement.getAttribute("data-pc-mini-pos") === "left";
+
+    if (media) {
+      let barEl = null;
+      if (panelsHidden) {
+        barEl = els.pcMiniPlayer || document.getElementById("pc-mini-player");
+      } else if (
+        document.body.classList.contains("media-podcast-active") &&
+        (miniLeft || document.body.classList.contains("media-dock-left"))
+      ) {
+        barEl = els.mediaPodcastBar || document.getElementById("media-podcast-bar");
+      }
+      if (!barEl || !leftPane) return empty;
+
+      const cs = window.getComputedStyle(barEl);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return empty;
+
+      const aRect = barEl.getBoundingClientRect();
+      const leftRect = leftPane.getBoundingClientRect();
+      if (aRect.width < 10 || aRect.height < 10 || leftRect.width < 10) return empty;
+
+      const horizOverlap = aRect.right > leftRect.left + 4 && aRect.left < leftRect.right - 4;
+      if (!horizOverlap) return empty;
+
+      const overlapFromBottom = Math.max(0, vh - aRect.top);
+      if (overlapFromBottom <= 0) return empty;
+
+      const bottomPx = Math.max(10, Math.round(vh - aRect.bottom));
+      return {
+        active: true,
+        overlapPx: Math.ceil(overlapFromBottom),
+        topPx: Math.floor(aRect.top),
+        bottomPx: bottomPx,
+        heightPx: Math.ceil(aRect.height)
+      };
+    }
+
+    const audioEl = els.audioEl;
 
     if (!audioEl || !leftPane) {
       if (panelsHidden || miniLeft) {
@@ -466,7 +516,7 @@
   }
 
   function isDesktopTextBook() {
-    return isDesktopViewport() && !isMediaBook() && !isFullscreenActive();
+    return isDesktopViewport() && !isFullscreenActive();
   }
 
   function isActive() {
@@ -1147,6 +1197,10 @@
     const els = getEls();
     if (!els.trackEl) return;
 
+    if (els.viewportEl && els.viewportEl.scrollLeft !== 0) {
+      els.viewportEl.scrollLeft = 0;
+    }
+
     const offset = state.sheetIndex * state.stride;
     const tx = state.isRtl ? offset : -offset;
     els.trackEl.style.transform = `translate3d(${tx}px, 0, 0)`;
@@ -1290,6 +1344,7 @@
   function goToSheet(idx, opts) {
     if (!isActive()) return;
     const options = opts || {};
+    const source = options.source || "auto";
     if (!options.keepRestoring) {
       clearRestoringAnchor();
     }
@@ -1301,10 +1356,19 @@
       hideTooltipSafe();
     }
 
+    const els = getEls();
+    if (els.viewportEl && els.viewportEl.scrollLeft !== 0) {
+      els.viewportEl.scrollLeft = 0;
+    }
+
     state.sheetIndex = clamped;
     const shouldFade = changed && !options.immediate;
     applyTrackTransform(shouldFade);
     syncNavAndFooterState();
+
+    if (changed && source === "user" && window.LuteMediaSync && typeof window.LuteMediaSync.notifyManualNavigation === "function") {
+      window.LuteMediaSync.notifyManualNavigation();
+    }
 
     const landedOnLastFromNav = changed && prevIdx < state.totalSheets - 1 && clamped >= state.totalSheets - 1;
     if (landedOnLastFromNav && state.totalSheets > 1 && !options.skipGuard) {
@@ -1361,7 +1425,7 @@
   function prevSheet() {
     if (!isActive()) return;
     if (state.sheetIndex > 0) {
-      goToSheet(state.sheetIndex - 1);
+      goToSheet(state.sheetIndex - 1, { source: "user" });
       return;
     }
     const { pageNum } = getPageMeta();
@@ -1377,7 +1441,7 @@
   function nextSheet() {
     if (!isActive()) return;
     if (state.sheetIndex < state.totalSheets - 1) {
-      goToSheet(state.sheetIndex + 1);
+      goToSheet(state.sheetIndex + 1, { source: "user" });
       return;
     }
 
@@ -1414,7 +1478,7 @@
 
   function relayout(opts) {
     const options = opts || {};
-    if (state.isRelayouting) return;
+    if (state.isRelayouting || state.fsSuspended) return;
 
     syncHtmlAttr();
     const els = getEls();
@@ -1423,6 +1487,9 @@
       return;
     }
     if (!els.scrollEl || !els.viewportEl || !els.trackEl || !els.theText) return;
+    if (els.viewportEl.scrollLeft !== 0) {
+      els.viewportEl.scrollLeft = 0;
+    }
 
     state.isRelayouting = true;
     try {
@@ -1444,7 +1511,8 @@
         ? hostRect.width
         : (els.leftPane ? els.leftPane.clientWidth : window.innerWidth);
       const vh = window.innerHeight || document.documentElement.clientHeight || 800;
-      const bandTop = getHeaderBottom();
+      const scrollTopPx = els.scrollEl ? Math.ceil(els.scrollEl.getBoundingClientRect().top) : 0;
+      const bandTop = Math.max(getHeaderBottom(), scrollTopPx);
       const audioMetrics = getLeftAudioMetrics();
       const bandBottom = audioMetrics.active
         ? Math.min(vh, Math.max(bandTop + 120, audioMetrics.topPx))
@@ -1622,11 +1690,11 @@
   }
 
   function scheduleRelayout(opts) {
-    if (!isActive() || state.transitionPending) return;
+    if (!isActive() || state.transitionPending || state.fsSuspended) return;
     if (state.relayoutRaf) return;
     state.relayoutRaf = requestAnimationFrame(function () {
       state.relayoutRaf = 0;
-      if (state.transitionPending) return;
+      if (state.transitionPending || state.fsSuspended) return;
       const base = state.restoringAnchor
         ? { immediate: true, anchor: state.restoringAnchor, keepAnchor: true }
         : { immediate: true, preserveAnchor: true };
@@ -1680,7 +1748,7 @@
   }
 
   function scheduleDebouncedResizeRelayout() {
-    if (!isActive() || state.transitionPending) return;
+    if (!isActive() || state.transitionPending || state.fsSuspended) return;
     if (state.restoringAnchor) {
       state.resizeAnchor = state.restoringAnchor;
     } else if (!state.resizeAnchor) {
@@ -1697,7 +1765,7 @@
       const savedAnchor = state.restoringAnchor || state.resizeAnchor;
       const keep = Boolean(state.restoringAnchor);
       state.resizeAnchor = null;
-      if (isActive() && !state.transitionPending) {
+      if (isActive() && !state.transitionPending && !state.fsSuspended) {
         relayout({ immediate: true, anchor: savedAnchor, keepAnchor: keep });
       }
     }, 140);
@@ -1728,12 +1796,71 @@
     }
   }
 
-  function revealElement(el) {
+  function revealElement(el, opts) {
     if (!isActive() || !el) return;
     const targetSheet = findSheetForElement(el);
     if (targetSheet !== state.sheetIndex) {
-      goToSheet(targetSheet);
+      goToSheet(targetSheet, Object.assign({ source: "auto" }, opts || {}));
     }
+  }
+
+  function onFullscreenChanged(entering) {
+    if (entering) {
+      state.fsSavedAnchor = isActive() ? captureAnchor() : state.lastAnchor;
+      state.fsSuspended = true;
+      cancelPendingTransition();
+      clearRestoringAnchor();
+      if (state.relayoutRaf) {
+        cancelAnimationFrame(state.relayoutRaf);
+        state.relayoutRaf = 0;
+      }
+      if (state.resizeDebounceTimer) {
+        clearTimeout(state.resizeDebounceTimer);
+        state.resizeDebounceTimer = 0;
+        state.resizeAnchor = null;
+      }
+      clearPagedVars();
+      const els = getEls();
+      if (els.viewportEl) els.viewportEl.scrollLeft = 0;
+      return;
+    }
+
+    state.fsSuspended = false;
+    syncHtmlAttr();
+    if (!isActive()) {
+      state.fsSavedAnchor = null;
+      clearPagedVars();
+      return;
+    }
+
+    const els = getEls();
+    if (els.viewportEl) els.viewportEl.scrollLeft = 0;
+    if (els.scrollEl) els.scrollEl.scrollTop = 0;
+    window.scrollTo(0, 0);
+    invalidateTextCaches();
+
+    const mediaState = window.LuteMediaSync && typeof window.LuteMediaSync.getState === "function"
+      ? window.LuteMediaSync.getState()
+      : null;
+    const manualBrowse = Boolean(mediaState && mediaState.manualPageBrowse);
+    let activeEl = null;
+    if (!manualBrowse && els.theText) {
+      activeEl = els.theText.querySelector(".media-word-active") || els.theText.querySelector("p.media-cue-active");
+    }
+
+    const restoreAnchor = activeEl ? null : (state.fsSavedAnchor || state.lastAnchor);
+    relayout({ immediate: true, anchor: restoreAnchor, force: true });
+    if (activeEl) {
+      revealElement(activeEl, { immediate: true, source: "auto" });
+    }
+    state.fsSavedAnchor = null;
+
+    requestAnimationFrame(function () {
+      if (!isActive() || state.fsSuspended) return;
+      const elsRaf = getEls();
+      if (elsRaf.viewportEl) elsRaf.viewportEl.scrollLeft = 0;
+      relayout({ immediate: true, anchor: captureAnchor() });
+    });
   }
 
   function onPageLoaded(pageNum, opts) {
@@ -1925,12 +2052,12 @@
       return;
     }
 
-    const canSwitchVisually = isDesktopViewport() && !isMediaBook() && !isFullscreenActive();
+    const canSwitchVisually = isDesktopViewport() && !isFullscreenActive();
     const anchor = canSwitchVisually ? captureAnchor() : null;
 
     hideTooltipSafe();
     state.mode = mode;
-    writeStorage(MODE_KEY, mode);
+    writeStorage(getReadModeKey(), mode);
     syncHtmlAttr();
     syncMenuUI();
 
@@ -2028,7 +2155,7 @@
       return;
     }
     if ((e.key === " " || e.code === "Space") && !e.altKey) {
-      if (isClassicAudio()) return;
+      if (isClassicAudio() || isMediaBook()) return;
       if (typeof window.get_hotkey_name === "function" && window.get_hotkey_name(e)) return;
       e.preventDefault();
       if (e.shiftKey) {
@@ -2114,7 +2241,7 @@
         if (dot) {
           e.preventDefault();
           const idx = parseInt(dot.getAttribute("data-sheet"), 10);
-          if (!isNaN(idx)) goToSheet(idx);
+          if (!isNaN(idx)) goToSheet(idx, { source: "user" });
           return;
         }
         const rail = e.target && e.target.closest ? e.target.closest(".lute-paged-rail") : null;
@@ -2124,7 +2251,7 @@
           if (r.width > 0) {
             const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
             const targetIdx = Math.round(ratio * (state.totalSheets - 1));
-            goToSheet(targetIdx);
+            goToSheet(targetIdx, { source: "user" });
           }
         }
       });
@@ -2206,6 +2333,17 @@
               continue;
             }
             shouldUpdate = true;
+          } else if (
+            ent.target === els.pcMiniPlayer ||
+            ent.target === els.mediaPodcastBar ||
+            (ent.target === els.mediaLeftSlot && document.body && document.body.classList.contains("media-podcast-active"))
+          ) {
+            if (isLeftAudioAutoHidden() || ent.target.classList.contains("is-pc-flipping")) {
+              continue;
+            }
+            shouldUpdate = true;
+          } else if (ent.target === els.mediaLeftSlot) {
+            shouldUpdate = true;
           } else {
             const w = Math.round(ent.contentRect ? ent.contentRect.width : els.leftPane.clientWidth);
             if (Math.abs(w - state.lastObservedLeftW) >= 1 || Math.abs(vh - state.lastObservedVh) >= 1) {
@@ -2221,6 +2359,15 @@
       _paneResizeObs.observe(els.leftPane);
       if (els.audioEl) {
         _paneResizeObs.observe(els.audioEl);
+      }
+      if (els.pcMiniPlayer) {
+        _paneResizeObs.observe(els.pcMiniPlayer);
+      }
+      if (els.mediaPodcastBar) {
+        _paneResizeObs.observe(els.mediaPodcastBar);
+      }
+      if (els.mediaLeftSlot) {
+        _paneResizeObs.observe(els.mediaLeftSlot);
       }
     }
 
@@ -2321,7 +2468,7 @@
     if (state.initialized) return;
     state.initialized = true;
 
-    state.mode = normalizeMode(readStorage(MODE_KEY, "scroll"));
+    state.mode = normalizeMode(readStorage(getReadModeKey(), "scroll"));
     state.endAction = normalizeEndAction(readStorage(END_ACTION_KEY, "bounce"));
     state.endBtnMode = normalizeEndBtnMode(readStorage(END_BTN_KEY, "split"));
     state.endGuard = readStorage(END_GUARD_KEY, "1") !== "0";
@@ -2375,8 +2522,12 @@
     captureAnchor: captureAnchor,
     preserveAnchorAround: preserveAnchorAround,
     revealElement: revealElement,
+    getSheetIndex: function () { return state.sheetIndex; },
+    findSheetForElement: findSheetForElement,
+    cancelPendingRestore: function () { clearRestoringAnchor(); clearScrollRestorePending(); },
     onPageLoaded: onPageLoaded,
-    onTextRefreshed: onTextRefreshed
+    onTextRefreshed: onTextRefreshed,
+    onFullscreenChanged: onFullscreenChanged
   };
 
   if (document.readyState === "loading") {

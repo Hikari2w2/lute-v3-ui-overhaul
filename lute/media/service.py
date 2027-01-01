@@ -1684,6 +1684,22 @@ def has_book_media(book_id):
         return False
 
 
+def get_book_media_type(book_id):
+    """Return media_type string for book_id or None using lightweight sidecar lookup."""
+    db_path = get_media_db_path()
+    if not os.path.exists(db_path):
+        return None
+    try:
+        with _connect_db(db_path, timeout=5.0) as conn:
+            row = conn.execute(
+                "SELECT media_type FROM book_media WHERE book_id = ? LIMIT 1",
+                (int(book_id),),
+            ).fetchone()
+            return row[0] if row else None
+    except (FileNotFoundError, sqlite3.OperationalError):
+        return None
+
+
 def get_book_media(book_id):
     """Return book_media dict for book_id or None."""
     db_path = get_media_db_path()

@@ -11,7 +11,7 @@ from lute.settings.current import current_settings
 from lute.models.book import Text
 from lute.models.term import Term as DBTerm, Status
 from lute.models.repositories import BookRepository, LanguageRepository
-from lute.media.service import has_book_media
+from lute.media.service import get_book_media_type
 from lute.db import db
 
 
@@ -26,7 +26,10 @@ def _render_book_page(book, pagenum, track_page_open=True):
     show_highlights = current_settings["show_highlights"]
     lang_repo = LanguageRepository(db.session)
     term_dicts = lang_repo.all_dictionaries()[lang.id]["term"]
-    has_media = has_book_media(book.id)
+    media_type = get_book_media_type(book.id)
+    has_media = bool(media_type)
+    has_media_video = media_type in ("youtube", "local_video")
+    has_media_audio_only = media_type == "local_audio"
 
     return render_template(
         "read/index.html",
@@ -42,6 +45,9 @@ def _render_book_page(book, pagenum, track_page_open=True):
         track_page_open=track_page_open,
         term_dicts=term_dicts,
         has_media=has_media,
+        media_type=media_type,
+        has_media_video=has_media_video,
+        has_media_audio_only=has_media_audio_only,
     )
 
 

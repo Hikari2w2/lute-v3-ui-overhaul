@@ -101,8 +101,15 @@
         } else {
           document.documentElement.removeAttribute('data-mobile-video-edge');
         }
+        var pcBookKind = {% if (request.blueprint == 'read' or request.path.startswith('/read/')) and book is defined %}{% if has_media_video is defined and has_media_video %}'video'{% elif has_media_audio_only is defined and has_media_audio_only %}'media_audio'{% elif book.audio_filename %}'classic_audio'{% else %}'text'{% endif %}{% else %}''{% endif %};
+        if (pcBookKind) {
+          document.documentElement.setAttribute('data-pc-book-kind', pcBookKind);
+        }
         // PC Reader (> 980px) synchronous pre-paint restoration (zero FOUC)
         if (window.innerWidth > 980 && location.pathname && location.pathname.indexOf('/read/') === 0) {
+          var isVideoBook = pcBookKind === 'video';
+          var panelsKey = isVideoBook ? 'lute_pc_panels_hidden_video' : 'lute_pc_panels_hidden';
+          var readModeKey = isVideoBook ? 'lute_pc_read_mode_video' : 'lute_pc_read_mode';
           var pcFs = parseFloat(localStorage.getItem('fontSize'));
           if (!isNaN(pcFs) && pcFs >= 10 && pcFs <= 50) {
             document.documentElement.style.setProperty('--pc-font-size', pcFs + 'px');
@@ -123,7 +130,7 @@
           if (!isNaN(pcTextW) && pcTextW >= 25 && pcTextW <= 95) {
             document.documentElement.style.setProperty('--pc-right-pane-w', (100 - pcTextW) + '%');
           }
-          if (localStorage.getItem('lute_pc_panels_hidden') === '1') {
+          if (localStorage.getItem(panelsKey) === '1') {
             document.documentElement.setAttribute('data-pc-panels-hidden', '1');
           } else {
             document.documentElement.removeAttribute('data-pc-panels-hidden');
@@ -133,7 +140,7 @@
           } else {
             document.documentElement.removeAttribute('data-pc-mini-pos');
           }
-          if (localStorage.getItem('lute_pc_read_mode') === 'paged') {
+          if (localStorage.getItem(readModeKey) === 'paged') {
             document.documentElement.setAttribute('data-pc-read-mode', 'paged');
           } else {
             document.documentElement.setAttribute('data-pc-read-mode', 'scroll');

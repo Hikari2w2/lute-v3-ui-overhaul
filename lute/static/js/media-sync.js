@@ -60,6 +60,7 @@
   var podShowSep = document.getElementById('media-pod-show-sep');
   var podShowBtn = document.getElementById('media-pod-show-btn');
   var podSideBtn = document.getElementById('media-pod-side-btn');
+  var podAutohideBtn = document.getElementById('media-pod-autohide-btn');
 
   // PC Text-Only Floating Mini-Player controls (> 980px when right panels are hidden)
   var pcMiniPlayer = document.getElementById('pc-mini-player');
@@ -75,7 +76,13 @@
   var pcMpSpeedBtn = document.getElementById('pc-mp-speed-btn');
   var pcMpSpoilerBtn = document.getElementById('pc-mp-spoiler-btn');
   var pcMpSettingsBtn = document.getElementById('pc-mp-settings-btn');
+  var pcMpAutohideBtn = document.getElementById('pc-mp-autohide-btn');
+  var pcMediaHotzone = document.getElementById('media-pc-dock-hotzone');
   var pendingPcMiniFlipRect = null;
+  var PC_AUDIO_AUTOHIDE_KEY = 'lute_pc_audio_autohide';
+  var pcMediaAutohideTimer = null;
+  var pcMediaHotzoneHover = false;
+  var pcMediaBarHover = false;
 
   // Mobile vertical floating dock & top-right settings button
   var mobVideoSettingsBtn = document.getElementById('media-mob-video-settings-btn');
@@ -196,6 +203,8 @@
     dockTop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="8"/><polyline points="7 13 12 8 17 13"/><line x1="5" y1="4" x2="19" y2="4"/></svg>',
     dockLeft: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="5" x2="4" y2="19"/><polyline points="14 7 9 12 14 17"/><line x1="9" y1="12" x2="20" y2="12"/></svg>',
     dockRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="5" x2="20" y2="19"/><polyline points="10 7 15 12 10 17"/><line x1="4" y1="12" x2="15" y2="12"/></svg>',
+    dockHide: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 10 12 15 17 10"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
+    dockPin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 14 12 9 17 14"/><line x1="5" y1="19" x2="19" y2="19"/></svg>',
     prevCue: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="19 20 9 12 19 4 19 20"/></svg>',
     nextCue: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="18" y1="5" x2="18" y2="19"/></svg>',
     headphones: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
@@ -328,6 +337,10 @@
 
   var state = {
     mediaInfo: null,
+    mediaTimeReady: false,
+    initialResumeSec: 0,
+    initialLandingDone: false,
+    lastFlushedSec: null,
     allCuesByPage: null,
     cues: [],
     loadedPageNum: String(pageNum),
@@ -395,6 +408,9 @@
     },
     programmaticScrollUntil: 0,
     manualScrollPauseUntil: 0,
+    manualPageBrowse: false,
+    mediaInitiatedPageJump: false,
+    pendingPagedRevealParaIdx: -1,
     isSwitchingPage: false,
     switchUnlockTimer: null,
     pendingJumpSec: null,
@@ -457,6 +473,9 @@
 
   function getEffectiveTime() {
     var actual = getCurrentTime();
+    if (actual === 0 && !state.mediaTimeReady && state.initialResumeSec > 0 && !state.pendingSeek) {
+      return state.initialResumeSec;
+    }
     if (state.pendingSeek) {
       if (
         (actual >= state.pendingSeek.targetSec - 0.12 && actual <= state.pendingSeek.targetSec + 1.5) ||
@@ -513,6 +532,7 @@
   }
 
   function playMedia() {
+    state.mediaTimeReady = true;
     state.pendingPlayUntil = Date.now() + 1500;
     if (state.htmlMedia) {
       state.htmlMedia.play().catch(function () {});
@@ -605,6 +625,7 @@
       }
     }
 
+    state.mediaTimeReady = true;
     state.pendingSeek = {
       targetSec: target,
       expiresAt: Date.now() + 2800
@@ -648,6 +669,7 @@
     persistProgress(true, target);
 
     if (options.isManualSeek) {
+      state.manualPageBrowse = false;
       if (state.isFullscreen) {
         hideFsPagePrompt();
         var lastCueOnCur = state.cues.length ? state.cues[state.cues.length - 1] : null;
@@ -671,31 +693,100 @@
     updateVolumeUI();
   }
 
+  function notifyPagedRelayout(force) {
+    if (
+      window.LutePagedReader &&
+      typeof window.LutePagedReader.isActive === 'function' &&
+      window.LutePagedReader.isActive() &&
+      typeof window.LutePagedReader.scheduleRelayout === 'function'
+    ) {
+      window.LutePagedReader.scheduleRelayout({ force: Boolean(force) });
+    }
+  }
+
   function readSavedProgress(info) {
-    var localSec = parseFloat(readPref('lute_media_progress_' + bookId, '0')) || 0;
-    var dbSec = (info && typeof info.last_position_sec === 'number') ? info.last_position_sec : 0;
-    return dbSec > 0 ? dbSec : Math.max(localSec, 0);
+    var localSec = 0;
+    var localTs = 0;
+    var raw = readPref('lute_media_progress_' + bookId, '');
+    if (raw) {
+      if (raw.charAt(0) === '{') {
+        try {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            localSec = Math.max(0, parseFloat(parsed.t) || 0);
+            localTs = Math.max(0, parseInt(parsed.ts, 10) || 0);
+          }
+        } catch (e) {}
+      } else {
+        localSec = Math.max(0, parseFloat(raw) || 0);
+      }
+    }
+    var dbSec = (info && typeof info.last_position_sec === 'number') ? Math.max(0, info.last_position_sec) : 0;
+    if (localTs > 0 && (Date.now() - localTs) < 15000 && Math.abs(localSec - dbSec) >= 0.3) {
+      return localSec;
+    }
+    return dbSec > 0 ? dbSec : localSec;
   }
 
   function persistProgress(forceBackend, explicitSec) {
     var t = typeof explicitSec === 'number' ? explicitSec : getCurrentTime();
     if (typeof t !== 'number' || isNaN(t) || t < 0) return;
+    if (!state.mediaTimeReady && t === 0 && state.initialResumeSec > 0 && typeof explicitSec !== 'number') return;
     var now = Date.now();
-    var rounded = Math.floor(t);
+    var rounded = Math.round(t * 10) / 10;
 
     if (forceBackend || now - state.lastLocalSaveMs >= 2000) {
       state.lastLocalSaveMs = now;
-      writePref('lute_media_progress_' + bookId, String(rounded));
+      writePref('lute_media_progress_' + bookId, JSON.stringify({ t: rounded, ts: now }));
     }
 
     if (forceBackend || (now - state.lastBackendSaveMs >= 5000 && Math.abs(rounded - state.lastSavedSec) >= 2)) {
       state.lastBackendSaveMs = now;
       state.lastSavedSec = rounded;
+      state.lastFlushedSec = rounded;
       try {
         fetch('/media/api/book/' + encodeURIComponent(bookId) + '/progress', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ time: rounded }),
+          keepalive: true
+        }).catch(function () {});
+      } catch (e) {}
+    }
+  }
+
+  function flushMediaProgressKeepalive() {
+    if (!state.mounted || !state.mediaInfo) return;
+    var t = getCurrentTime();
+    if (typeof t !== 'number' || isNaN(t) || t < 0) return;
+    if (!state.mediaTimeReady && t === 0 && state.initialResumeSec > 0) return;
+    var rounded = Math.round(t * 10) / 10;
+    if (state.lastFlushedSec !== null && Math.abs(rounded - state.lastFlushedSec) < 0.08) return;
+    state.lastFlushedSec = rounded;
+    state.lastSavedSec = rounded;
+    var now = Date.now();
+    state.lastLocalSaveMs = now;
+    state.lastBackendSaveMs = now;
+    writePref('lute_media_progress_' + bookId, JSON.stringify({ t: rounded, ts: now }));
+    var url = '/media/api/book/' + encodeURIComponent(bookId) + '/progress';
+    var payload = JSON.stringify({ time: rounded });
+    var sent = false;
+    if (navigator.sendBeacon) {
+      try {
+        var blob = new Blob([payload], { type: 'application/json' });
+        sent = Boolean(navigator.sendBeacon(url, blob));
+      } catch (e) {
+        sent = false;
+      }
+    }
+    if (!sent) {
+      try {
+        fetch(url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
           keepalive: true
         }).catch(function () {});
       } catch (e) {}
@@ -1918,6 +2009,9 @@
       window.closeRightPane();
     }
     refreshFsPrefsFromStorage();
+    if (window.LutePagedReader && typeof window.LutePagedReader.onFullscreenChanged === 'function') {
+      window.LutePagedReader.onFullscreenChanged(true);
+    }
     state.isFullscreen = true;
     document.body.classList.add('media-fullscreen-active');
     if (window.LuteMobileBackNav) {
@@ -1995,8 +2089,13 @@
     if (pcMiniPlayer) {
       pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
     }
+    syncPcMediaAutohideUI();
     updateScrubberUI(getEffectiveTime(), getDuration(), true);
+    if (window.LutePagedReader && typeof window.LutePagedReader.onFullscreenChanged === 'function') {
+      window.LutePagedReader.onFullscreenChanged(false);
+    }
     positionJumpActiveBtn();
+    scheduleJumpActiveBtnUpdate(120);
 
     if (!fromNativeChange) {
       var fsEl = getNativeFsEl();
@@ -3056,6 +3155,7 @@
     state.isSwitchingPage = true;
     state.scrollToCueAfterPageLoad = true;
     state.resumeAfterPageLoad = Boolean(resumeAfterLoad && nextDelta > 0);
+    state.mediaInitiatedPageJump = true;
 
     if (state.switchUnlockTimer) clearTimeout(state.switchUnlockTimer);
     state.switchUnlockTimer = setTimeout(function () {
@@ -3093,12 +3193,13 @@
       if (!isLast && typeof window.goto_relative_page === 'function') {
         state.isSwitchingPage = true;
         state.scrollToCueAfterPageLoad = true;
+        state.mediaInitiatedPageJump = true;
         if (state.switchUnlockTimer) clearTimeout(state.switchUnlockTimer);
         state.switchUnlockTimer = setTimeout(function () {
           state.isSwitchingPage = false;
           state.switchUnlockTimer = null;
         }, 4000);
-        window.goto_relative_page(1);
+        window.goto_relative_page(1, false, { source: 'media-sync' });
       }
     }
   }
@@ -3152,7 +3253,9 @@
       podShowSep.style.display = (audioOnly && isMobileViewport()) ? 'none' : '';
     }
     syncPcMiniPosUI();
+    syncPcMediaAutohideUI();
     syncPodcastBarHeight();
+    notifyPagedRelayout(true);
     if (animateEnter && !wasPodcast && podcastActive && !isMobileViewport() && !state.isFullscreen && !isPcPanelsHidden() && podcastBar) {
       runPcPodcastPopIn(podcastBar);
     }
@@ -3180,6 +3283,7 @@
       syncMobileTopbarState();
       updateMobileLayoutMetrics();
       syncPodcastBarHeight();
+      notifyPagedRelayout(true);
       positionJumpActiveBtn();
     }, 40);
     if (state.settingsOpen) updateSettingsPopoverBounds();
@@ -3237,8 +3341,8 @@
       return;
     }
 
-    var isRightDockedPod = !isPcPanelsHidden() && dock.classList.contains('is-podcast') && document.body.classList.contains('media-dock-right') && podcastBar;
-    if ((isPcPanelsHidden() && pcMiniPlayer) || isRightDockedPod) {
+    var isPcFloatingOrRightPod = !isPcPanelsHidden() && dock.classList.contains('is-podcast') && (document.body.classList.contains('media-dock-right') || document.body.classList.contains('media-dock-left')) && podcastBar;
+    if ((isPcPanelsHidden() && pcMiniPlayer) || isPcFloatingOrRightPod) {
       var activeMiniBar = isPcPanelsHidden() ? pcMiniPlayer : podcastBar;
       settingsPopover.classList.remove('is-mob-video-pop', 'is-mob-dock-pop', 'is-over-video');
       settingsPopover.classList.add('is-pc-mini-pop');
@@ -3344,6 +3448,7 @@
         setSettingsView('main');
       }
       showOverlayBar(true);
+      scheduleClosePcMediaAutohideDock(320);
     }
     syncMobileTopbarState();
     scheduleJumpActiveBtnUpdate();
@@ -3615,6 +3720,7 @@
 
     updateMobileLayoutMetrics();
     updateLayoutToggleBtn();
+    syncPcMediaAutohideUI();
   }
 
   function applyPanelMode(mode) {
@@ -4039,6 +4145,25 @@
       if (el) {
         el.classList.add('media-word-active');
         state.activeWordEl = el;
+        if (
+          !state.isFullscreen &&
+          !isMobileViewport() &&
+          window.LutePagedReader &&
+          typeof window.LutePagedReader.isActive === 'function' &&
+          window.LutePagedReader.isActive() &&
+          prefs.autoScroll &&
+          isPlaying() &&
+          Date.now() >= state.manualScrollPauseUntil &&
+          !state.manualPageBrowse
+        ) {
+          var targetSheetIdx = window.LutePagedReader.findSheetForElement(el);
+          if (targetSheetIdx !== window.LutePagedReader.getSheetIndex()) {
+            if (typeof window.LutePagedReader.revealElement === 'function') {
+              window.LutePagedReader.revealElement(el, { source: 'auto' });
+            }
+            scheduleJumpActiveBtnUpdate();
+          }
+        }
       }
       if (state.isFullscreen && state.fsWordElsByWidx && state.fsWordElsByWidx[nextWidx]) {
         var fsEl = state.fsWordElsByWidx[nextWidx];
@@ -4403,8 +4528,9 @@
     var currentPage = parseInt(pageNumEl.value || state.loadedPageNum, 10) || 1;
 
     if (targetPage === currentPage) {
-      if (isManualSeek) {
+      if (isManualSeek || force) {
         state.manualScrollPauseUntil = 0;
+        state.manualPageBrowse = false;
         var cueIdx = findCueIndexOnCurrentPage(sec);
         if (cueIdx >= 0) {
           highlightCue(cueIdx, Boolean(force || prefs.autoScroll));
@@ -4417,7 +4543,7 @@
       return false;
     }
 
-    if (!isManualSeek && !force && Date.now() < state.manualScrollPauseUntil) {
+    if (!isManualSeek && !force && (Date.now() < state.manualScrollPauseUntil || state.manualPageBrowse)) {
       return false;
     }
 
@@ -4431,13 +4557,15 @@
       return false;
     }
 
-    if (isManualSeek) {
+    if (isManualSeek || force) {
       state.manualScrollPauseUntil = 0;
+      state.manualPageBrowse = false;
     }
 
     state.isSwitchingPage = true;
     state.pendingJumpSec = null;
     state.scrollToCueAfterPageLoad = true;
+    state.mediaInitiatedPageJump = true;
 
     if (state.switchUnlockTimer) {
       clearTimeout(state.switchUnlockTimer);
@@ -4447,7 +4575,7 @@
       state.switchUnlockTimer = null;
     }, 4000);
 
-    window.goto_relative_page(targetPage - currentPage);
+    window.goto_relative_page(targetPage - currentPage, false, { source: 'media-sync' });
     return true;
   }
 
@@ -4506,8 +4634,215 @@
     return !isMobileViewport() && document.documentElement.getAttribute('data-pc-mini-pos') === 'left';
   }
 
+  function isPcMediaAutohideEnabled() {
+    try {
+      return localStorage.getItem(PC_AUDIO_AUTOHIDE_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getActivePcFloatingMediaBar() {
+    if (isMobileViewport() || state.isFullscreen) return null;
+    if (isPcPanelsHidden()) return pcMiniPlayer || null;
+    if (
+      dock.classList.contains('is-podcast') &&
+      (isPcMiniPosLeft() || document.body.classList.contains('media-dock-left'))
+    ) {
+      return podcastBar || null;
+    }
+    return null;
+  }
+
+  function isPcMediaFloatingLeft() {
+    return Boolean(getActivePcFloatingMediaBar());
+  }
+
+  function isPcMediaBarAutoHiddenClosed() {
+    var activeBar = getActivePcFloatingMediaBar();
+    return Boolean(
+      activeBar &&
+      isPcMediaAutohideEnabled() &&
+      !activeBar.classList.contains('is-pc-autohide-open')
+    );
+  }
+
+  function isPcMediaAutohidePointerInside() {
+    var activeBar = getActivePcFloatingMediaBar();
+    if (activeBar && typeof activeBar.matches === 'function' && activeBar.matches(':hover')) {
+      return true;
+    }
+    if (pcMediaHotzone && typeof pcMediaHotzone.matches === 'function' && pcMediaHotzone.matches(':hover')) {
+      return true;
+    }
+    return false;
+  }
+
+  function canClosePcMediaAutohide() {
+    var activeBar = getActivePcFloatingMediaBar();
+    if (pcMediaHotzoneHover || pcMediaBarHover || isPcMediaAutohidePointerInside()) return false;
+    if (state.scrubberDragging || state.settingsOpen) return false;
+    if (activeBar && document.activeElement && activeBar.contains(document.activeElement)) return false;
+    return true;
+  }
+
+  function clearPcMediaAutohideTimer() {
+    if (pcMediaAutohideTimer) {
+      clearTimeout(pcMediaAutohideTimer);
+      pcMediaAutohideTimer = null;
+    }
+  }
+
+  function openPcMediaAutohideDock() {
+    var activeBar = getActivePcFloatingMediaBar();
+    if (!activeBar || !isPcMediaAutohideEnabled()) return;
+    clearPcMediaAutohideTimer();
+    if (pcMiniPlayer && pcMiniPlayer !== activeBar) pcMiniPlayer.classList.remove('is-pc-autohide-open');
+    if (podcastBar && podcastBar !== activeBar) podcastBar.classList.remove('is-pc-autohide-open');
+    activeBar.classList.add('is-pc-autohide-open');
+    if (pcMediaHotzone) pcMediaHotzone.classList.add('is-dock-open');
+    positionJumpActiveBtn();
+  }
+
+  function scheduleClosePcMediaAutohideDock(delayMs) {
+    clearPcMediaAutohideTimer();
+    var activeBar = getActivePcFloatingMediaBar();
+    if (!activeBar || !isPcMediaAutohideEnabled()) return;
+    if (!canClosePcMediaAutohide()) return;
+    var ms = typeof delayMs === 'number' ? delayMs : 320;
+    pcMediaAutohideTimer = setTimeout(function () {
+      pcMediaAutohideTimer = null;
+      var curBar = getActivePcFloatingMediaBar();
+      if (!curBar || !isPcMediaAutohideEnabled()) return;
+      if (!canClosePcMediaAutohide()) return;
+      if (pcMiniPlayer) pcMiniPlayer.classList.remove('is-pc-autohide-open');
+      if (podcastBar) podcastBar.classList.remove('is-pc-autohide-open');
+      if (pcMediaHotzone) pcMediaHotzone.classList.remove('is-dock-open');
+      positionJumpActiveBtn();
+    }, ms);
+  }
+
+  function syncPcMediaAutohideUI() {
+    var enabled = isPcMediaAutohideEnabled();
+    if (!isMobileViewport() && enabled) {
+      document.documentElement.setAttribute('data-pc-audio-autohide', '1');
+    } else if (!isMobileViewport()) {
+      document.documentElement.removeAttribute('data-pc-audio-autohide');
+    }
+    var btns = [pcMpAutohideBtn, podAutohideBtn];
+    var label = enabled ? 'Pin audio bar (always visible)' : 'Auto-hide audio bar (dock)';
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (!b) continue;
+      b.innerHTML = enabled ? ICONS.dockPin : ICONS.dockHide;
+      b.classList.toggle('is-active', enabled);
+      b.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+      b.title = label;
+      b.setAttribute('aria-label', label);
+    }
+    var activeBar = getActivePcFloatingMediaBar();
+    if (!activeBar || !enabled) {
+      clearPcMediaAutohideTimer();
+      pcMediaHotzoneHover = false;
+      pcMediaBarHover = false;
+      if (pcMiniPlayer) pcMiniPlayer.classList.remove('is-pc-autohide-open');
+      if (podcastBar) podcastBar.classList.remove('is-pc-autohide-open');
+      if (pcMediaHotzone) pcMediaHotzone.classList.remove('is-dock-open');
+    } else {
+      if (pcMiniPlayer && pcMiniPlayer !== activeBar) pcMiniPlayer.classList.remove('is-pc-autohide-open');
+      if (podcastBar && podcastBar !== activeBar) podcastBar.classList.remove('is-pc-autohide-open');
+    }
+    positionJumpActiveBtn();
+  }
+
+  function togglePcMediaAutohide(btn) {
+    if (isMobileViewport()) return;
+    var next = isPcMediaAutohideEnabled() ? '0' : '1';
+    try { localStorage.setItem(PC_AUDIO_AUTOHIDE_KEY, next); } catch (err) {}
+    if (state.settingsOpen) setSettingsOpen(false);
+    clearPcMediaAutohideTimer();
+    if (next === '1') {
+      pcMediaBarHover = false;
+      pcMediaHotzoneHover = false;
+      if (pcMiniPlayer) pcMiniPlayer.classList.remove('is-pc-autohide-open');
+      if (podcastBar) podcastBar.classList.remove('is-pc-autohide-open');
+      if (pcMediaHotzone) pcMediaHotzone.classList.remove('is-dock-open');
+    }
+    if (btn) triggerMobBtnPop(btn);
+    syncPcMediaAutohideUI();
+    if (btn && typeof btn.blur === 'function') {
+      setTimeout(function () { try { btn.blur(); } catch (err) {} }, 0);
+    }
+  }
+
+  function wirePcMediaAutohide() {
+    var autohideBtns = [pcMpAutohideBtn, podAutohideBtn];
+    autohideBtns.forEach(function (btn) {
+      if (!btn) return;
+      btn.addEventListener('click', function (e) {
+        if (isMobileViewport()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        togglePcMediaAutohide(btn);
+      });
+    });
+
+    if (pcMediaHotzone) {
+      pcMediaHotzone.addEventListener('pointerenter', function (e) {
+        if (isMobileViewport() || e.pointerType !== 'mouse') return;
+        pcMediaHotzoneHover = true;
+        openPcMediaAutohideDock();
+      });
+      pcMediaHotzone.addEventListener('pointerleave', function (e) {
+        pcMediaHotzoneHover = false;
+        var activeBar = getActivePcFloatingMediaBar();
+        if (e.relatedTarget && activeBar && activeBar.contains(e.relatedTarget)) {
+          pcMediaBarHover = true;
+          clearPcMediaAutohideTimer();
+          return;
+        }
+        scheduleClosePcMediaAutohideDock(320);
+      });
+    }
+
+    var floatBars = [pcMiniPlayer, podcastBar];
+    floatBars.forEach(function (bar) {
+      if (!bar) return;
+      bar.addEventListener('pointerenter', function (e) {
+        if (isMobileViewport() || e.pointerType !== 'mouse') return;
+        if (bar !== getActivePcFloatingMediaBar()) return;
+        pcMediaBarHover = true;
+        openPcMediaAutohideDock();
+      });
+      bar.addEventListener('pointerleave', function (e) {
+        if (bar !== getActivePcFloatingMediaBar()) return;
+        pcMediaBarHover = false;
+        if (e.relatedTarget && pcMediaHotzone && pcMediaHotzone.contains(e.relatedTarget)) {
+          pcMediaHotzoneHover = true;
+          clearPcMediaAutohideTimer();
+          return;
+        }
+        pcMediaHotzoneHover = false;
+        scheduleClosePcMediaAutohideDock(320);
+      });
+      bar.addEventListener('focusin', function () {
+        if (isMobileViewport() || bar !== getActivePcFloatingMediaBar()) return;
+        openPcMediaAutohideDock();
+      });
+      bar.addEventListener('focusout', function () {
+        if (isMobileViewport() || bar !== getActivePcFloatingMediaBar()) return;
+        setTimeout(function () {
+          scheduleClosePcMediaAutohideDock(320);
+        }, 0);
+      });
+    });
+  }
+
   function isElementVisibleForFlip(el) {
     if (!el) return null;
+    if (isPcMediaAutohideEnabled() && el === getActivePcFloatingMediaBar() && !el.classList.contains('is-pc-autohide-open')) {
+      return null;
+    }
     var cs = window.getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return null;
     var r = el.getBoundingClientRect();
@@ -4589,6 +4924,7 @@
 
   function ensurePcFooterClearsMiniPlayer(wasVisible, barEl) {
     if (!wasVisible || isMobileViewport() || state.isFullscreen || !barEl) return;
+    if (isPcMediaAutohideEnabled() && isPcMediaFloatingLeft()) return;
     var footer = document.getElementById('reading-footer');
     if (!footer) return;
     var vh = window.innerHeight || document.documentElement.clientHeight || 0;
@@ -4617,6 +4953,7 @@
     if (state.settingsOpen) setSettingsOpen(false);
     if (btn) triggerMobBtnPop(btn);
     syncPcMiniPosUI();
+    syncPcMediaAutohideUI();
     syncPodcastBarHeight();
     runPcMiniFlip(podcastBar, fromRect);
     if (next === 'left') {
@@ -4633,13 +4970,15 @@
       var lr = leftPane ? leftPane.getBoundingClientRect() : null;
       var centerPx = (lr && lr.width > 0) ? (lr.left + lr.width / 2) : ((window.innerWidth || 1280) * 0.25);
       var vhNow = window.innerHeight || document.documentElement.clientHeight || 800;
-      var bottomPxPc = (document.body.classList.contains('media-podcast-bottom') && document.body.classList.contains('media-dock-left')) ? 92 : 26;
-      if (isPcPanelsHidden() && pcMiniPlayer) {
-        var mpR = pcMiniPlayer.getBoundingClientRect();
-        bottomPxPc = (mpR && mpR.height > 0) ? Math.max(96, Math.ceil(vhNow - mpR.top + 12)) : 114;
-      } else if (dock.classList.contains('is-podcast') && isPcMiniPosLeft() && podcastBar) {
-        var pbR = podcastBar.getBoundingClientRect();
-        bottomPxPc = (pbR && pbR.height > 0) ? Math.max(96, Math.ceil(vhNow - pbR.top + 12)) : 114;
+      var bottomPxPc = 26;
+      var activeFloatBar = getActivePcFloatingMediaBar();
+      if (activeFloatBar) {
+        if (isPcMediaBarAutoHiddenClosed()) {
+          bottomPxPc = 26;
+        } else {
+          var fbR = activeFloatBar.getBoundingClientRect();
+          bottomPxPc = (fbR && fbR.height > 0) ? Math.max(96, Math.ceil(vhNow - fbR.top + 12)) : 114;
+        }
       }
       jumpActiveBtn.style.setProperty('--pc-jump-left', centerPx.toFixed(1) + 'px');
       jumpActiveBtn.style.setProperty('--pc-jump-bottom', bottomPxPc + 'px');
@@ -4692,10 +5031,24 @@
     }
   }
 
-  function scrollCueElementIntoView(el) {
+  function scrollCueElementIntoView(el, opts) {
     if (!el) return;
+    if (
+      !isMobileViewport() &&
+      !state.isFullscreen &&
+      window.LutePagedReader &&
+      typeof window.LutePagedReader.isActive === 'function' &&
+      window.LutePagedReader.isActive()
+    ) {
+      var pagedVp = document.getElementById('lute-paged-viewport');
+      if (pagedVp && pagedVp.scrollLeft !== 0) pagedVp.scrollLeft = 0;
+      if (typeof window.LutePagedReader.revealElement === 'function') {
+        window.LutePagedReader.revealElement(el, { immediate: Boolean(opts && opts.immediate), source: 'auto' });
+      }
+      return;
+    }
     var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var behavior = reduceMotion ? 'auto' : 'smooth';
+    var behavior = ((opts && opts.immediate) || reduceMotion) ? 'auto' : 'smooth';
     if (isMobileViewport() && !state.isFullscreen && textScroll) {
       var cRect = textScroll.getBoundingClientRect();
       var visTop = cRect.top + 14;
@@ -4724,7 +5077,6 @@
   function evaluateJumpActiveBtn() {
     if (!jumpActiveBtn) return;
     if (
-      !isPlaying() ||
       state.isFullscreen ||
       state.mobDockEditMode ||
       state.settingsOpen ||
@@ -4739,22 +5091,31 @@
       setJumpActiveBtnVisible(false);
       return;
     }
+    var t = getEffectiveTime();
+    var currentPage = parseInt(pageNumEl.value || state.loadedPageNum, 10) || 1;
+    var audioPage = findPageForTime(t);
+    var hasAudioPageCues = Boolean(
+      audioPage &&
+      state.allCuesByPage &&
+      state.allCuesByPage[String(audioPage)] &&
+      state.allCuesByPage[String(audioPage)].length > 0
+    );
+    var isManualCrossPage = Boolean(state.manualPageBrowse && audioPage && audioPage !== currentPage && hasAudioPageCues);
+    if (!isPlaying() && !isManualCrossPage) {
+      setJumpActiveBtnVisible(false);
+      return;
+    }
     var progRemaining = state.programmaticScrollUntil - Date.now();
-    if (progRemaining > 0) {
+    if (progRemaining > 0 && !isManualCrossPage) {
       setJumpActiveBtnVisible(false);
       scheduleJumpActiveBtnUpdate(progRemaining + 40);
       return;
     }
-    var t = getEffectiveTime();
-    var currentPage = parseInt(pageNumEl.value || state.loadedPageNum, 10) || 1;
-    var audioPage = findPageForTime(t);
     if (
       audioPage &&
       audioPage !== currentPage &&
-      state.allCuesByPage &&
-      state.allCuesByPage[String(audioPage)] &&
-      state.allCuesByPage[String(audioPage)].length > 0 &&
-      (t > 0 || isPlaying())
+      hasAudioPageCues &&
+      (t > 0 || isPlaying() || isManualCrossPage)
     ) {
       setJumpActiveBtnVisible(true);
       return;
@@ -4768,6 +5129,19 @@
     var p = theText ? theText.querySelectorAll('p')[idx] : null;
     if (!p) {
       setJumpActiveBtnVisible(false);
+      return;
+    }
+    if (
+      !isMobileViewport() &&
+      window.LutePagedReader &&
+      typeof window.LutePagedReader.isActive === 'function' &&
+      window.LutePagedReader.isActive()
+    ) {
+      var targetEl = (state.activeWordEl && state.activeWordEl.isConnected && p.contains(state.activeWordEl))
+        ? state.activeWordEl
+        : p;
+      var isCueVisiblePaged = window.LutePagedReader.findSheetForElement(targetEl) === window.LutePagedReader.getSheetIndex();
+      setJumpActiveBtnVisible(!isCueVisiblePaged);
       return;
     }
     var pRect = p.getBoundingClientRect();
@@ -4794,6 +5168,7 @@
       e.stopPropagation();
     }
     state.manualScrollPauseUntil = 0;
+    state.manualPageBrowse = false;
     setJumpActiveBtnVisible(false);
     var t = getEffectiveTime();
     var currentPage = parseInt(pageNumEl.value || state.loadedPageNum, 10) || 1;
@@ -4807,8 +5182,20 @@
       var theText = document.getElementById('thetext');
       var p = theText ? theText.querySelectorAll('p')[idx] : null;
       if (p) {
+        var scrollTarget = p;
+        if (
+          !isMobileViewport() &&
+          window.LutePagedReader &&
+          typeof window.LutePagedReader.isActive === 'function' &&
+          window.LutePagedReader.isActive() &&
+          state.activeWordEl &&
+          state.activeWordEl.isConnected &&
+          p.contains(state.activeWordEl)
+        ) {
+          scrollTarget = state.activeWordEl;
+        }
         state.programmaticScrollUntil = Date.now() + 900;
-        scrollCueElementIntoView(p);
+        scrollCueElementIntoView(scrollTarget);
         scheduleJumpActiveBtnUpdate(950);
       }
     }
@@ -4900,6 +5287,7 @@
     if (!cue) return;
     state.lastAutoPausedCueKey = null;
     state.manualScrollPauseUntil = 0;
+    state.manualPageBrowse = false;
     if (state.loopMode !== 'off') {
       state.loopCue = cue;
       state.loopPlaysDone = 0;
@@ -5026,7 +5414,13 @@
           }
         }
       } else {
-        if (jumpToPageForTime(t, { isManualSeek: false })) {
+        if (state.manualPageBrowse) {
+          if (findCueIndexOnCurrentPage(t) !== -1) {
+            state.manualPageBrowse = false;
+          } else {
+            scheduleJumpActiveBtnUpdate();
+          }
+        } else if (jumpToPageForTime(t, { isManualSeek: false })) {
           return;
         }
       }
@@ -5132,7 +5526,25 @@
 
     var curIdx = findCueIndexOnCurrentPage(getEffectiveTime());
     if (curIdx >= 0) {
-      highlightCue(curIdx, shouldScroll);
+      if (
+        shouldScroll &&
+        window.LutePagedReader &&
+        typeof window.LutePagedReader.isActive === 'function' &&
+        window.LutePagedReader.isActive()
+      ) {
+        highlightCue(curIdx, false);
+        if (window.__luteChangingPage) {
+          state.pendingPagedRevealParaIdx = curIdx;
+        } else {
+          var theTextPaged = document.getElementById('thetext');
+          var pagedPara = theTextPaged ? theTextPaged.querySelectorAll('p')[curIdx] : null;
+          if (pagedPara && typeof window.LutePagedReader.revealElement === 'function') {
+            window.LutePagedReader.revealElement(pagedPara, { immediate: true, source: 'auto' });
+          }
+        }
+      } else {
+        highlightCue(curIdx, shouldScroll);
+      }
     } else if (state.isFullscreen) {
       renderFsSubtitle();
     }
@@ -5271,6 +5683,7 @@
     if (pcMpNextCueBtn) pcMpNextCueBtn.innerHTML = ICONS.nextCue;
     if (pcMpSettingsBtn) pcMpSettingsBtn.innerHTML = ICONS.gear;
     syncPcMiniPosUI();
+    syncPcMediaAutohideUI();
     if (mobVideoSettingsBtn) mobVideoSettingsBtn.innerHTML = ICONS.gear;
     if (mobPrevCueBtn) mobPrevCueBtn.innerHTML = ICONS.skipBack;
     if (mobPodcastBtn) mobPodcastBtn.innerHTML = ICONS.headphones;
@@ -5357,8 +5770,10 @@
     if (pcMiniPlayer) {
       pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
     }
+    syncPcMediaAutohideUI();
 
     var initialSec = readSavedProgress(info);
+    state.initialResumeSec = initialSec;
     updateScrubberUI(initialSec, info.duration_sec || 0, true);
 
     if (info.media_type === 'youtube') {
@@ -5384,6 +5799,7 @@
       vid.muted = prefs.muted;
       vid.playbackRate = prefs.speed;
       vid.addEventListener('loadedmetadata', function () {
+        state.mediaTimeReady = true;
         vid.playbackRate = prefs.speed;
         vid.volume = prefs.volume;
         vid.muted = prefs.muted;
@@ -5437,6 +5853,7 @@
       aud.muted = prefs.muted;
       aud.playbackRate = prefs.speed;
       aud.addEventListener('loadedmetadata', function () {
+        state.mediaTimeReady = true;
         aud.playbackRate = prefs.speed;
         aud.volume = prefs.volume;
         aud.muted = prefs.muted;
@@ -5509,12 +5926,18 @@
             ev.target.setPlaybackRate(playbackRate || prefs.speed || 1);
           } catch (e) {}
           if (typeof startSec === 'number' && startSec > 0 && autoPlay) {
+            state.mediaTimeReady = true;
             ev.target.seekTo(startSec, true);
           }
           if (autoPlay) {
+            state.mediaTimeReady = true;
             ev.target.playVideo();
           }
-          updateScrubberUI(getCurrentTime() || startSec || 0, getDuration());
+          var ytReadyT = getCurrentTime();
+          if (ytReadyT > 0 || !startSec) {
+            state.mediaTimeReady = true;
+          }
+          updateScrubberUI(ytReadyT || startSec || 0, getDuration());
           updatePlayPauseUI();
           updateMobileLayoutMetrics();
         },
@@ -5522,6 +5945,7 @@
           if (!ev) return;
           updateScrubberUI(getEffectiveTime(), getDuration());
           if (ev.data === 1) {
+            state.mediaTimeReady = true;
             state.pendingPlayUntil = 0;
             state.uiPlaying = true;
             updatePlayPauseUI();
@@ -5627,6 +6051,7 @@
       if (inputEl.blur) inputEl.blur();
       seekTo(val, false, { isManualSeek: true });
       showOverlayBar(true);
+      scheduleClosePcMediaAutohideDock(320);
     };
 
     inputEl.addEventListener('change', commitSeek);
@@ -6567,6 +6992,7 @@
     }
 
     window.addEventListener('lute:pc-mini-pos-changed', syncPcMiniPosUI);
+    wirePcMediaAutohide();
 
     if (podPosBtn) {
       podPosBtn.addEventListener('click', function (e) {
@@ -6683,6 +7109,7 @@
             dock.style.setProperty('--media-video-height', nextH + 'px');
             document.documentElement.style.setProperty('--media-video-height', nextH + 'px');
             applyCustomization();
+            if (prefs.videoPos === 'left') notifyPagedRelayout(false);
           };
           var onUp = function () {
             window.removeEventListener('pointermove', onMove, true);
@@ -6698,6 +7125,7 @@
               applyCustomization();
             }
             writePref('lute_media_video_height_169', prefs.videoHeight);
+            if (prefs.videoPos === 'left') notifyPagedRelayout(true);
           };
           window.addEventListener('pointermove', onMove, true);
           window.addEventListener('pointerup', onUp, true);
@@ -6710,6 +7138,7 @@
           prefs.videoHeight = 560;
           writePref('lute_media_video_height_169', 560);
           applyCustomization();
+          if (prefs.videoPos === 'left') notifyPagedRelayout(true);
         });
       }
 
@@ -7532,8 +7961,9 @@
     }
 
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
+      if (document.hidden || document.visibilityState === 'hidden') {
         stopWordSyncLoop();
+        flushMediaProgressKeepalive();
       } else if (isPlaying()) {
         startWordSyncLoop();
       }
@@ -7580,20 +8010,8 @@
       setSettingsOpen(false);
     });
 
-    var sendUnloadProgress = function () {
-      var t = getCurrentTime();
-      if (!t || t < 0.5) return;
-      var rounded = Math.floor(t);
-      writePref('lute_media_progress_' + bookId, String(rounded));
-      if (navigator.sendBeacon) {
-        try {
-          var blob = new Blob([JSON.stringify({ time: rounded })], { type: 'application/json' });
-          navigator.sendBeacon('/media/api/book/' + encodeURIComponent(bookId) + '/progress', blob);
-        } catch (e) {}
-      }
-    };
-    window.addEventListener('pagehide', sendUnloadProgress);
-    window.addEventListener('beforeunload', sendUnloadProgress);
+    window.addEventListener('pagehide', flushMediaProgressKeepalive);
+    window.addEventListener('beforeunload', flushMediaProgressKeepalive);
 
     wireSplitDividerDrag();
     wireManualScrollDetection();
@@ -7606,6 +8024,7 @@
           writePref('lute_media_video_pos', prefs.videoPos);
           applyCustomization();
           placeDock(false);
+          notifyPagedRelayout(true);
           return;
         }
         var tsBtn = e.target.closest('[data-media-ts]');
@@ -7613,6 +8032,7 @@
           prefs.tsMode = tsBtn.getAttribute('data-media-ts');
           writePref('lute_media_ts_mode', prefs.tsMode);
           applyCustomization();
+          notifyPagedRelayout(true);
           return;
         }
         var flowBtn = e.target.closest('[data-media-flow]');
@@ -7620,6 +8040,7 @@
           prefs.flowMode = flowBtn.getAttribute('data-media-flow');
           writePref('lute_media_flow_mode', prefs.flowMode);
           applyCustomization();
+          notifyPagedRelayout(true);
           return;
         }
         var hlBtn = e.target.closest('[data-media-pref="highlightMode"]');
@@ -7669,6 +8090,7 @@
           prefs.textWidth = widthBtn.getAttribute('data-media-width');
           writePref('lute_media_text_width', prefs.textWidth);
           applyCustomization();
+          notifyPagedRelayout(true);
           return;
         }
         var alignBtn = e.target.closest('[data-media-align]');
@@ -7678,6 +8100,7 @@
             prefs.textAlign = nextAlign;
             writePref('lute_media_text_align', prefs.textAlign);
             applyCustomization();
+            notifyPagedRelayout(true);
           }
         }
       });
@@ -7703,6 +8126,7 @@
           prefs.videoHeight = Math.max(140, Math.min(560, parseInt(heightRange.value, 10) || 220));
           writePref('lute_media_video_height_169', prefs.videoHeight);
           applyCustomization();
+          if (prefs.videoPos === 'left') notifyPagedRelayout(false);
         });
       }
 
@@ -7712,6 +8136,7 @@
           prefs.cueGap = Math.max(2, Math.min(24, parseInt(gapRange.value, 10) || 10));
           writePref('lute_media_cue_gap', prefs.cueGap);
           applyCustomization();
+          notifyPagedRelayout(true);
         });
       }
 
@@ -7721,6 +8146,7 @@
           prefs.textOffset = Math.max(0, Math.min(240, parseInt(offsetRange.value, 10) || 0));
           writePref('lute_media_text_offset', prefs.textOffset);
           applyCustomization();
+          notifyPagedRelayout(true);
         });
       }
     }
@@ -7874,6 +8300,43 @@
     },
     getState: function () { return state; },
     getPrefs: function () { return prefs; },
+    notifyManualNavigation: function () {
+      if (prefs.autoScroll) {
+        state.manualScrollPauseUntil = Date.now() + prefs.autoScrollPauseMs;
+      }
+      scheduleJumpActiveBtnUpdate();
+    },
+    onBeforePageChange: function (prevPage, nextPage, opts) {
+      var isMedia = Boolean((opts && opts.source === 'media-sync') || state.mediaInitiatedPageJump);
+      state.mediaInitiatedPageJump = false;
+      if (!isMedia && state.mediaInfo && state.mediaInfo.has_media && !state.isFullscreen) {
+        var audioPage = findPageForTime(getEffectiveTime());
+        if (audioPage && nextPage !== audioPage) {
+          state.manualPageBrowse = true;
+          state.pendingJumpSec = null;
+          state.scrollToCueAfterPageLoad = false;
+          state.pendingPagedRevealParaIdx = -1;
+        } else if (audioPage && nextPage === audioPage) {
+          state.manualPageBrowse = false;
+          if (prefs.autoScroll) {
+            state.manualScrollPauseUntil = Date.now() + prefs.autoScrollPauseMs;
+          }
+        }
+        scheduleJumpActiveBtnUpdate();
+      }
+    },
+    onPagedPageReady: function () {
+      var idx = state.pendingPagedRevealParaIdx;
+      state.pendingPagedRevealParaIdx = -1;
+      if (idx >= 0 && window.LutePagedReader && typeof window.LutePagedReader.revealElement === 'function') {
+        var theTextEl = document.getElementById('thetext');
+        var paras = theTextEl ? theTextEl.querySelectorAll('p') : [];
+        if (paras[idx]) {
+          window.LutePagedReader.revealElement(paras[idx], { immediate: true, source: 'auto' });
+        }
+      }
+      scheduleJumpActiveBtnUpdate();
+    },
     setFullscreenHandler: function (fn) { state.fullscreenHandler = fn; },
     beforePcPanelsHiddenChange: function () {
       if (isMobileViewport() || state.isFullscreen) {
@@ -7906,6 +8369,7 @@
         pcMiniPlayer.setAttribute('aria-hidden', isPcPanelsHidden() ? 'false' : 'true');
       }
       syncPcMiniPosUI();
+      syncPcMediaAutohideUI();
       syncPodcastBarHeight();
       var destEl = isPcPanelsHidden()
         ? pcMiniPlayer
@@ -8030,6 +8494,43 @@
           .then(function (allData) {
             state.allCuesByPage = (allData && allData.pages) || {};
             decorateForPage(pageNumEl.value || state.loadedPageNum);
+
+            if (!state.initialLandingDone && state.initialResumeSec > 0) {
+              state.initialLandingDone = true;
+              var curPgNum = parseInt(pageNumEl.value || state.loadedPageNum, 10) || 1;
+              var targetPgNum = findPageForTime(state.initialResumeSec);
+              if (targetPgNum && targetPgNum !== curPgNum) {
+                if (window.LutePagedReader && typeof window.LutePagedReader.cancelPendingRestore === 'function') {
+                  window.LutePagedReader.cancelPendingRestore();
+                }
+                state.scrollToCueAfterPageLoad = true;
+                jumpToPageForTime(state.initialResumeSec, { isManualSeek: true, force: true });
+              } else {
+                var landIdx = findCueIndexOnCurrentPage(state.initialResumeSec);
+                var theTextLand = document.getElementById('thetext');
+                var landParas = theTextLand ? theTextLand.querySelectorAll('p') : [];
+                if (landIdx >= 0 && landParas[landIdx]) {
+                  if (window.LutePagedReader && typeof window.LutePagedReader.cancelPendingRestore === 'function') {
+                    window.LutePagedReader.cancelPendingRestore();
+                  }
+                  highlightCue(landIdx, false);
+                  if (
+                    window.LutePagedReader &&
+                    typeof window.LutePagedReader.isActive === 'function' &&
+                    window.LutePagedReader.isActive()
+                  ) {
+                    if (typeof window.LutePagedReader.relayout === 'function') {
+                      window.LutePagedReader.relayout({ immediate: true, force: true });
+                    }
+                    if (typeof window.LutePagedReader.revealElement === 'function') {
+                      window.LutePagedReader.revealElement(landParas[landIdx], { immediate: true });
+                    }
+                  } else {
+                    scrollCueElementIntoView(landParas[landIdx], { immediate: true });
+                  }
+                }
+              }
+            }
 
             var theText = document.getElementById('thetext');
             if (theText && window.MutationObserver) {

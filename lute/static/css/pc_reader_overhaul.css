@@ -977,12 +977,8 @@
   #reading_menu #rm-sheet-body .text-options-btn-container:nth-child(3),
   #reading_menu #rm-sheet-body .rm-pc-legacy-col-btn,
   body.has-media-book #reading_menu #rm-sheet-body #rm-pc-text-align-row,
-  body.has-media-book #reading_menu #rm-sheet-body #rm-pc-read-mode-row,
-  body.has-media-book #reading_menu #rm-sheet-body #rm-pc-paged-end-row,
   html:not([data-pc-read-mode="paged"]) #reading_menu #rm-sheet-body #rm-pc-paged-end-row,
-  body.has-media-book #reading_menu #rm-sheet-body #rm-pc-paged-end-btn-row,
   html:not([data-pc-read-mode="paged"]) #reading_menu #rm-sheet-body #rm-pc-paged-end-btn-row,
-  body.has-media-book #reading_menu #rm-sheet-body #rm-pc-paged-end-guard-row,
   html:not([data-pc-read-mode="paged"]) #reading_menu #rm-sheet-body #rm-pc-paged-end-guard-row,
   #reading_menu #rm-sheet-body .rm-item-next-theme,
   #reading_menu #rm-sheet-body #media-menu-player-settings-row,
@@ -3511,14 +3507,50 @@
     width: calc(var(--pc-right-pane-w, 45%) - 24px) !important;
   }
 
-  /* Keep left-docked Podcast mode looking consistent with the floating capsule */
-  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+  /* Keep left-docked Podcast mode floating cleanly (supports Auto-Hide + Paged without stealing height) */
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #read_pane_left #media-left-slot {
+    position: static !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #read_pane_left #media-left-slot .media-sync-dock.is-podcast {
+    position: static !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]):not([data-pc-audio-autohide="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll {
+    padding-bottom: 122px !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    position: fixed !important;
+    top: auto !important;
+    left: calc((100vw - var(--pc-right-pane-w, 45%)) / 2) !important;
+    right: auto !important;
+    bottom: 18px !important;
+    transform: translateX(-50%);
     flex-direction: column !important;
     gap: 8px !important;
     width: fit-content !important;
-    min-width: min(440px, calc(100% - 32px)) !important;
-    max-width: calc(100% - 32px) !important;
-    margin: 10px auto !important;
+    min-width: min(520px, calc(100vw - var(--pc-right-pane-w, 45%) - 32px)) !important;
+    max-width: calc(100vw - var(--pc-right-pane-w, 45%) - 24px) !important;
+    margin: 0 !important;
     padding: 9px 14px 10px !important;
     border-radius: 20px !important;
     background: rgba(24, 25, 29, 0.76) !important;
@@ -3528,27 +3560,49 @@
     box-shadow: var(--pc-shadow-float) !important;
     box-sizing: border-box !important;
     user-select: none !important;
+    pointer-events: auto !important;
+    z-index: 90 !important;
+    transform-origin: bottom center !important;
   }
 
-  html[data-color-scheme="light"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active.pc-dict-floating:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified,
+  html[data-pc-dict-mode="floating"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    left: 50% !important;
+    min-width: min(520px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified:not(.is-pc-flipping) {
+    transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  html:not([data-pc-panels-hidden="1"]) body.pc-col-resizing.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
+    transition: none !important;
+  }
+
+  html[data-color-scheme="light"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified {
     background: rgba(255, 255, 255, 0.80) !important;
     backdrop-filter: blur(20px) saturate(155%) !important;
     -webkit-backdrop-filter: blur(20px) saturate(155%) !important;
   }
 
-  /* Hide Show-Video button in local audio-only books (keep separator for position toggle on PC) */
+  /* Hide Show-Video button in local audio-only books (keep separator for position / auto-hide toggle on PC) */
   .media-sync-dock.is-audio-only #media-podcast-bar.pc-mp-unified #media-pod-show-btn {
     display: none !important;
   }
 
   /* Hide side-position arrow when video dock itself is configured on the left */
-  body.has-media-book.media-dock-left #media-podcast-bar.pc-mp-unified #media-pod-side-btn,
-  body.has-media-book.media-dock-left .media-sync-dock.is-audio-only #media-podcast-bar.pc-mp-unified #media-pod-show-sep {
+  body.has-media-book.media-dock-left #media-podcast-bar.pc-mp-unified #media-pod-side-btn {
+    display: none !important;
+  }
+
+  /* Hide auto-hide button when Podcast bar is docked on the right (keeps lute_pc_audio_autohide intact) */
+  html:not([data-pc-panels-hidden="1"]):not([data-pc-mini-pos="left"]) body.has-media-book.media-dock-right.media-podcast-active #media-podcast-bar.pc-mp-unified #media-pod-autohide-btn {
     display: none !important;
   }
 
   /* Media Sync Podcast Mode + Left Position (frees 100% Extended Dictionary height!) */
-  html[data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll {
+  html[data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]):not([data-pc-audio-autohide="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll {
     padding-bottom: 122px !important;
   }
 
@@ -4778,7 +4832,7 @@
     -webkit-hyphens: none !important;
   }
 
-  html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
+  html[data-pc-panels-hidden="1"]:not([data-pc-audio-autohide="1"]) body.has-media-book:not(.media-fullscreen-active) #media-text-scroll {
     padding-bottom: 122px !important;
   }
 
@@ -4928,6 +4982,124 @@
 
   html[data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player {
     display: flex !important;
+  }
+
+  /* Media Sync Auto-Hide Dock (PC floating bars ONLY — right-docked stays pinned) */
+  #media-pc-dock-hotzone {
+    display: none;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player:not(.is-pc-autohide-open),
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified:not(.is-pc-autohide-open),
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified:not(.is-pc-autohide-open) {
+    transform: translate3d(-50%, calc(100% + 26px), 0) !important;
+    pointer-events: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player.is-pc-autohide-open,
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open,
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open {
+    transform: translate3d(-50%, 0, 0) !important;
+    pointer-events: auto !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player:not(.is-pc-flipping):not(.is-pc-autohide-open),
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified:not(.is-pc-flipping):not(.is-pc-autohide-open),
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified:not(.is-pc-flipping):not(.is-pc-autohide-open) {
+    transition: transform var(--lute-motion-exit, 145ms) var(--lute-ease-exit, cubic-bezier(0.4, 0, 1, 1)), left 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player.is-pc-autohide-open:not(.is-pc-flipping),
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open:not(.is-pc-flipping),
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open:not(.is-pc-flipping) {
+    transition: transform var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1)), left 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-pc-dock-hotzone,
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-pc-dock-hotzone,
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #media-pc-dock-hotzone {
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    position: fixed !important;
+    bottom: 0 !important;
+    height: 18px !important;
+    z-index: 89 !important;
+    transform: translateX(-50%) !important;
+    cursor: pointer !important;
+    background: transparent !important;
+    transition: opacity 140ms ease !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-pc-dock-hotzone,
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active.pc-dict-floating:not(.media-fullscreen-active) #media-pc-dock-hotzone,
+  html[data-pc-audio-autohide="1"][data-pc-dict-mode="floating"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #media-pc-dock-hotzone {
+    left: 50% !important;
+    width: min(520px, calc(100vw - 80px)) !important;
+  }
+
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-pc-dock-hotzone,
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]):not([data-pc-dict-mode="floating"]) body.has-media-book.media-dock-left.media-podcast-active:not(.pc-dict-floating):not(.media-fullscreen-active) #media-pc-dock-hotzone {
+    left: calc((100vw - var(--pc-right-pane-w, 45%)) / 2) !important;
+    width: min(520px, calc(100vw - var(--pc-right-pane-w, 45%) - 64px)) !important;
+  }
+
+  #media-pc-dock-hotzone .media-pc-dock-pill {
+    display: block;
+    width: 56px;
+    height: 4px;
+    margin-bottom: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap), background-color 140ms ease;
+  }
+
+  html[data-color-scheme="light"] #media-pc-dock-hotzone .media-pc-dock-pill {
+    background: rgba(15, 23, 42, 0.28);
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  }
+
+  #media-pc-dock-hotzone:hover .media-pc-dock-pill {
+    transform: scaleX(1.22);
+    background: var(--primary, #339af0);
+  }
+
+  #media-pc-dock-hotzone.is-dock-open {
+    opacity: 0 !important;
+    pointer-events: auto !important;
+  }
+
+  /* Invisible continuous hover bridge from capsule bottom down to viewport bottom (0..18px gap) */
+  html[data-pc-audio-autohide="1"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #pc-mini-player.is-pc-autohide-open::after,
+  html[data-pc-audio-autohide="1"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open::after,
+  html[data-pc-audio-autohide="1"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) .media-sync-dock.is-podcast #media-podcast-bar.pc-mp-unified.is-pc-autohide-open::after {
+    content: "" !important;
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: 100% !important;
+    height: 24px !important;
+    background: transparent !important;
+    pointer-events: auto !important;
+  }
+
+  #pc-mini-player .pc-mp-autohide-btn.is-active,
+  #media-podcast-bar.pc-mp-unified .pc-mp-autohide-btn.is-active {
+    background-color: rgba(51, 154, 240, 0.16) !important;
+    border-color: rgba(51, 154, 240, 0.36) !important;
+    color: var(--primary, #339af0) !important;
+  }
+
+  html[data-color-scheme="light"] #pc-mini-player .pc-mp-autohide-btn.is-active,
+  html[data-color-scheme="light"] #media-podcast-bar.pc-mp-unified .pc-mp-autohide-btn.is-active {
+    background-color: rgba(34, 139, 230, 0.12) !important;
+    border-color: rgba(34, 139, 230, 0.34) !important;
+    color: #1971c2 !important;
   }
 
   #pc-mini-player .pc-mp-top,
@@ -5991,6 +6163,7 @@
   html.lute-no-blur #audio-pc-settings-popover,
   html.lute-no-blur #audio-pc-scrub-tooltip,
   html.lute-no-blur #audio-pc-dock-hotzone .audio-pc-dock-pill,
+  html.lute-no-blur #media-pc-dock-hotzone .media-pc-dock-pill,
   html.lute-no-blur .pc-modal-card,
   html.lute-no-blur .pc-reader-toast {
     backdrop-filter: none !important;
@@ -6022,6 +6195,7 @@
   html.lute-no-blur[data-color-scheme="light"] #audio-pc-settings-popover,
   html.lute-no-blur[data-color-scheme="light"] #audio-pc-scrub-tooltip,
   html.lute-no-blur[data-color-scheme="light"] #audio-pc-dock-hotzone .audio-pc-dock-pill,
+  html.lute-no-blur[data-color-scheme="light"] #media-pc-dock-hotzone .media-pc-dock-pill,
   html.lute-no-blur[data-color-scheme="light"] .pc-modal-card,
   html.lute-no-blur[data-color-scheme="light"] .pc-reader-toast {
     backdrop-filter: none !important;
@@ -6165,6 +6339,8 @@
     #pc-mini-tooltip .pct-expand-btn,
     #audio-pc-dock-hotzone,
     #audio-pc-dock-hotzone .audio-pc-dock-pill,
+    #media-pc-dock-hotzone,
+    #media-pc-dock-hotzone .media-pc-dock-pill,
     #lute-paged-bar,
     .lute-paged-dot,
     .lute-paged-rail-fill,
@@ -6191,19 +6367,22 @@
     display: none;
   }
 
-  /* Lock vertical document scroll strictly while paged mode is active on non-media books */
-  html[data-pc-read-mode="paged"]:has(body:not(.has-media-book):not(.media-fullscreen-active)),
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) {
+  /* Lock vertical document scroll strictly while paged mode is active (outside fullscreen) */
+  html[data-pc-read-mode="paged"]:has(body:not(.media-fullscreen-active)),
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) {
     overflow: hidden !important;
     height: 100dvh !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll,
-  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container.focus-mode-active #media-text-scroll,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll,
-  html[data-pc-read-mode="paged"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-classic-audio:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #read_pane_container.focus-mode-active #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body.has-classic-audio:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-classic-audio:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body.has-media-book:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"][data-pc-mini-pos="left"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-right.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll,
+  html[data-pc-read-mode="paged"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left.media-podcast-active:not(.media-fullscreen-active) #media-text-scroll {
     position: relative !important;
     height: calc(100dvh - var(--pc-hdr-h, 60px)) !important;
     max-height: calc(100dvh - var(--pc-hdr-h, 60px)) !important;
@@ -6217,21 +6396,21 @@
     box-sizing: border-box !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-viewport,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-prev,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-next,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-end-group,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #reading-footer {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-viewport,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-prev,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-next,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #lute-paged-end-group,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #reading-footer {
     visibility: hidden !important;
     opacity: 0 !important;
     pointer-events: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #thetext {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.lute-page-loading #thetext {
     min-height: 0 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-viewport {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-viewport {
     display: block !important;
     position: relative !important;
     width: var(--paged-clip-w, 780px) !important;
@@ -6242,7 +6421,7 @@
   }
 
   /* Subtle open-book center gutter divider in 2-column spread */
-  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-viewport::after {
+  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #lute-paged-viewport::after {
     content: "";
     position: absolute;
     top: 4px;
@@ -6254,7 +6433,7 @@
     pointer-events: none;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-track {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-track {
     display: block !important;
     width: 100% !important;
     height: var(--paged-stage-h, 60vh) !important;
@@ -6275,17 +6454,17 @@
     100% { opacity: 1; }
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-track.is-sheet-fading {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-track.is-sheet-fading {
     animation: lute-paged-sheet-fade-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Neutralize legacy #thetext column-count rules (pc_reader_overhaul.css:4507-4515) */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext,
-  html[data-pc-read-mode="paged"][data-pc-effective-cols="1"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext,
-  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container.focus-mode-active #media-text-scroll #thetext {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext,
+  html[data-pc-read-mode="paged"][data-pc-effective-cols="1"] body:not(.media-fullscreen-active) #media-text-scroll #thetext,
+  html[data-pc-read-mode="paged"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #media-text-scroll #thetext,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #media-text-scroll #thetext,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #media-text-scroll #thetext,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #read_pane_container.focus-mode-active #media-text-scroll #thetext {
     column-count: auto !important;
     column-gap: normal !important;
     max-width: none !important;
@@ -6295,10 +6474,10 @@
     min-height: 0 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetexttitle,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.has-media-book):not(.media-fullscreen-active) #thetexttitle,
-  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.has-media-book):not(.media-fullscreen-active) #thetexttitle,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #read_pane_container.focus-mode-active #thetexttitle {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetexttitle,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"] body:not(.media-fullscreen-active) #thetexttitle,
+  html[data-pc-read-mode="paged"][data-pc-panels-hidden="1"][data-pc-effective-cols="2"] body:not(.media-fullscreen-active) #thetexttitle,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #read_pane_container.focus-mode-active #thetexttitle {
     max-width: none !important;
     margin: 0 0 18px 0 !important;
     padding: 0 !important;
@@ -6318,19 +6497,49 @@
     widows: 2;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-spacer-p {
+  /* Preserve constant Lines padding/border-left and column integrity on media books */
+  html[data-pc-read-mode="paged"] body.has-media-book:not(.media-fullscreen-active) #media-text-scroll #thetext:not(.media-flow-paragraphs) p[data-media-decorated="1"] {
+    margin-top: 0 !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    margin-bottom: var(--media-cue-gap, 10px) !important;
+    break-inside: avoid !important;
+    -webkit-column-break-inside: avoid !important;
+  }
+
+  /* Video: Left + panels visible + non-podcast: stack #media-left-slot above #media-text-scroll */
+  html[data-pc-read-mode="paged"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-podcast-active):not(.media-fullscreen-active) #read_pane_left {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  html[data-pc-read-mode="paged"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-podcast-active):not(.media-fullscreen-active) #read_pane_left #media-left-slot {
+    flex: 0 0 auto !important;
+  }
+
+  html[data-pc-read-mode="paged"]:not([data-pc-panels-hidden="1"]) body.has-media-book.media-dock-left:not(.media-podcast-active):not(.media-fullscreen-active) #read_pane_left #media-text-scroll {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-spacer-p {
     display: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-1 {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-1 {
     margin-bottom: var(--paged-line-px, 28px) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-2 {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-2 {
     margin-bottom: calc(var(--paged-line-px, 28px) * 2) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-3 {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext p.lute-paged-gap-after-3 {
     margin-bottom: calc(var(--paged-line-px, 28px) * 3) !important;
   }
 
@@ -6339,8 +6548,8 @@
     display: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext img,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll #thetext .book-illustration {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext img,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll #thetext .book-illustration {
     max-height: calc(var(--paged-stage-h, 60vh) - 16px) !important;
     max-width: 100% !important;
     width: auto !important;
@@ -6352,13 +6561,13 @@
 
   /* Hide #reading-footer completely in Paged mode (Scroll mode stays 100% untouched).
      End-of-page actions live in #lute-paged-end-group stacked on the right edge. */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #reading-footer {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #reading-footer {
     display: none !important;
   }
 
   /* Tall LingQ-style lateral navigation rails (cleared >= 16px from #pc-col-resize-handle) */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -6383,25 +6592,25 @@
     transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev {
     left: 16px !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next {
     right: 20px !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev svg,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next svg,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn svg {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev svg,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next svg,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn svg {
     display: block !important;
     flex-shrink: 0 !important;
     pointer-events: none !important;
     transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
     background-color: rgba(255, 255, 255, 0.055) !important;
     border-color: rgba(255, 255, 255, 0.11) !important;
     color: var(--text-bright) !important;
@@ -6409,43 +6618,43 @@
     transform: none !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
     background-color: rgba(15, 23, 42, 0.05) !important;
     border-color: rgba(15, 23, 42, 0.11) !important;
     color: var(--text-bright) !important;
     opacity: 1 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
     background-color: rgba(255, 255, 255, 0.09) !important;
     transform: none !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
     background-color: rgba(15, 23, 42, 0.085) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active svg,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active svg,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn:not(:disabled):active svg {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active svg,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active svg,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn:not(:disabled):active svg {
     transform: scale(0.88) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:disabled,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:disabled {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:disabled,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:disabled {
     opacity: 0.22 !important;
     cursor: default !important;
   }
 
   /* On sheet N/N swap single › rail for #lute-paged-end-group (exact 50%/50% Split or 100% green Single) */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.is-last-sheet #lute-paged-next {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.is-last-sheet #lute-paged-next {
     display: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #media-text-scroll.is-last-sheet #lute-paged-end-group {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #media-text-scroll.is-last-sheet #lute-paged-end-group {
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
@@ -6462,7 +6671,7 @@
     z-index: 12 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -6482,13 +6691,13 @@
     transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn.is-hidden,
-  html[data-pc-read-mode="paged"][data-pc-paged-end-btn="single"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-btn.is-hidden,
+  html[data-pc-read-mode="paged"][data-pc-paged-end-btn="single"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
     display: none !important;
   }
 
   /* Upper 50% (Split) or Full 100% (Single / Final book page): semantic green "All known & next" */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
     position: relative !important;
     overflow: hidden !important;
     background-color: rgba(64, 192, 87, 0.11) !important;
@@ -6496,12 +6705,12 @@
     color: #51cf66 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known svg {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known svg {
     position: relative !important;
     z-index: 1 !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
     content: "" !important;
     position: absolute !important;
     inset: 0 !important;
@@ -6518,9 +6727,9 @@
     to   { transform: scaleY(1); }
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
     cursor: default !important;
     background-color: rgba(64, 192, 87, 0.05) !important;
     border-color: rgba(64, 192, 87, 0.18) !important;
@@ -6528,93 +6737,93 @@
     transform: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding svg {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding svg {
     transform: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding::before {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding::before {
     opacity: 1 !important;
     animation: lute-paged-guard-fill 950ms linear forwards !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
     background-color: rgba(64, 192, 87, 0.22) !important;
     border-color: rgba(64, 192, 87, 0.58) !important;
     color: #69db7c !important;
     transform: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):active {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):active {
     background-color: rgba(64, 192, 87, 0.28) !important;
     transform: none !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
     background-color: rgba(47, 158, 68, 0.085) !important;
     border: 1px solid rgba(47, 158, 68, 0.28) !important;
     color: #2b8a3e !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
     background-color: rgba(47, 158, 68, 0.13) !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
     cursor: default !important;
     background-color: rgba(47, 158, 68, 0.04) !important;
     border-color: rgba(47, 158, 68, 0.16) !important;
     color: rgba(43, 138, 62, 0.48) !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
     background-color: rgba(47, 158, 68, 0.17) !important;
     border-color: rgba(47, 158, 68, 0.54) !important;
     color: #237032 !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):active {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):active {
     background-color: rgba(47, 158, 68, 0.23) !important;
   }
 
   /* Lower 50% (Split only): neutral "Next page" */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
     background-color: rgba(255, 255, 255, 0.03) !important;
     border: 1px solid rgba(255, 255, 255, 0.09) !important;
     color: var(--text-muted) !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
     background-color: rgba(255, 255, 255, 0.085) !important;
     border-color: rgba(255, 255, 255, 0.22) !important;
     color: var(--text-bright) !important;
     transform: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:active {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:active {
     background-color: rgba(255, 255, 255, 0.12) !important;
     transform: none !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
     background-color: rgba(15, 23, 42, 0.025) !important;
     border: 1px solid rgba(15, 23, 42, 0.10) !important;
     color: var(--text-muted) !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
     background-color: rgba(15, 23, 42, 0.07) !important;
     border-color: rgba(15, 23, 42, 0.22) !important;
     color: var(--text-bright) !important;
   }
 
-  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:active {
+  html[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:active {
     background-color: rgba(15, 23, 42, 0.105) !important;
   }
 
   /* Discreet sheet-progress pill inside #reading-header (next to #page_indicator) */
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -6632,7 +6841,7 @@
     user-select: none !important;
   }
 
-  html[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active):has(#media-text-scroll.lute-page-loading) #reading-header #lute-paged-bar,
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active):has(#media-text-scroll.lute-page-loading) #reading-header #lute-paged-bar,
   #reading-header #lute-paged-bar.is-single-sheet {
     display: none !important;
   }
@@ -6750,8 +6959,8 @@
   }
 
   /* Full html.lute-no-blur parity (100% opaque alpha 1 + crisp 1px border, Dark & Light) */
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #25272d !important;
@@ -6759,13 +6968,13 @@
     color: #f8f9fa !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
     background-color: #2e3138 !important;
     border-color: #4d515b !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #1f2126 !important;
@@ -6773,13 +6982,13 @@
     color: #adb5bd !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
     background-color: #2c2e35 !important;
     border-color: #4d515b !important;
     color: #f8f9fa !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #182a1e !important;
@@ -6787,33 +6996,33 @@
     color: #51cf66 !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
     background-color: #1f3c28 !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
     background-color: #162019 !important;
     border-color: #24472e !important;
     color: #467851 !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
     background-color: #1f3c28 !important;
     border-color: #37b24d !important;
     color: #8ce99a !important;
   }
 
-  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
+  html.lute-no-blur[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: #25262B !important;
     border: 1px solid #373A40 !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):hover,
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):hover {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #f1f5f9 !important;
@@ -6821,13 +7030,13 @@
     color: #1a1b1e !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-prev:not(:disabled):active,
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-next:not(:disabled):active {
     background-color: #e2e8f0 !important;
     border-color: #94a3b8 !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #ffffff !important;
@@ -6835,13 +7044,13 @@
     color: #495057 !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-next:hover {
     background-color: #f1f5f9 !important;
     border-color: #94a3b8 !important;
     color: #1a1b1e !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: #ebfbee !important;
@@ -6849,25 +7058,25 @@
     color: #2b8a3e !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known::before {
     background-color: #d3f9d8 !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding,
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:hover,
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known.is-end-guarding:active {
     background-color: #f4fbf5 !important;
     border-color: #b2f2bb !important;
     color: #74b882 !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #lute-paged-end-group .lute-paged-end-known:not(.is-end-guarding):hover {
     background-color: #d3f9d8 !important;
     border-color: #40c057 !important;
     color: #1e6b2d !important;
   }
 
-  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.has-media-book):not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
+  html.lute-no-blur[data-color-scheme="light"][data-pc-read-mode="paged"] body:not(.media-fullscreen-active) #reading-header #lute-paged-bar:not(.is-single-sheet) {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: #f1f5f9 !important;
