@@ -19,6 +19,12 @@
   const TERMS_LAYOUT_KEY = "lute_pc_terms_layout";    // "2col" | "1col" (Standalone Terms pages)
   const PANEL_STYLE_KEY = "lute_pc_panel_style";      // "cards" | "docked"
   const PANELS_HIDDEN_KEY = "lute_pc_panels_hidden";  // "1" | "0"
+  const PANELS_HIDDEN_VIDEO_KEY = "lute_pc_panels_hidden_video"; // "1" | "0"
+  function getPanelsHiddenKey() {
+    return document.documentElement.getAttribute("data-pc-book-kind") === "video"
+      ? PANELS_HIDDEN_VIDEO_KEY
+      : PANELS_HIDDEN_KEY;
+  }
   const TOOLTIP_MODE_KEY = "lute_pc_tooltip_mode";    // "rich" | "compact" | "off"
   const TIP_STATUS_FILTER_KEY = "lute_pc_tooltip_statuses"; // JSON { learning, known, ignored }
   const DUAL_SYNC_KEY = "lute_pc_dual_sync";          // "1" | "0"
@@ -1204,7 +1210,7 @@
   let preferredPanelStyle = readPref(PANEL_STYLE_KEY, "cards") === "docked" ? "docked" : "cards";
   let standaloneModalBackdrop = null;
   let standaloneCallbacks = { onSave: null, onDelete: null, onClose: null };
-  let panelsHidden = readPref(PANELS_HIDDEN_KEY, "0") === "1";
+  let panelsHidden = readPref(getPanelsHiddenKey(), "0") === "1";
   let effectiveTwoCol = false;
   let morePopoverAnchor = null;
   let tooltipMode = "rich";
@@ -1837,7 +1843,7 @@
       }
     }
     panelsHidden = next;
-    writePref(PANELS_HIDDEN_KEY, next ? "1" : "0");
+    writePref(getPanelsHiddenKey(), next ? "1" : "0");
     closePopovers();
     if (next) {
       clearExternalDictOverlayRect();
@@ -7848,7 +7854,7 @@
     const pagedRows =
       row(["PageDown", "PageUp"], "Next / Previous sheet") +
       row(["Alt+→", "Alt+←"], "Next / Previous sheet") +
-      (!isClassicAudio ? row(["Space", "Shift+Space"], "Next / Previous sheet") : "");
+      (!isClassicAudio && !isMedia ? row(["Space", "Shift+Space"], "Next / Previous sheet") : "");
 
     const mediaSec = isMedia
       ? '<div class="pc-sc-col">' +
@@ -7863,6 +7869,8 @@
           row(["P"], "Toggle Auto-pause per cue") +
           row(["F"], "Toggle Fullscreen") +
           row(["C"], "Toggle Fullscreen CC") +
+          '<div class="pc-modal-sec-title pc-sc-subsec-title">Paged Mode</div>' +
+          pagedRows +
         "</div>"
       : (isClassicAudio
           ? '<div class="pc-sc-col">' +
