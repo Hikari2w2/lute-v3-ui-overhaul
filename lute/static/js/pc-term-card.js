@@ -24,8 +24,6 @@
   const DUAL_SYNC_KEY = "lute_pc_dual_sync";          // "1" | "0"
   const TIP_SCALE_KEY = "lute_quick_tooltip_scale";   // 100..160
   const HOVER_ENTER_DELAY_MS = 220;
-  const HOVER_LEAVE_DELAY_MS = 240;
-  const HOVER_LEAVE_DELAY_FS_MS = 320;
   const FS_RECT_KEY = "lute_media_fs_lookup_rect";
   const BING_SEARCH_PARAMS = "q=[LUTE]&form=HDRSC2&first=1&tsc=ImageHoverTitle";
   const SENSE_OP_SETTLED_TTL_MS = 20000;
@@ -199,6 +197,18 @@
   function getSentenceForWordEl(el) {
     if (!el || !el.closest) return "";
     try {
+      const sent = el.closest(".textsentence");
+      if (sent) {
+        let t = "";
+        if (!sent.querySelector(".media-ts-pill")) {
+          t = cleanZws(sent.textContent || "");
+        } else {
+          const clone = sent.cloneNode(true);
+          clone.querySelectorAll(".media-ts-pill").forEach(function (b) { b.remove(); });
+          t = cleanZws(clone.textContent || "");
+        }
+        if (t) return t;
+      }
       const sid = el.getAttribute && el.getAttribute("data-sentence-id");
       if (sid !== null && sid !== "") {
         const spans = document.querySelectorAll('#thetext span.textitem[data-sentence-id="' + sid + '"]');
@@ -209,18 +219,17 @@
           if (clean) return clean;
         }
       }
-      const sent = el.closest(".textsentence");
-      if (sent) {
-        const clone = sent.cloneNode(true);
-        clone.querySelectorAll(".media-ts-pill").forEach(function (b) { b.remove(); });
-        const t = cleanZws(clone.textContent || "");
-        if (t) return t;
-      }
       const p = el.closest("p");
       if (p) {
-        const clone = p.cloneNode(true);
-        clone.querySelectorAll(".media-ts-pill").forEach(function (b) { b.remove(); });
-        return cleanZws(clone.textContent || "");
+        let t = "";
+        if (!p.querySelector(".media-ts-pill")) {
+          t = cleanZws(p.textContent || "");
+        } else {
+          const clone = p.cloneNode(true);
+          clone.querySelectorAll(".media-ts-pill").forEach(function (b) { b.remove(); });
+          t = cleanZws(clone.textContent || "");
+        }
+        if (t) return t;
       }
       const fsBox = el.closest("#media-fs-subtitle-box");
       if (fsBox) return cleanZws(fsBox.textContent || "");
@@ -1081,6 +1090,8 @@
     };
   }
 
+  let lastMarkedWordEl = null;
+
   function clearPcSelectionMarks() {
     document.querySelectorAll("#thetext .newmultiterm, #thetext .pc-mt-start, #thetext .pc-mt-end").forEach(function (n) {
       n.classList.remove("newmultiterm", "pc-mt-start", "pc-mt-end");
@@ -1090,11 +1101,19 @@
   function syncPcActiveWordMark(el) {
     if (!isPcActive()) return;
     clearPcSelectionMarks();
-    document.querySelectorAll("#thetext span.kwordmarked").forEach(function (n) {
-      if (n !== el) n.classList.remove("kwordmarked");
-    });
+    const markedColl = document.getElementsByClassName("kwordmarked");
+    if (lastMarkedWordEl && lastMarkedWordEl.isConnected && markedColl.length <= 1) {
+      if (lastMarkedWordEl !== el) lastMarkedWordEl.classList.remove("kwordmarked");
+    } else if (markedColl.length > 0) {
+      document.querySelectorAll("#thetext span.kwordmarked").forEach(function (n) {
+        if (n !== el) n.classList.remove("kwordmarked");
+      });
+    }
     if (el && el.closest && el.closest("#thetext") && el.classList) {
       el.classList.add("kwordmarked");
+      lastMarkedWordEl = el;
+    } else {
+      lastMarkedWordEl = null;
     }
   }
 
@@ -1259,6 +1278,8 @@
     sentencesList: [],
     sentencesCount: 0,
     sentencesLoaded: false,
+    sentencesLoading: false,
+    inspectorDirty: false,
     bingQuery: "",
     bingResults: [],
     bingLoading: false,
@@ -1774,32 +1795,45 @@
     }
     cancelPanelScrollAnchor();
     let activeAnchor = null;
+    let pagedAnchor = null;
+    const pagedActive = Boolean(
+      window.LutePagedReader &&
+      typeof window.LutePagedReader.isActive === "function" &&
+      window.LutePagedReader.isActive()
+    );
     if (isPcActive() && !isFullscreenActive()) {
-      const curPage = getCurrentPageNumStr();
-      if (next) {
-        const snap = capturePcReadingAnchor();
-        savedScrollBeforeHide = snap;
-        scrollAfterHideY = null;
-        if (snap && (snap.atBottom || snap.scrollY > 4)) {
-          activeAnchor = snap;
+      if (pagedActive) {
+        pagedAnchor = window.LutePagedReader.captureAnchor();
+        if (typeof window.LutePagedReader.beginPanelTransition === "function") {
+          window.LutePagedReader.beginPanelTransition(pagedAnchor);
         }
       } else {
-        const curY = window.scrollY || 0;
-        const userStayedPut = Boolean(
-          savedScrollBeforeHide &&
-          savedScrollBeforeHide.pageNum === curPage &&
-          (scrollAfterHideY === null || Math.abs(curY - scrollAfterHideY) <= 14)
-        );
-        if (userStayedPut && (savedScrollBeforeHide.atBottom || savedScrollBeforeHide.scrollY > 4)) {
-          activeAnchor = savedScrollBeforeHide;
-        } else {
+        const curPage = getCurrentPageNumStr();
+        if (next) {
           const snap = capturePcReadingAnchor();
+          savedScrollBeforeHide = snap;
+          scrollAfterHideY = null;
           if (snap && (snap.atBottom || snap.scrollY > 4)) {
             activeAnchor = snap;
           }
+        } else {
+          const curY = window.scrollY || 0;
+          const userStayedPut = Boolean(
+            savedScrollBeforeHide &&
+            savedScrollBeforeHide.pageNum === curPage &&
+            (scrollAfterHideY === null || Math.abs(curY - scrollAfterHideY) <= 14)
+          );
+          if (userStayedPut && (savedScrollBeforeHide.atBottom || savedScrollBeforeHide.scrollY > 4)) {
+            activeAnchor = savedScrollBeforeHide;
+          } else {
+            const snap = capturePcReadingAnchor();
+            if (snap && (snap.atBottom || snap.scrollY > 4)) {
+              activeAnchor = snap;
+            }
+          }
+          savedScrollBeforeHide = null;
+          scrollAfterHideY = null;
         }
-        savedScrollBeforeHide = null;
-        scrollAfterHideY = null;
       }
     }
     panelsHidden = next;
@@ -1816,17 +1850,23 @@
         window.LuteClassicAudioBeforePanelsChange(next);
       }
     }
+    const prevLayoutSig = lastLayoutSig;
     syncBodyModeClasses();
     syncPanelsHiddenUI();
-    if (typeof window.LutePcSyncColumns === "function") {
-      window.LutePcSyncColumns();
-    }
     if (!next && isPcActive() && !isFullscreenActive()) {
-      if (typeof window.LutePcSyncPaneLayout === "function") {
+      if (lastLayoutSig === prevLayoutSig && typeof window.LutePcSyncPaneLayout === "function") {
         window.LutePcSyncPaneLayout();
       }
-      if (recomputeEffectiveTwoCol() && state.open && !state.bulkEditActive) {
+      const twoColChanged = recomputeEffectiveTwoCol();
+      const wasDirty = Boolean(state.inspectorDirty);
+      if ((twoColChanged || wasDirty) && state.open && !state.bulkEditActive) {
+        state.inspectorDirty = false;
         renderInspector();
+        if (wasDirty && state.activeTab === "dicts") {
+          loadExternalDictInSlot(state.activeDictKey, false);
+        } else if (wasDirty && state.activeTab === "sentences") {
+          ensureSentencesLoaded(state.seq);
+        }
       }
       if (state.activeTab === "dicts" && state.open && !state.bulkEditActive) {
         requestAnimationFrame(syncExternalDictOverlayRect);
@@ -1839,7 +1879,9 @@
       window.LuteClassicAudioAfterPanelsChange(next);
     }
     if (isPcActive() && !isFullscreenActive()) {
-      if (activeAnchor) {
+      if (pagedActive) {
+        // beginPanelTransition() owns the single post-transitionend relayout()
+      } else if (activeAnchor) {
         trackPcReadingAnchorAcrossReflow(activeAnchor, function () {
           if (next) scrollAfterHideY = window.scrollY || 0;
         });
@@ -1890,9 +1932,6 @@
     setClassIfChanged(document.body, "pc-ext-dict-active", showExtDict);
     setClassIfChanged(document.body, "pc-bulk-edit-active", state.bulkEditActive);
     syncPanelsHiddenUI();
-    if (typeof window.LutePcSyncColumns === "function") {
-      window.LutePcSyncColumns();
-    }
     syncMenuControls();
     if (!showExtDict) {
       clearExternalDictOverlayRect();
@@ -1901,6 +1940,9 @@
     const nextSig = "on|docked|" + (dockRight ? "1" : "0") + "|" + (inFs ? "1" : "0") + "|" + (panelsHid ? "1" : "0") + "|" + (tallHeader ? "1" : "0");
     if (nextSig !== lastLayoutSig) {
       lastLayoutSig = nextSig;
+      if (typeof window.LutePcSyncColumns === "function") {
+        window.LutePcSyncColumns();
+      }
       if (!panelsHid && typeof window.LutePcSyncPaneLayout === "function") {
         window.LutePcSyncPaneLayout();
       }
@@ -2331,6 +2373,50 @@
     }
   }
 
+  function syncSensesCacheFromInspector() {
+    if (!state.loadingTerm && !state.loadingSenses && state.text && state.pages.length > 0 && !state.pages.some(function (pg) { return pg && pg.loading; })) {
+      const pTerm = (state.parents.length === 1) ? state.parents[0] : "";
+      Coord.putSensesCache(state.text, state.sentence, state.lang_id, pTerm, {
+        senses: state.pages,
+        match_index: state.activePageIdx,
+        pendingInitialOp: null,
+        flowKey: Coord.senseFlightKey(state.lang_id, state.text, state.sentence)
+      });
+    }
+  }
+
+  function updateInspectorOrDefer() {
+    if (isPanelsHiddenActive() && state.open && !state.bulkEditActive) {
+      state.inspectorDirty = true;
+      syncSensesCacheFromInspector();
+      if (!suppressInspectorTipSync && dualTipState.open && isDualTipSameTerm()) {
+        syncTooltipFromInspector();
+      }
+      return;
+    }
+    renderInspector();
+  }
+
+  function ensureSentencesLoaded(seqOverride) {
+    if (!state.open || !state.text || !state.lang_id) return;
+    if (state.sentencesLoaded || state.sentencesLoading) return;
+    const mySeq = seqOverride != null ? seqOverride : state.seq;
+    state.sentencesLoading = true;
+    Coord.fetchSentences(state.lang_id, state.text).then(function (sRes) {
+      if (mySeq !== state.seq) return;
+      state.sentencesLoading = false;
+      state.sentencesList = sRes.sentences;
+      state.sentencesCount = sRes.count;
+      state.sentencesLoaded = true;
+      if (state.activeTab === "sentences" && !isPanelsHiddenActive()) {
+        renderInspector();
+      }
+    }).catch(function () {
+      if (mySeq !== state.seq) return;
+      state.sentencesLoading = false;
+    });
+  }
+
   function attachOpToInspector(op, mySeq, pageIdxHint) {
     if (!op) return;
     const unsub = op.subscribe(function (ev) {
@@ -2349,7 +2435,7 @@
           if (idx >= 0) state.activePageIdx = idx;
         }
         state.loadingSenses = false;
-        renderInspector();
+        updateInspectorOrDefer();
       } else if (ev.phase === "settled") {
         state.loadingSenses = false;
         if (ev.status === "resolved" && ev.sense) {
@@ -2379,7 +2465,7 @@
             state.pages[targetIdx].error = ev.error || "Could not load AI definition.";
           }
         }
-        renderInspector();
+        updateInspectorOrDefer();
       }
     });
     state.opUnsubs.push(unsub);
@@ -2441,6 +2527,7 @@
     state.sentencesList = [];
     state.sentencesCount = 0;
     state.sentencesLoaded = false;
+    state.sentencesLoading = false;
     state.bingQuery = text;
     state.bingResults = [];
     state.bingLoading = false;
@@ -2492,7 +2579,7 @@
 
     // Hide hover tooltip unless opened by Dual Sync
     if (!opts.keepTooltip) {
-      hideTooltip({ resume: false });
+      hideTooltip({ resume: false, keepMultiwordMarks: Boolean(payload.isMultiword) });
     }
 
     // Fast-path synchronous hydration from shared Coord caches (0ms render, zero skeleton flash)
@@ -2527,9 +2614,19 @@
       }
     }
 
+    const panelHidAtOpen = isPanelsHiddenActive();
     syncBodyModeClasses();
-    recomputeEffectiveTwoCol();
-    renderInspector();
+    if (panelHidAtOpen) {
+      state.inspectorDirty = true;
+      syncSensesCacheFromInspector();
+      if (!suppressInspectorTipSync && dualTipState.open && isDualTipSameTerm()) {
+        syncTooltipFromInspector();
+      }
+    } else {
+      state.inspectorDirty = false;
+      recomputeEffectiveTwoCol();
+      renderInspector();
+    }
 
     // Autoplay TTS if enabled for this study language
     if (!opts.skipAutoplay && text && getAutoplayPref(state.language_name)) {
@@ -2537,6 +2634,15 @@
       const speakBtn = barRoot ? barRoot.querySelector('[data-pc-action="play-term-tts"]') : null;
       playTtsAudio(text, state.language_name, speakBtn);
     }
+
+    // Parallelize senses fetch for brand-new status0 terms (termId === 0)
+    const speculativeSensesPromise = (termId === 0 && Number(payload.status || 0) === 0 && text && !cachedTerm)
+      ? Coord.fetchSensesCoordinated(text, sentence, lid, {
+          parentTerm: "",
+          childLegacyImage: "",
+          parentLegacyImage: ""
+        }).catch(function () { return null; })
+      : null;
 
     // 1. Fetch term metadata from Lute DB (shared in-flight)
     Coord.fetchTermLookup({ termId: termId, langId: lid, text: text })
@@ -2563,24 +2669,38 @@
         state.image_url = String(data.image_url || "");
         state.bingQuery = (state.parents.length === 1) ? state.parents[0] : state.text;
 
-        renderInspector();
+        const panelHidNow = isPanelsHiddenActive();
+        updateInspectorOrDefer();
 
-        // Reload active external dict if Dictionaries tab is active
-        if (state.activeTab === "dicts") {
+        // Reload active external dict if Dictionaries tab is active and panel is visible
+        if (state.activeTab === "dicts" && !panelHidNow) {
           loadExternalDictInSlot(state.activeDictKey, false);
         }
 
-        // 2. Preload saved sentences in parallel
-        Coord.fetchSentences(state.lang_id, state.text).then(function (sRes) {
-          if (mySeq !== state.seq) return;
-          state.sentencesList = sRes.sentences;
-          state.sentencesCount = sRes.count;
-          state.sentencesLoaded = true;
-          renderInspector();
-        });
+        // 2. Load saved sentences lazily only when Sentences tab is visible
+        if (state.activeTab === "sentences" && !panelHidNow) {
+          ensureSentencesLoaded(mySeq);
+        }
 
         // 3. Fetch combined parent/child senses (shared in-flight with Dual Sync tooltip)
         const parentTerm = (state.parents.length === 1) ? state.parents[0] : "";
+        if (
+          speculativeSensesPromise &&
+          !parentTerm &&
+          !state.image &&
+          !(state.parent_data && state.parent_data.image) &&
+          normKey(state.text) === normKey(text) &&
+          state.lang_id === lid
+        ) {
+          return speculativeSensesPromise.then(function (specRes) {
+            if (specRes) return specRes;
+            return Coord.fetchSensesCoordinated(state.text, state.sentence, state.lang_id, {
+              parentTerm: "",
+              childLegacyImage: state.image,
+              parentLegacyImage: ""
+            });
+          });
+        }
         return Coord.fetchSensesCoordinated(state.text, state.sentence, state.lang_id, {
           parentTerm: parentTerm,
           childLegacyImage: state.image,
@@ -2605,7 +2725,7 @@
             }
             if (idx === activeIdx) applyAiSuggestions(p);
           });
-          renderInspector();
+          updateInspectorOrDefer();
           return;
         }
 
@@ -2615,7 +2735,7 @@
           state.pages = fallback;
           state.activePageIdx = 0;
           state.loadingSenses = false;
-          renderInspector();
+          updateInspectorOrDefer();
           return;
         }
 
@@ -2644,7 +2764,7 @@
         }];
         state.activePageIdx = 0;
         state.loadingSenses = false;
-        renderInspector();
+        updateInspectorOrDefer();
         attachOpToInspector(op, mySeq, 0);
       })
       .catch(function (err) {
@@ -2667,7 +2787,7 @@
             error: formatAiError("", err && err.message)
           }];
         }
-        renderInspector();
+        updateInspectorOrDefer();
       });
   }
 
@@ -2687,7 +2807,7 @@
 
     window.LUTE_ACTIVE_SENTENCE = sentence;
 
-    const isDual = (dualSyncEnabled || isPanelsHiddenActive()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
+    const isDual = (dualSyncEnabled || isRightPanelHiddenForTooltip()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
     if (isDual) {
       const sameLoadedInInspector = Boolean(
         state.open &&
@@ -2712,11 +2832,16 @@
       }
       // Open unified Rich Dual Sync tooltip right next to the word AND sync full inspector in parallel!
       openDualSyncTooltip(el, { termId, langId, text, sentence, status });
-      openTermPayload({ termId, langId, text, sentence, status, anchorEl: el, isMultiword: false }, {
-        keepTooltip: true,
-        skipAutoplay: true,
-        silentSyncOnly: false
-      });
+      suppressInspectorTipSync = true;
+      try {
+        openTermPayload({ termId, langId, text, sentence, status, anchorEl: el, isMultiword: false }, {
+          keepTooltip: true,
+          skipAutoplay: true,
+          silentSyncOnly: false
+        });
+      } finally {
+        suppressInspectorTipSync = false;
+      }
       return;
     }
 
@@ -2754,8 +2879,9 @@
     const langId = Number(firstEl.getAttribute("data-lang-id") || getBookLangId());
     const sentence = getSentenceForWordEl(firstEl);
     window.LUTE_ACTIVE_SENTENCE = sentence;
+    lastMarkedWordEl = null;
 
-    const isDual = (dualSyncEnabled || isPanelsHiddenActive()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
+    const isDual = (dualSyncEnabled || isRightPanelHiddenForTooltip()) && !isFullscreenActive() && !(opts && opts.skipDualTooltip);
     if (isDual) {
       const sameLoadedInInspector = Boolean(
         state.open &&
@@ -2775,15 +2901,20 @@
           syncBodyModeClasses();
           renderInspector();
         }
-        openDualSyncTooltip(firstEl, { termId: state.id || 0, langId, text: state.text || text, sentence, status: state.status, isMultiword: true });
+        openDualSyncTooltip(firstEl, { termId: state.id || 0, langId, text: state.text || text, sentence, status: state.status, isMultiword: true, anchorEls: arr });
         return;
       }
-      openDualSyncTooltip(firstEl, { termId: 0, langId, text, sentence, status: 0, isMultiword: true });
-      openTermPayload({ termId: 0, langId, text, sentence, status: 0, anchorEl: firstEl, isMultiword: true }, {
-        keepTooltip: true,
-        skipAutoplay: true,
-        silentSyncOnly: false
-      });
+      openDualSyncTooltip(firstEl, { termId: 0, langId, text, sentence, status: 0, isMultiword: true, anchorEls: arr });
+      suppressInspectorTipSync = true;
+      try {
+        openTermPayload({ termId: 0, langId, text, sentence, status: 0, anchorEl: firstEl, isMultiword: true }, {
+          keepTooltip: true,
+          skipAutoplay: true,
+          silentSyncOnly: false
+        });
+      } finally {
+        suppressInspectorTipSync = false;
+      }
       return;
     }
 
@@ -3166,6 +3297,9 @@
             applySingleWordNewTermId(state.anchorEl, state.id, state.status);
           } else {
             updateDomWordsAfterSave(res, { forceRefresh: wasNewMultiword });
+          }
+          if (state.isMultiword) {
+            clearPcSelectionMarks();
           }
         }
 
@@ -5319,15 +5453,7 @@
     }
 
     // Keep shared senses cache warm when inspector finishes loading senses
-    if (!state.loadingTerm && !state.loadingSenses && state.text && state.pages.length > 0 && !state.pages.some(function (pg) { return pg && pg.loading; })) {
-      const pTerm = (state.parents.length === 1) ? state.parents[0] : "";
-      Coord.putSensesCache(state.text, state.sentence, state.lang_id, pTerm, {
-        senses: state.pages,
-        match_index: state.activePageIdx,
-        pendingInitialOp: null,
-        flowKey: Coord.senseFlightKey(state.lang_id, state.text, state.sentence)
-      });
-    }
+    syncSensesCacheFromInspector();
 
     // Live-hydrate open Dual Sync / same-term tooltip directly from inspector state (prevents infinite skeleton!)
     if (!suppressInspectorTipSync && dualTipState.open && isDualTipSameTerm()) {
@@ -5703,6 +5829,7 @@
           } else if (nextTab === "sentences") {
             renderSentencesView();
             animateElementOnce(shellEl ? shellEl.querySelector(".pcd-sentences-view") : null, animCls, 260);
+            ensureSentencesLoaded(state.seq);
           } else if (nextTab === "dicts") {
             loadExternalDictInSlot(state.activeDictKey, false);
             syncExternalDictOverlayRect();
@@ -5727,6 +5854,7 @@
             const sentEl = shellEl ? shellEl.querySelector(".pcd-sentences-view") : null;
             if (sentEl) sentEl.scrollTop = 0;
             animateElementOnce(sentEl, animCls, 260);
+            ensureSentencesLoaded(state.seq);
           } else if (nextTab === "dicts") {
             loadExternalDictInSlot(state.activeDictKey, false);
             syncExternalDictOverlayRect();
@@ -6058,14 +6186,178 @@
   let tipScrollRaf = 0;
   let hoveredWordEl = null;
   let hoverPointerInside = false;
+  let hoverGuardBound = false;
   let hoverPausedMedia = false;
   let suppressInspectorTipSync = false;
+  let suppressOutsideClickUntil = 0;
+
+  function isRightPanelHiddenForTooltip() {
+    if (!isPcActive() || isFullscreenActive()) return false;
+    if (isPanelsHiddenActive()) return true;
+    if (document.documentElement.getAttribute("data-pc-panels-hidden") === "1") return true;
+    const container = document.getElementById("read_pane_container");
+    return Boolean(container && container.classList.contains("focus-mode-active"));
+  }
+
+  function expandRightPanelFromTooltip() {
+    const anchorEl = dualTipState.anchorEl;
+    const isMultiword = Boolean(dualTipState.isMultiword);
+    const termId = dualTipState.termId;
+    const langId = dualTipState.langId || getBookLangId();
+    const text = dualTipState.text;
+    const sentence = dualTipState.sentence;
+    const status = dualTipState.status;
+    const alreadySynced = isDualTipSameTerm() && state.open && !state.bulkEditActive;
+
+    hideTooltip({ resume: false, keepMultiwordMarks: isMultiword });
+
+    const container = document.getElementById("read_pane_container");
+    const hasFocusMode = Boolean(container && container.classList.contains("focus-mode-active"));
+
+    if (panelsHidden) {
+      setPanelsHidden(false);
+    }
+
+    if (hasFocusMode) {
+      const focusChk = document.getElementById("focus");
+      if (focusChk && focusChk.checked) {
+        focusChk.checked = false;
+        focusChk.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (container) {
+        container.classList.remove("focus-mode-active");
+        const bookEl = document.getElementById("book_id");
+        if (bookEl && bookEl.value) {
+          writePref("focusMode-book" + bookEl.value, "false");
+        }
+        if (typeof window.LutePcSyncColumns === "function") {
+          window.LutePcSyncColumns();
+        }
+      }
+    }
+
+    if (!alreadySynced && text) {
+      if (!isMultiword && anchorEl && anchorEl.isConnected) {
+        syncPcActiveWordMark(anchorEl);
+      }
+      openTermPayload(
+        {
+          termId: termId,
+          langId: langId,
+          text: text,
+          sentence: sentence,
+          status: status,
+          anchorEl: anchorEl && anchorEl.isConnected ? anchorEl : null,
+          isMultiword: isMultiword
+        },
+        { skipDualTooltip: true }
+      );
+    } else if (state.open && state.inspectorDirty && !state.bulkEditActive) {
+      state.inspectorDirty = false;
+      recomputeEffectiveTwoCol();
+      renderInspector();
+      if (state.activeTab === "dicts") {
+        loadExternalDictInSlot(state.activeDictKey, false);
+      } else if (state.activeTab === "sentences") {
+        ensureSentencesLoaded(state.seq);
+      }
+    }
+  }
+
+  function isPointInHoverSafeZone(x, y) {
+    if (!dualTipState.open || dualTipState.mode !== "hover") return false;
+    if (!tipEl || tipEl.style.display === "none") return false;
+    if (typeof x !== "number" || typeof y !== "number" || !isFinite(x) || !isFinite(y)) return false;
+
+    const t = tipEl.getBoundingClientRect();
+    if (!t || (t.width <= 0 && t.height <= 0)) return false;
+    if (x >= t.left - 2 && x <= t.right + 2 && y >= t.top - 2 && y <= t.bottom + 2) {
+      return true;
+    }
+
+    const anchor = dualTipState.anchorEl;
+    if (!anchor || !anchor.isConnected) return false;
+    const a = anchor.getBoundingClientRect();
+    if (!a || (a.width <= 0 && a.height <= 0)) return false;
+    if (x >= a.left - 2 && x <= a.right + 2 && y >= a.top - 2 && y <= a.bottom + 2) {
+      return true;
+    }
+
+    // Geometric trapezoid corridor connecting active word <-> tooltip so cursor can travel cleanly across the gap
+    if (t.bottom <= a.top + 4) {
+      if (y >= t.bottom - 2 && y <= a.top + 2) {
+        const spanY = Math.max(1, a.top - t.bottom);
+        const f = Math.max(0, Math.min(1, (y - t.bottom) / spanY));
+        const leftBound = (t.left - 4) + ((a.left - 6) - (t.left - 4)) * f;
+        const rightBound = (t.right + 4) + ((a.right + 6) - (t.right + 4)) * f;
+        return x >= leftBound && x <= rightBound;
+      }
+    } else if (t.top >= a.bottom - 4) {
+      if (y >= a.bottom - 2 && y <= t.top + 2) {
+        const spanY = Math.max(1, t.top - a.bottom);
+        const f = Math.max(0, Math.min(1, (y - a.bottom) / spanY));
+        const leftBound = (a.left - 6) + ((t.left - 4) - (a.left - 6)) * f;
+        const rightBound = (a.right + 6) + ((t.right + 4) - (a.right + 6)) * f;
+        return x >= leftBound && x <= rightBound;
+      }
+    }
+    return false;
+  }
+
+  function onHoverSafePointerMove(e) {
+    if (!dualTipState.open || dualTipState.mode !== "hover") {
+      detachHoverSafeZoneGuard();
+      return;
+    }
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (!isPointInHoverSafeZone(e.clientX, e.clientY)) {
+      hideTooltip({ resume: true });
+    }
+  }
+
+  function onHoverSafePointerOut(e) {
+    if (!dualTipState.open || dualTipState.mode !== "hover") {
+      detachHoverSafeZoneGuard();
+      return;
+    }
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    if (!e.relatedTarget) {
+      hideTooltip({ resume: true });
+      return;
+    }
+    if (typeof e.clientX === "number" && typeof e.clientY === "number" && !isPointInHoverSafeZone(e.clientX, e.clientY)) {
+      hideTooltip({ resume: true });
+    }
+  }
+
+  function onHoverSafeBlur() {
+    if (dualTipState.open && dualTipState.mode === "hover") {
+      hideTooltip({ resume: true });
+    }
+  }
+
+  function attachHoverSafeZoneGuard() {
+    if (hoverGuardBound) return;
+    hoverGuardBound = true;
+    document.addEventListener("pointermove", onHoverSafePointerMove, { passive: true, capture: true });
+    document.addEventListener("pointerout", onHoverSafePointerOut, { passive: true, capture: true });
+    window.addEventListener("blur", onHoverSafeBlur);
+  }
+
+  function detachHoverSafeZoneGuard() {
+    if (!hoverGuardBound) return;
+    hoverGuardBound = false;
+    document.removeEventListener("pointermove", onHoverSafePointerMove, true);
+    document.removeEventListener("pointerout", onHoverSafePointerOut, true);
+    window.removeEventListener("blur", onHoverSafeBlur);
+  }
 
   const dualTipState = {
     open: false,
     mode: "hover", // "hover" | "dual"
     seq: 0,
     anchorEl: null,
+    anchorEls: null,
+    isMultiword: false,
     inFsSubtitle: false,
     fsCueKey: "",
     fsCueText: "",
@@ -6494,7 +6786,9 @@
         hoveredWordEl = null;
       }
       if (dualTipState.open && dualTipState.mode === "hover") {
-        scheduleHoverHide();
+        if (!e || typeof e.clientX !== "number" || !isPointInHoverSafeZone(e.clientX, e.clientY)) {
+          hideTooltip({ resume: true });
+        }
       }
     };
     tipEl.addEventListener("pointerenter", markPointerInside);
@@ -6513,6 +6807,8 @@
       if (action === "tts") {
         playTtsAudio(dualTipState.text, dualTipState.languageName || getBookLangName(), btn);
         btn.blur();
+      } else if (action === "expand-panel") {
+        expandRightPanelFromTooltip();
       } else if (action === "close") {
         hideTooltip({ resume: true });
       } else if (action === "compact-status-open") {
@@ -6597,10 +6893,63 @@
     return { top: clipTop, bottom: clipBottom, left: clipLeft, right: clipRight };
   }
 
+  function getTooltipAnchorRect() {
+    const els = Array.isArray(dualTipState.anchorEls) && dualTipState.anchorEls.length > 0
+      ? dualTipState.anchorEls
+      : null;
+    if (els) {
+      const rects = [];
+      for (let i = 0; i < els.length; i++) {
+        const node = els[i];
+        if (!node || !node.isConnected) continue;
+        const list = typeof node.getClientRects === "function" ? node.getClientRects() : null;
+        if (list && list.length > 0) {
+          for (let j = 0; j < list.length; j++) {
+            const cr = list[j];
+            if (cr && (cr.width > 0 || cr.height > 0)) rects.push(cr);
+          }
+        } else {
+          const br = node.getBoundingClientRect();
+          if (br && (br.width > 0 || br.height > 0)) rects.push(br);
+        }
+      }
+      if (rects.length > 0) {
+        let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+        for (let i = 0; i < rects.length; i++) {
+          const r = rects[i];
+          if (r.left < minL) minL = r.left;
+          if (r.top < minT) minT = r.top;
+          if (r.right > maxR) maxR = r.right;
+          if (r.bottom > maxB) maxB = r.bottom;
+        }
+        // Guard cross-column 2-col paged selections: anchor to first line/cluster instead of viewport-tall union
+        if (maxB - minT > 180) {
+          const baseTop = rects[0].top;
+          minL = Infinity; minT = Infinity; maxR = -Infinity; maxB = -Infinity;
+          for (let i = 0; i < rects.length; i++) {
+            const r = rects[i];
+            if (Math.abs(r.top - baseTop) <= 90) {
+              if (r.left < minL) minL = r.left;
+              if (r.top < minT) minT = r.top;
+              if (r.right > maxR) maxR = r.right;
+              if (r.bottom > maxB) maxB = r.bottom;
+            }
+          }
+        }
+        if (isFinite(minL) && isFinite(minT) && maxR > minL && maxB > minT) {
+          return { left: minL, top: minT, right: maxR, bottom: maxB, width: maxR - minL, height: maxB - minT };
+        }
+      }
+    }
+    if (dualTipState.anchorEl && dualTipState.anchorEl.isConnected) {
+      return dualTipState.anchorEl.getBoundingClientRect();
+    }
+    return null;
+  }
+
   function positionTooltip(opts) {
     if (!tipEl || !dualTipState.open || !dualTipState.anchorEl) return;
-    if (!dualTipState.anchorEl.isConnected) return;
-    const anchorRect = dualTipState.anchorEl.getBoundingClientRect();
+    const anchorRect = getTooltipAnchorRect();
     if (!anchorRect || (anchorRect.width === 0 && anchorRect.height === 0)) return;
 
     const fromScroll = Boolean(opts && opts.fromScroll);
@@ -6671,7 +7020,7 @@
       return;
     }
 
-    const r = anchor.getBoundingClientRect();
+    const r = getTooltipAnchorRect();
     if (!r || (r.width === 0 && r.height === 0)) {
       hideTooltip({ resume: false });
       return;
@@ -6749,6 +7098,9 @@
       // Unified Rich Tooltip (used by BOTH Hover Rich AND click-anchored Dual Sync!)
       const ipaFormatted = curRom ? "/" + curRom.replace(/^\/+|\/+$/g, "") + "/" : "";
       const pagerHtml = renderSensePagerForTooltip(pageIdx, pages.length, "pct-sense-pager");
+      const expandBtnHtml = isRightPanelHiddenForTooltip()
+        ? '<button type="button" class="pct-expand-btn" data-tip-action="expand-panel" title="Expand side panel" aria-label="Expand side panel">' + ICONS.panelRightOpen + "</button>"
+        : "";
       const closeBtnHtml = isDual
         ? '<button type="button" class="pct-close-btn" data-tip-action="close" title="Close (Esc)" aria-label="Close">' + ICONS.close + "</button>"
         : "";
@@ -6782,8 +7134,8 @@
           "</div>";
       }
 
-      const rightActionsHtml = (pagerHtml || closeBtnHtml)
-        ? '<div class="pct-rich-head-actions">' + pagerHtml + closeBtnHtml + "</div>"
+      const rightActionsHtml = (pagerHtml || expandBtnHtml || closeBtnHtml)
+        ? '<div class="pct-rich-head-actions">' + pagerHtml + expandBtnHtml + closeBtnHtml + "</div>"
         : "";
       el.innerHTML =
         '<div class="pct-rich-head">' +
@@ -6801,11 +7153,12 @@
     }
 
     const animate = Boolean(opts && opts.animate);
+    const wasVisible = el.classList.contains("is-visible");
     if (animate) {
       el.classList.remove("is-visible");
     }
     positionTooltip();
-    if (animate) {
+    if (animate && wasVisible) {
       void el.offsetWidth;
     }
     el.classList.add("is-visible");
@@ -6821,7 +7174,7 @@
       hoveredWordEl = null;
       if (hoverShowTimer) { clearTimeout(hoverShowTimer); hoverShowTimer = null; }
       if (dualTipState.open && dualTipState.mode === "hover" && !hoverPointerInside) {
-        scheduleHoverHide();
+        hideTooltip({ resume: true });
       }
       return;
     }
@@ -6854,19 +7207,12 @@
       return;
     }
     if (dualTipState.open && dualTipState.mode === "hover" && !hoverPointerInside) {
-      scheduleHoverHide();
-    }
-  }
-
-  function scheduleHoverHide() {
-    if (hoverHideTimer) clearTimeout(hoverHideTimer);
-    const delay = isFullscreenActive() ? HOVER_LEAVE_DELAY_FS_MS : HOVER_LEAVE_DELAY_MS;
-    hoverHideTimer = setTimeout(function () {
-      hoverHideTimer = null;
-      if (!hoverPointerInside && !hoveredWordEl && dualTipState.open && dualTipState.mode === "hover") {
-        hideTooltip({ resume: true });
+      if (evt && typeof evt.clientX === "number" && typeof evt.clientY === "number") {
+        if (!isPointInHoverSafeZone(evt.clientX, evt.clientY)) {
+          hideTooltip({ resume: true });
+        }
       }
-    }, delay);
+    }
   }
 
   function finalizeHoverTooltip(wordEl, mySeq, domStatus, termId, langId, text, sentence, termData, sRes) {
@@ -6894,6 +7240,8 @@
     dualTipState.open = true;
     dualTipState.mode = "hover";
     dualTipState.anchorEl = wordEl;
+    dualTipState.anchorEls = null;
+    dualTipState.isMultiword = false;
     captureFsSubtitleContext(wordEl);
     dualTipState.termId = Number(termData.id || termId || 0);
     dualTipState.langId = Number(termData.lang_id || langId || getBookLangId());
@@ -6918,6 +7266,7 @@
     } catch (e) {}
 
     renderTooltip({ animate: !wasOpen || prevAnchor !== wordEl });
+    attachHoverSafeZoneGuard();
   }
 
   function openHoverTooltip(wordEl) {
@@ -6991,6 +7340,7 @@
   function openDualSyncTooltip(anchorEl, info) {
     const mySeq = ++dualTipState.seq;
     clearTipUnsubs();
+    detachHoverSafeZoneGuard();
     if (hoverShowTimer) { clearTimeout(hoverShowTimer); hoverShowTimer = null; }
     if (hoverHideTimer) { clearTimeout(hoverHideTimer); hoverHideTimer = null; }
     if (statusAutoCloseTimer) { clearTimeout(statusAutoCloseTimer); statusAutoCloseTimer = null; }
@@ -7004,6 +7354,11 @@
     dualTipState.open = true;
     dualTipState.mode = "dual";
     dualTipState.anchorEl = anchorEl;
+    dualTipState.anchorEls = Array.isArray(info && info.anchorEls) && info.anchorEls.length > 0 ? info.anchorEls.slice() : null;
+    dualTipState.isMultiword = Boolean(info && info.isMultiword);
+    if (dualTipState.isMultiword) {
+      suppressOutsideClickUntil = Date.now() + 140;
+    }
     captureFsSubtitleContext(anchorEl);
     dualTipState.termId = termId;
     dualTipState.langId = lid;
@@ -7078,6 +7433,8 @@
 
   function hideTooltip(opts) {
     const o = opts || {};
+    const shouldClearMultiword = Boolean(dualTipState.open && dualTipState.mode === "dual" && dualTipState.isMultiword && !o.keepMultiwordMarks);
+    detachHoverSafeZoneGuard();
     if (hoverShowTimer) { clearTimeout(hoverShowTimer); hoverShowTimer = null; }
     if (hoverHideTimer) { clearTimeout(hoverHideTimer); hoverHideTimer = null; }
     if (statusAutoCloseTimer) { clearTimeout(statusAutoCloseTimer); statusAutoCloseTimer = null; }
@@ -7085,6 +7442,8 @@
     hoveredWordEl = null;
     clearTipUnsubs();
     dualTipState.open = false;
+    dualTipState.anchorEls = null;
+    dualTipState.isMultiword = false;
     dualTipState.inFsSubtitle = false;
     dualTipState.fsCueKey = "";
     dualTipState.fsCueText = "";
@@ -7094,6 +7453,10 @@
     dualTipState.morphAnim = false;
     dualTipState.seq++;
     hoverPointerInside = false;
+    suppressOutsideClickUntil = 0;
+    if (shouldClearMultiword) {
+      clearPcSelectionMarks();
+    }
     if (tipEl) {
       tipEl.classList.remove("is-visible", "is-rich", "is-compact", "is-compact-picking", "is-dual", "is-hover");
       tipEl.style.display = "none";
@@ -7482,6 +7845,11 @@
       return '<div class="pc-sc-row"><span>' + escHtml(label) + '</span><span class="pc-sc-keys">' + kHtml + "</span></div>";
     };
 
+    const pagedRows =
+      row(["PageDown", "PageUp"], "Next / Previous sheet") +
+      row(["Alt+→", "Alt+←"], "Next / Previous sheet") +
+      (!isClassicAudio ? row(["Space", "Shift+Space"], "Next / Previous sheet") : "");
+
     const mediaSec = isMedia
       ? '<div class="pc-sc-col">' +
           '<div class="pc-modal-sec-title">Video, Audio &amp; Subtitles</div>' +
@@ -7502,8 +7870,13 @@
               row(["Space"], "Play / Pause") +
               row(["J", "L"], "Rewind / Forward skip") +
               row(["[", "]"], "Previous / Next bookmark") +
+              '<div class="pc-modal-sec-title pc-sc-subsec-title">Paged Mode</div>' +
+              pagedRows +
             "</div>"
-          : "");
+          : '<div class="pc-sc-col">' +
+              '<div class="pc-modal-sec-title">Paged Mode</div>' +
+              pagedRows +
+            "</div>");
 
     modal.innerHTML =
       '<div class="pc-modal-card pc-sc-modal-card">' +
@@ -7609,7 +7982,7 @@
       if (tgt.closest("#pc-mini-tooltip") || tgt.closest("span.word") || tgt.closest("#media-fs-subtitle-box")) return;
       if (tgt.closest("#read_pane_right") || tgt.closest("#pcd-popover-portal")) {
         cancelHover();
-        hideTooltip({ resume: false });
+        hideTooltip({ resume: false, keepMultiwordMarks: true });
       }
     }, true);
 
@@ -7664,7 +8037,9 @@
 
       // Close Dual Sync tooltip when clicking outside word & tooltip (including right dictionary/popovers)
       if (dualTipState.open && dualTipState.mode === "dual") {
-        if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-mini-player")) {
+        if (Date.now() < suppressOutsideClickUntil) {
+          suppressOutsideClickUntil = 0;
+        } else if (!e.target.closest("#pc-mini-tooltip") && !e.target.closest("span.word") && !e.target.closest("#pc-mini-player")) {
           hideTooltip({ resume: false });
         }
       }
@@ -7949,6 +8324,10 @@
   window.LutePcPreserveScrollAround = function (fn) {
     if (!isPcActive() || isFullscreenActive()) {
       if (typeof fn === "function") fn();
+      return;
+    }
+    if (window.LutePagedReader && typeof window.LutePagedReader.isActive === "function" && window.LutePagedReader.isActive()) {
+      window.LutePagedReader.preserveAnchorAround(fn);
       return;
     }
     const snap = capturePcReadingAnchor();
