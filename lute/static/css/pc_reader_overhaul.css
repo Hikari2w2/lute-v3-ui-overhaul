@@ -134,9 +134,9 @@
     max-width: 920px;
     margin: 0 auto !important;
     transition: opacity 150ms ease;
-    font-family: var(--reader-window-font, inherit);
-    font-weight: var(--reader-window-font-weight, inherit);
     column-count: var(--pc-col-count, 1);
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
   }
 
   #media-text-scroll #thetext p {
@@ -145,18 +145,26 @@
 
   #media-text-scroll #thetext span.textitem {
     font-size: var(--pc-font-size, inherit);
-    font-family: var(--reader-window-font, inherit);
-    font-weight: var(--reader-window-font-weight, inherit);
+  }
+
+  html[data-reader-font] #read_pane_left #thetext,
+  html[data-reader-font] #read_pane_left #thetext span.textitem {
+    font-family: var(--reader-window-font) !important;
+    font-weight: var(--reader-window-font-weight, 400) !important;
   }
 
   #thetexttitle {
     max-width: 920px;
     margin: 8px auto 18px !important;
-    font-family: var(--reader-window-font, "Poppins", sans-serif);
+    font-family: "Poppins", sans-serif;
     font-size: 1.65rem !important;
     font-weight: 700 !important;
     letter-spacing: -0.02em;
     color: var(--text-bright) !important;
+  }
+
+  html[data-reader-font] #read_pane_left #thetexttitle {
+    font-family: var(--reader-window-font) !important;
   }
 
   /* Global PC focus-visible polish */
@@ -5228,10 +5236,18 @@
     --pc-word-mt-text: #0F172A;
   }
 
+  /* Editorial typography spacing: 0 horizontal padding on punctuation & unhighlighted words */
+  #thetext span.textitem:not(.word) {
+    padding: 0 !important;
+    margin: 0 !important;
+    border-bottom: none !important;
+  }
+
   #thetext span.word {
     border-bottom: none !important;
-    border-radius: 5px !important;
-    padding: 1px 3px !important;
+    border-radius: 3px !important;
+    padding: 1px 0 !important;
+    margin: 0 !important;
     box-decoration-break: clone !important;
     -webkit-box-decoration-break: clone !important;
     transition: background-color 140ms ease, box-shadow 140ms ease, outline-color 140ms ease;
@@ -5245,42 +5261,57 @@
   /* Active word base (neutral tint placed before status0..5 so status colors always win) */
   #thetext span.word.kwordmarked {
     border-bottom: none !important;
-    border-radius: 5px !important;
+    border-radius: 4px !important;
     background-color: var(--pc-word-active-bg) !important;
     outline: 2px solid var(--pc-word-active-outline) !important;
     outline-offset: 1px !important;
     animation: pc-word-select-pop var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1));
   }
 
-  /* Status pills 0..5 & 98/99 (exact mobile parity, 0 reflow) */
+  /* Status pills: minimal horizontal air only where a visible highlight background exists */
   #thetext span.word.status0 {
     color: var(--status-0-color) !important;
     background-color: var(--status-0-bg) !important;
   }
 
+  html[data-color-scheme="light"] #thetext span.word.status0 {
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
+  }
+
   #thetext span.word.status1 {
     background-color: var(--status-1-bg) !important;
     color: var(--status-text) !important;
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
   }
 
   #thetext span.word.status2 {
     background-color: var(--status-2-bg) !important;
     color: var(--status-text) !important;
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
   }
 
   #thetext span.word.status3 {
     background-color: var(--status-3-bg) !important;
     color: var(--status-text) !important;
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
   }
 
   #thetext span.word.status4 {
     background-color: var(--status-4-bg) !important;
     color: var(--status-text) !important;
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
   }
 
   #thetext span.word.status5 {
     background-color: var(--status-5-bg) !important;
     color: var(--status-text) !important;
+    padding: 1px 2px !important;
+    border-radius: 4px !important;
   }
 
   #thetext span.word.status98,
@@ -5288,71 +5319,92 @@
     background-color: transparent !important;
   }
 
+  /* Unpadded active words (status98/99, plain, dark status0): zero-reflow outer air */
   #thetext span.word.status98.kwordmarked,
-  #thetext span.word.status99.kwordmarked {
+  #thetext span.word.status99.kwordmarked,
+  :where(html:not([data-color-scheme="light"])) #thetext span.word.status0.kwordmarked {
     background-color: var(--pc-word-active-bg) !important;
+    outline-offset: 2px !important;
   }
 
-  /* Hover refined (desktop fine pointer only, 0 reflow, keeps status1..5 bg intact) */
+  #thetext span.word.kwordmarked:not(:is(.status1, .status2, .status3, .status4, .status5)):not(.media-word-active) {
+    box-shadow: 0 0 0 1.5px var(--pc-word-active-bg) !important;
+    outline-offset: 2px !important;
+  }
+
+  html[data-color-scheme="light"] #thetext span.word.status0.kwordmarked:not(.media-word-active) {
+    box-shadow: none !important;
+    outline-offset: 1px !important;
+  }
+
+  /* Hover refined (desktop fine pointer only, 0 reflow, keeps status1..5 & karaoke intact) */
   @media (hover: hover) and (pointer: fine) {
-    #thetext span.word:hover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.wordhover:not(.kwordmarked):not(.newmultiterm) {
+    /* Unpadded words: zero-reflow outer pill + ring */
+    #thetext span.word:not(:is(.status1, .status2, .status3, .status4, .status5)):hover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active),
+    #thetext span.word:not(:is(.status1, .status2, .status3, .status4, .status5)).wordhover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active) {
+      border-bottom: none !important;
+      background-color: var(--pc-word-hover-bg) !important;
+      box-shadow: 0 0 0 1.5px var(--pc-word-hover-bg), 0 0 0 2.5px var(--pc-word-hover-ring) !important;
+    }
+
+    /* Padded status pills (status1..5 + Light-mode status0): crisp inset ring */
+    #thetext span.word:is(.status1, .status2, .status3, .status4, .status5):hover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active),
+    #thetext span.word:is(.status1, .status2, .status3, .status4, .status5).wordhover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active) {
       border-bottom: none !important;
       box-shadow: inset 0 0 0 1px var(--pc-word-hover-ring) !important;
     }
 
-    #thetext span.word.status0:hover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.status0.wordhover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.status98:hover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.status98.wordhover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.status99:hover:not(.kwordmarked):not(.newmultiterm),
-    #thetext span.word.status99.wordhover:not(.kwordmarked):not(.newmultiterm) {
-      background-color: var(--pc-word-hover-bg) !important;
+    html[data-color-scheme="light"] #thetext span.word.status0:hover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active),
+    html[data-color-scheme="light"] #thetext span.word.status0.wordhover:not(.kwordmarked):not(.newmultiterm):not(.media-word-active) {
+      border-bottom: none !important;
+      background-color: var(--status-0-bg) !important;
+      box-shadow: inset 0 0 0 1px var(--pc-word-hover-ring) !important;
     }
   }
 
-  /* Karaoke coexistence: preserve karaoke box-shadow & high-contrast active outline */
+  /* Karaoke coexistence: clean outer air for dark unpadded status0 + high-contrast active outline */
+  :where(html:not([data-color-scheme="light"])) body.has-media-book #thetext.media-wstyle-soft span.word.status0.media-word-active {
+    background-color: var(--mw-soft-bg) !important;
+    box-shadow: 0 0 0 1.5px var(--mw-soft-bg), 0 0 0 2.5px var(--mw-ring) !important;
+    border-radius: 4px !important;
+  }
+
   body.has-media-book #thetext span.word.media-word-active.kwordmarked {
     outline: 2px solid var(--pc-word-active-outline) !important;
-    outline-offset: 1px !important;
+    outline-offset: 2px !important;
   }
 
   body.has-media-book #thetext.media-wstyle-bold span.word.media-word-active.kwordmarked,
   html[data-color-scheme="light"] body.has-media-book #thetext.media-wstyle-bold span.word.media-word-active.kwordmarked {
     outline: 2px solid var(--pc-word-active-bold-outline) !important;
-    outline-offset: 1px !important;
+    outline-offset: 2px !important;
   }
 
-  /* Multiword drag selection (.newmultiterm): continuous unified pill bridging spaces */
+  /* Multiword drag selection (.newmultiterm): continuous unified pill bridging spaces, 0 reflow */
   #thetext span.textitem.newmultiterm,
   #thetext span.word.newmultiterm {
     background-color: var(--pc-word-mt-bg) !important;
     color: var(--pc-word-mt-text) !important;
     border-bottom: none !important;
     border-radius: 0 !important;
-    padding: 1px 0 !important;
+    padding-top: 1px !important;
+    padding-bottom: 1px !important;
     box-shadow: none !important;
     outline: none !important;
     box-decoration-break: clone !important;
     -webkit-box-decoration-break: clone !important;
   }
 
-  #thetext span.word.newmultiterm {
-    padding: 1px 3px !important;
-  }
-
   #thetext span.textitem.newmultiterm.pc-mt-start,
   #thetext span.word.newmultiterm.pc-mt-start {
-    border-top-left-radius: 5px !important;
-    border-bottom-left-radius: 5px !important;
-    padding-left: 3px !important;
+    border-top-left-radius: 4px !important;
+    border-bottom-left-radius: 4px !important;
   }
 
   #thetext span.textitem.newmultiterm.pc-mt-end,
   #thetext span.word.newmultiterm.pc-mt-end {
-    border-top-right-radius: 5px !important;
-    border-bottom-right-radius: 5px !important;
-    padding-right: 3px !important;
+    border-top-right-radius: 4px !important;
+    border-bottom-right-radius: 4px !important;
   }
 
   /* PC Spoiler / Blur Mode (Hover-only reveal + 100% karaoke masking) */
@@ -5837,7 +5889,6 @@
   @keyframes pc-word-select-pop {
     0%   { outline-offset: 4px; outline-color: transparent; }
     65%  { outline-offset: 0.5px; }
-    100% { outline-offset: 1px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
