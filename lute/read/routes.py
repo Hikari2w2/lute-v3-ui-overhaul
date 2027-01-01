@@ -324,10 +324,10 @@ def _collect_affected_term_ids(dbterm):
     return sorted(ids)
 
 
-def _serialize_term_lookup(term_bo, lang, all_tags, dbterm=None):
+def _serialize_term_lookup(term_bo, lang, all_tags=None, dbterm=None):
     img = (term_bo.current_image or "").strip()
     image_url = f"/userimages/{lang.id}/{img}" if img else None
-    return {
+    payload = {
         "id": term_bo.id,
         "text": _clean_zws(term_bo.text),
         "lang_id": lang.id,
@@ -337,13 +337,15 @@ def _serialize_term_lookup(term_bo, lang, all_tags, dbterm=None):
         "romanization": _clean_zws(term_bo.romanization),
         "show_romanization": bool(lang.show_romanization),
         "tags": list(term_bo.term_tags or []),
-        "all_tags": all_tags,
         "parents": [_clean_zws(p) for p in (term_bo.parents or [])],
         "sync_status": bool(term_bo.sync_status),
         "image": img,
         "image_url": image_url,
         "parent_data": _serialize_parent_data(dbterm, lang),
     }
+    if all_tags is not None:
+        payload["all_tags"] = all_tags
+    return payload
 
 
 @bp.route("/term_lookup_json", methods=["GET"])
@@ -353,6 +355,7 @@ def term_lookup_json():
     """
     repo = Repository(db.session)
     lang_repo = LanguageRepository(db.session)
+    include_tags = request.args.get("include_tags", "1").strip() != "0"
 
     raw_tid = request.args.get("term_id", "").strip()
     if raw_tid:
@@ -370,7 +373,8 @@ def term_lookup_json():
         if lang is None:
             return jsonify({"error": "Language not found"}), 404
         dbt = db.session.get(DBTerm, term_bo.id) if term_bo.id is not None else None
-        return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags(), dbterm=dbt))
+        all_tags = repo.get_term_tags() if include_tags else None
+        return jsonify(_serialize_term_lookup(term_bo, lang, all_tags, dbterm=dbt))
 
     raw_lid = request.args.get("lang_id", "").strip()
     text = _clean_zws(request.args.get("text", "").replace("LUTESLASH", "/"))
@@ -387,7 +391,8 @@ def term_lookup_json():
     if term_bo.id is None:
         term_bo._status = 0
     dbt = db.session.get(DBTerm, term_bo.id) if term_bo.id is not None else None
-    return jsonify(_serialize_term_lookup(term_bo, lang, repo.get_term_tags(), dbterm=dbt))
+    all_tags = repo.get_term_tags() if include_tags else None
+    return jsonify(_serialize_term_lookup(term_bo, lang, all_tags, dbterm=dbt))
 
 
 @bp.route("/mobile_term_save", methods=["POST"])

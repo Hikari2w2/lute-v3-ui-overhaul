@@ -1373,7 +1373,12 @@ if (pcVolSlider) {
     const wasDragging = pcVolDragging;
     pcVolDragging = false;
     if (pcVolWrap) pcVolWrap.classList.remove("is-dragging");
-    if (wasDragging) scheduleClosePcAutohideDock(320);
+    if (wasDragging) {
+      if (document.activeElement === pcVolSlider && typeof pcVolSlider.blur === "function") {
+        pcVolSlider.blur();
+      }
+      scheduleClosePcAutohideDock(320);
+    }
   };
   window.addEventListener("pointerup", endVolDrag, { passive: true });
   window.addEventListener("pointercancel", endVolDrag, { passive: true });
@@ -1388,6 +1393,9 @@ if (pcMuteBtn) {
     if (volumeLine) volumeLine.value = String(next);
     changeVolume();
     triggerAudioPop(pcMuteBtn);
+    if (e.detail > 0 && document.activeElement === pcMuteBtn && typeof pcMuteBtn.blur === "function") {
+      pcMuteBtn.blur();
+    }
   });
 }
 

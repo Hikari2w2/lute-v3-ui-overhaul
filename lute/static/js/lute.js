@@ -1711,7 +1711,42 @@ function post_bulk_update(updates) {
     const pagenum = $('#page_num').val();
     const url = `/read/refresh_page/${bookid}/${pagenum}`;
     const repel = $('#thetext');
-    repel.load(url, re_mark_selected_ids);
+    if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === 'function') {
+      window.LuteMediaSync.setTheTextRefreshing(true);
+    }
+    if (
+      window.LutePagedReader &&
+      typeof window.LutePagedReader.isActive === 'function' &&
+      window.LutePagedReader.isActive() &&
+      typeof window.LutePagedReader.captureAnchor === 'function'
+    ) {
+      window.LutePagedReader.captureAnchor();
+    }
+    repel.load(url, function(_responseText, textStatus) {
+      if (textStatus === 'error') {
+        if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === 'function') {
+          window.LuteMediaSync.setTheTextRefreshing(false);
+        }
+        return;
+      }
+      re_mark_selected_ids();
+      if (window.LuteMediaSync && typeof window.LuteMediaSync.onTheTextRefreshed === 'function') {
+        window.LuteMediaSync.onTheTextRefreshed();
+      } else {
+        if (window.LuteMediaSync && typeof window.LuteMediaSync.setTheTextRefreshing === 'function') {
+          window.LuteMediaSync.setTheTextRefreshing(false);
+        }
+        if (window.LuteMediaSync && typeof window.LuteMediaSync.renderFsSubtitle === 'function') {
+          window.LuteMediaSync.renderFsSubtitle();
+        }
+      }
+      if (typeof window.LutePcApplyTextOptionsSync === 'function') {
+        window.LutePcApplyTextOptionsSync();
+      }
+      if (window.LutePagedReader && typeof window.LutePagedReader.onTextRefreshed === 'function') {
+        window.LutePagedReader.onTextRefreshed();
+      }
+    });
   };
 
   $.ajax({

@@ -47,6 +47,7 @@
     linePx: 30,
     isRtl: false,
     pendingLanding: null, // 'first' | 'last' | null
+    navAnchor: null,
     lastAnchor: null,
     isRelayouting: false,
     relayoutRaf: 0,
@@ -151,7 +152,6 @@
       audioEl: document.getElementById("audio-player-container"),
       pcMiniPlayer: document.getElementById("pc-mini-player"),
       mediaPodcastBar: document.getElementById("media-podcast-bar"),
-      mediaLeftSlot: document.getElementById("media-left-slot"),
       modeGroup: document.getElementById("rm-pc-read-mode-group"),
       endGroup: document.getElementById("rm-pc-paged-end-group"),
       endBtnGroup: document.getElementById("rm-pc-paged-end-btn-group"),
@@ -444,7 +444,7 @@
         barEl = els.pcMiniPlayer || document.getElementById("pc-mini-player");
       } else if (
         document.body.classList.contains("media-podcast-active") &&
-        (miniLeft || document.body.classList.contains("media-dock-left"))
+        miniLeft
       ) {
         barEl = els.mediaPodcastBar || document.getElementById("media-podcast-bar");
       }
@@ -1001,13 +1001,30 @@
     return Math.max(0, Math.min(state.totalSheets - 1, rawSheet));
   }
 
+  function makeNavAnchor(domAnchor) {
+    const meta = getPageMeta();
+    const base = domAnchor || {};
+    return {
+      order: base.order != null ? base.order : null,
+      isTitle: Boolean(base.isTitle),
+      sheetIndex: typeof base.sheetIndex === "number" ? base.sheetIndex : state.sheetIndex,
+      pageNum: base.pageNum != null ? base.pageNum : meta.pageNum,
+      geomSig: state.lastGeomSig || ""
+    };
+  }
+
   /**
    * Capture reading anchor using O(log N) binary search (~12 getBoundingClientRect
    * calls for a 1,500-word / ~3,000-span page instead of a full linear scan).
    */
-  function captureAnchor() {
-    const els = getEls();
+  function captureAnchor(opts) {
+    const fresh = Boolean(opts && opts.fresh);
     const meta = getPageMeta();
+    if (!fresh && isActive() && state.navAnchor && state.navAnchor.pageNum === meta.pageNum) {
+      return state.navAnchor;
+    }
+
+    const els = getEls();
     const anchor = {
       order: null,
       isTitle: false,
@@ -1142,12 +1159,29 @@
     }
     if (anchor.order != null) {
       const key = String(anchor.order);
-      const { orderMap } = getOrderedTextItems();
+      const { items, orderMap } = getOrderedTextItems();
       const cached = orderMap.get(key);
       if (cached && cached.isConnected) return cached;
       const safeOrder = key.replace(/"/g, "");
       const exact = els.theText.querySelector(`span.textitem[data-order="${safeOrder}"]`);
       if (exact) return exact;
+      const targetOrder = Number(anchor.order);
+      if (isFinite(targetOrder) && items.length > 0) {
+        let lo = 0;
+        let hi = items.length - 1;
+        let ans = -1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const ord = Number(items[mid].getAttribute("data-order"));
+          if (isFinite(ord) && ord >= targetOrder) {
+            ans = mid;
+            hi = mid - 1;
+          } else {
+            lo = mid + 1;
+          }
+        }
+        return ans !== -1 ? items[ans] : items[items.length - 1];
+      }
     }
     return null;
   }
@@ -1190,7 +1224,7 @@
     state.sheetFadeTimer = setTimeout(function () {
       state.sheetFadeTimer = 0;
       if (els.trackEl) els.trackEl.classList.remove("is-sheet-fading");
-    }, 180);
+    }, 280);
   }
 
   function applyTrackTransform(animateFade) {
@@ -1377,9 +1411,10 @@
       clearEndGuard();
     }
 
-    const snap = captureAnchor();
+    state.navAnchor = makeNavAnchor(captureAnchor({ fresh: true }));
+    state.lastAnchor = state.navAnchor;
     if (!options.skipSave) {
-      savePagedPosition(snap);
+      savePagedPosition(state.navAnchor);
     }
   }
 
@@ -1645,7 +1680,24 @@
       state.stageH = stageH;
       state.linePx = linePx;
       state.lastLayoutSig = layoutSig;
-      state.lastGeomSig = `${cols}|${colW}|${stageH}|${state.cachedLinePxKey}|${textAlign}`;
+      const geomParts = [
+        cols,
+        colW,
+        gap,
+        stageH,
+        linePx.toFixed(2),
+        fontKey,
+        textAlign,
+        isRtl ? 1 : 0
+      ];
+      if (isMediaBook() && els.theText) {
+        geomParts.push(
+          els.theText.className || "",
+          window.getComputedStyle(els.theText).getPropertyValue("--media-cue-gap").trim(),
+          (document.body && document.body.getAttribute("data-media-width")) || ""
+        );
+      }
+      state.lastGeomSig = geomParts.join("|");
 
       state.totalSheets = measureTotalSheets();
 
@@ -1654,6 +1706,15 @@
         nextSheetIdx = state.totalSheets - 1;
       } else if (options.landing === "first") {
         nextSheetIdx = 0;
+      } else if (
+        anchor &&
+        anchor.geomSig &&
+        anchor.geomSig === state.lastGeomSig &&
+        anchor.pageNum === pageNum &&
+        !hasPendingImages() &&
+        typeof anchor.sheetIndex === "number"
+      ) {
+        nextSheetIdx = anchor.sheetIndex;
       } else if (
         options.allowFastSheetMatch &&
         options.savedGeomSig &&
@@ -1679,10 +1740,18 @@
       if (state.sheetIndex < state.totalSheets - 1) {
         clearEndGuard();
       }
+      if (
+        options.landing === "first" ||
+        options.landing === "last" ||
+        !state.navAnchor ||
+        state.navAnchor.pageNum !== pageNum
+      ) {
+        state.navAnchor = makeNavAnchor(captureAnchor({ fresh: true }));
+      }
       if (options.keepAnchor && anchor) {
         state.lastAnchor = anchor;
       } else {
-        captureAnchor();
+        state.lastAnchor = state.navAnchor;
       }
     } finally {
       state.isRelayouting = false;
@@ -1804,6 +1873,40 @@
     }
   }
 
+  function anchorToElement(el) {
+    if (!isActive() || !el || !el.isConnected) return null;
+    const els = getEls();
+    if (!els.theText || !els.theText.contains(el)) return null;
+
+    let itemEl = null;
+    if (el.matches && el.matches("span.textitem[data-order]")) {
+      itemEl = el;
+    } else if (el.closest) {
+      itemEl = el.closest("span.textitem[data-order]");
+    }
+    if (!itemEl && el.querySelector) {
+      itemEl = el.querySelector("span.textitem[data-order]");
+    }
+    if (!itemEl || !els.theText.contains(itemEl)) return null;
+
+    const order = itemEl.getAttribute("data-order");
+    if (order == null || order === "") return null;
+
+    if (findSheetForElement(itemEl) !== state.sheetIndex) return null;
+
+    const meta = getPageMeta();
+    const nextAnchor = {
+      order: String(order),
+      isTitle: false,
+      sheetIndex: state.sheetIndex,
+      pageNum: meta.pageNum,
+      geomSig: state.lastGeomSig || ""
+    };
+    state.navAnchor = nextAnchor;
+    state.lastAnchor = nextAnchor;
+    return nextAnchor;
+  }
+
   function onFullscreenChanged(entering) {
     if (entering) {
       state.fsSavedAnchor = isActive() ? captureAnchor() : state.lastAnchor;
@@ -1882,6 +1985,7 @@
     const actualPage = pageNum || getPageMeta().pageNum;
 
     if (isActive()) {
+      state.navAnchor = null;
       if (els.scrollEl) els.scrollEl.scrollTop = 0;
       window.scrollTo(0, 0);
       eagerLoadIllustrations();
@@ -1895,7 +1999,7 @@
           pageNum: actualPage
         };
         relayout({ immediate: true, landing: "last", force: true });
-        savePagedPosition(state.lastAnchor, { allowWhileLoading: true });
+        savePagedPosition(state.navAnchor || state.lastAnchor, { allowWhileLoading: true });
         return false;
       }
 
@@ -1907,7 +2011,7 @@
           pageNum: actualPage
         };
         relayout({ immediate: true, landing: "first", force: true });
-        savePagedPosition(state.lastAnchor, { allowWhileLoading: true });
+        savePagedPosition(state.navAnchor || state.lastAnchor, { allowWhileLoading: true });
         return false;
       }
 
@@ -1917,8 +2021,10 @@
           order: saved.anchorOrder,
           isTitle: saved.isTitle,
           sheetIndex: saved.sheetIndex,
-          pageNum: actualPage
+          pageNum: actualPage,
+          geomSig: saved.geomSig || ""
         };
+        state.navAnchor = Object.assign({}, restoredAnchor);
         state.lastAnchor = restoredAnchor;
         const waitingFonts = Boolean(document.fonts && document.fonts.ready && document.fonts.status !== "loaded");
         armRestoringAnchor(restoredAnchor);
@@ -2040,8 +2146,34 @@
     invalidateTextCaches();
     if (!isActive()) return;
     eagerLoadIllustrations();
-    const snap = state.lastAnchor;
-    relayout({ immediate: true, anchor: snap, force: true });
+
+    const meta = getPageMeta();
+    const hasValidNav = Boolean(state.navAnchor && state.navAnchor.pageNum === meta.pageNum);
+    if (hasValidNav && state.navAnchor.order != null && !state.navAnchor.isTitle) {
+      const { orderMap } = getOrderedTextItems();
+      const key = String(state.navAnchor.order);
+      if (!orderMap.has(key)) {
+        const resolvedEl = resolveAnchorElement(state.navAnchor);
+        if (resolvedEl) {
+          const nextOrder = resolvedEl.getAttribute("data-order");
+          if (nextOrder != null) {
+            state.navAnchor.order = nextOrder;
+          }
+        }
+      }
+    }
+
+    const snap = hasValidNav ? state.navAnchor : (state.lastAnchor || null);
+    const pendingImgs = hasPendingImages();
+    if (pendingImgs && snap) {
+      armRestoringAnchor(snap);
+    }
+    relayout({ immediate: true, anchor: snap, keepAnchor: true, force: true });
+
+    if (!state.navAnchor) {
+      state.navAnchor = makeNavAnchor(captureAnchor({ fresh: true }));
+      state.lastAnchor = state.navAnchor;
+    }
   }
 
   function setMode(nextMode) {
@@ -2068,12 +2200,14 @@
 
     if (mode === "paged") {
       const els = getEls();
+      state.navAnchor = null;
       if (els.scrollEl) els.scrollEl.scrollTop = 0;
       window.scrollTo(0, 0);
       eagerLoadIllustrations();
       relayout({ immediate: true, anchor: anchor, force: true });
-      savePagedPosition(state.lastAnchor);
+      savePagedPosition(state.navAnchor || state.lastAnchor);
     } else {
+      state.navAnchor = null;
       clearRestoringAnchor();
       cancelPendingTransition();
       clearPagedVars();
@@ -2342,8 +2476,6 @@
               continue;
             }
             shouldUpdate = true;
-          } else if (ent.target === els.mediaLeftSlot) {
-            shouldUpdate = true;
           } else {
             const w = Math.round(ent.contentRect ? ent.contentRect.width : els.leftPane.clientWidth);
             if (Math.abs(w - state.lastObservedLeftW) >= 1 || Math.abs(vh - state.lastObservedVh) >= 1) {
@@ -2365,9 +2497,6 @@
       }
       if (els.mediaPodcastBar) {
         _paneResizeObs.observe(els.mediaPodcastBar);
-      }
-      if (els.mediaLeftSlot) {
-        _paneResizeObs.observe(els.mediaLeftSlot);
       }
     }
 
@@ -2520,6 +2649,7 @@
     beginPanelTransition: beginPanelTransition,
     getLeftAudioOverlapPx: getLeftAudioOverlapPx,
     captureAnchor: captureAnchor,
+    anchorToElement: anchorToElement,
     preserveAnchorAround: preserveAnchorAround,
     revealElement: revealElement,
     getSheetIndex: function () { return state.sheetIndex; },
