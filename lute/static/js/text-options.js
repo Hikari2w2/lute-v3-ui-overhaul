@@ -35,6 +35,28 @@ addClickHandler(".column-two", setColumnCount, 2);
 
 
 function incrementFontSize(delta) {
+  if (window.innerWidth <= 980 && window.LuteMobileProfiles) {
+    const prof = window.LuteMobileProfiles.get();
+    const curSize = Number(prof.fontSize) || 20;
+    const newSize = clamp(Math.round(curSize + delta), 12, 40);
+    if (delta !== 0) {
+      window.LuteMobileProfiles.set("fontSize", newSize);
+    }
+    const nextFontVar = `${newSize}px`;
+    if (document.documentElement.style.getPropertyValue("--mob-font-size") !== nextFontVar) {
+      document.documentElement.style.setProperty("--mob-font-size", nextFontVar);
+    }
+    const styledItems = document.querySelectorAll('#thetext span.textitem[style*="font-size"]');
+    for (let i = 0; i < styledItems.length; i++) {
+      styledItems[i].style.fontSize = "";
+    }
+    const pcFontVal = document.getElementById("rm-pc-fontsize-val");
+    if (pcFontVal) {
+      const nextFontLabel = `${Math.round(newSize)}px`;
+      if (pcFontVal.textContent !== nextFontLabel) pcFontVal.textContent = nextFontLabel;
+    }
+    return;
+  }
   const textItems = document.querySelectorAll("span.textitem");
   if (!textItems.length) return;
   const s = window.getComputedStyle(textItems[0]);
@@ -77,6 +99,28 @@ function convertPixelsToRem(sizePx) {
 }
 
 function incrementLineHeight(delta) {
+  if (window.innerWidth <= 980 && window.LuteMobileProfiles) {
+    const prof = window.LuteMobileProfiles.get();
+    const curLh = Number(prof.lineHeight) || 1.8;
+    const newLh = clamp(Math.round((curLh + delta) * 10) / 10, 1.3, 3.5);
+    if (delta !== 0) {
+      window.LuteMobileProfiles.set("lineHeight", newLh);
+    }
+    const nextLhStr = String(newLh);
+    if (document.documentElement.style.getPropertyValue("--mob-line-height") !== nextLhStr) {
+      document.documentElement.style.setProperty("--mob-line-height", nextLhStr);
+    }
+    const styledParas = document.querySelectorAll('#thetext p[style*="line-height"]');
+    for (let i = 0; i < styledParas.length; i++) {
+      styledParas[i].style.lineHeight = "";
+    }
+    const pcLhVal = document.getElementById("rm-pc-lh-val");
+    if (pcLhVal) {
+      const nextLhLabel = newLh.toFixed(1);
+      if (pcLhVal.textContent !== nextLhLabel) pcLhVal.textContent = nextLhLabel;
+    }
+    return;
+  }
   const paras = document.querySelectorAll("#thetext p");
   if (!paras.length) return;
   const s = window.getComputedStyle(paras[0]);
@@ -303,8 +347,8 @@ window.LutePcSyncColumns = syncPcColumns;
 window.LutePcSetColsMode = setPcColsMode;
 window.LutePcSyncTextAlign = syncPcTextAlign;
 window.LutePcApplyTextOptionsSync = function () {
-  if (document.querySelector("span.textitem")) incrementFontSize(0);
-  if (document.querySelector("#thetext p")) incrementLineHeight(0);
+  if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("span.textitem")) incrementFontSize(0);
+  if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("#thetext p")) incrementLineHeight(0);
   syncPcColumns();
   syncPcTextAlign();
 };
@@ -335,6 +379,11 @@ function _bindPcReadingControls() {
   if (window.matchMedia) {
     const pcMQ = window.matchMedia("(min-width: 981px)");
     const onMqChange = () => {
+      if (window.innerWidth <= 980 && window.LuteMobileProfiles) {
+        window.LuteMobileProfiles.applyToRoot();
+      }
+      if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("span.textitem")) incrementFontSize(0);
+      if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("#thetext p")) incrementLineHeight(0);
       syncPcColumns();
       syncPcTextAlign();
     };
@@ -348,8 +397,8 @@ function _bindPcReadingControls() {
 
 function _syncPcTextOptionReadouts() {
   _bindPcReadingControls();
-  if (document.querySelector("span.textitem")) incrementFontSize(0);
-  if (document.querySelector("#thetext p")) incrementLineHeight(0);
+  if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("span.textitem")) incrementFontSize(0);
+  if ((window.innerWidth <= 980 && window.LuteMobileProfiles) || document.querySelector("#thetext p")) incrementLineHeight(0);
   syncPcColumns();
   syncPcTextAlign();
 }

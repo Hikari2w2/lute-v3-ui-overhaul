@@ -93,7 +93,7 @@
         <span class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">Font size</span>
         <div class="rm-text-opt-pair rm-pc-contents">
           <button class="text-options-button font-minus" title="Decrease font size"></button>
-          <span id="rm-pc-fontsize-val" class="rm-pc-step-val rm-pc-only media-menu-desktop-only" aria-live="polite">—</span>
+          <span id="rm-pc-fontsize-val" class="rm-pc-step-val" aria-live="polite">—</span>
           <button class="text-options-button font-plus" title="Increase font size"></button>
         </div>
       </div>
@@ -107,7 +107,7 @@
         <span class="rm-pc-opt-label rm-pc-only media-menu-desktop-only">Line height</span>
         <div class="rm-text-opt-pair rm-pc-contents">
           <button class="text-options-button lh-minus" title="Decrease line height"></button>
-          <span id="rm-pc-lh-val" class="rm-pc-step-val rm-pc-only media-menu-desktop-only" aria-live="polite">—</span>
+          <span id="rm-pc-lh-val" class="rm-pc-step-val" aria-live="polite">—</span>
           <button class="text-options-button lh-plus" title="Increase line height"></button>
         </div>
       </div>
@@ -1139,7 +1139,11 @@
       }
       if (persist !== false) {
         try {
-          localStorage.setItem("lute_reader_window_font", nextKey);
+          if (mobMQ.matches && window.LuteMobileProfiles) {
+            window.LuteMobileProfiles.set("fontFamily", nextKey);
+          } else {
+            localStorage.setItem("lute_reader_window_font", nextKey);
+          }
         } catch (e) {}
       }
       if (scrollChip) {
@@ -1149,7 +1153,9 @@
 
     if (fontStrip) {
       try {
-        const savedFont = localStorage.getItem("lute_reader_window_font") || "default";
+        const savedFont = (mobMQ.matches && window.LuteMobileProfiles)
+          ? window.LuteMobileProfiles.get().fontFamily
+          : (localStorage.getItem("lute_reader_window_font") || "default");
         applyReaderWindowFont(savedFont, false, false);
       } catch (e) {}
       fontStrip.addEventListener("click", function (e) {
@@ -1196,13 +1202,19 @@
       if (padVal) padVal.textContent = px + "px";
       if (persist !== false) {
         try {
-          localStorage.setItem("lute_reader_window_pad_x", String(px));
+          if (mobMQ.matches && window.LuteMobileProfiles) {
+            window.LuteMobileProfiles.set("padX", px);
+          } else {
+            localStorage.setItem("lute_reader_window_pad_x", String(px));
+          }
         } catch (e) {}
       }
     };
     if (padRange) {
       try {
-        const savedPad = localStorage.getItem("lute_reader_window_pad_x");
+        const savedPad = (mobMQ.matches && window.LuteMobileProfiles)
+          ? window.LuteMobileProfiles.get().padX
+          : localStorage.getItem("lute_reader_window_pad_x");
         applyReaderWindowPadX(savedPad !== null && savedPad !== "" ? savedPad : 14, false);
       } catch (e) {}
       padRange.addEventListener("input", function () {
@@ -1229,13 +1241,19 @@
       }
       if (persist !== false) {
         try {
-          localStorage.setItem("lute_mobile_text_align", nextAlign);
+          if (mobMQ.matches && window.LuteMobileProfiles) {
+            window.LuteMobileProfiles.set("textAlign", nextAlign);
+          } else {
+            localStorage.setItem("lute_mobile_text_align", nextAlign);
+          }
         } catch (e) {}
       }
     };
     if (mobTextAlignGroup) {
       try {
-        const savedMobAlign = localStorage.getItem("lute_mobile_text_align") || "left";
+        const savedMobAlign = (mobMQ.matches && window.LuteMobileProfiles)
+          ? window.LuteMobileProfiles.get().textAlign
+          : (localStorage.getItem("lute_mobile_text_align") || "left");
         applyMobileTextAlign(savedMobAlign, false);
       } catch (e) {}
       mobTextAlignGroup.addEventListener("click", function (e) {
@@ -1344,9 +1362,22 @@
         clearCloseHandlers(menu);
         menu.classList.remove("rm-sheet-hidden");
         setPcTab(currentPcTab, false);
+        try {
+          applyReaderWindowFont(localStorage.getItem("lute_reader_window_font") || "default", false, false);
+        } catch (e) {}
         updateFontStripFades();
-      } else if (!menu.classList.contains("open-menu")) {
-        menu.classList.add("rm-sheet-hidden");
+      } else {
+        if (window.LuteMobileProfiles) {
+          try {
+            const prof = window.LuteMobileProfiles.get();
+            applyReaderWindowFont(prof.fontFamily, false, false);
+            applyReaderWindowPadX(prof.padX, false);
+            applyMobileTextAlign(prof.textAlign, false);
+          } catch (e) {}
+        }
+        if (!menu.classList.contains("open-menu")) {
+          menu.classList.add("rm-sheet-hidden");
+        }
       }
     };
     if (mobMQ.addEventListener) {
