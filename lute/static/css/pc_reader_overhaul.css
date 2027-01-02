@@ -6272,8 +6272,8 @@
   }
 
   /* Lock vertical document scroll strictly while paged mode is active (outside fullscreen) */
-  html[data-pc-read-mode="paged"]:has(body:not(.media-fullscreen-active)),
-  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active) {
+  html[data-pc-read-mode="paged"]:has(body:not(.media-fullscreen-active):not(.lute-edit-page-view)),
+  html[data-pc-read-mode="paged"] body:not(.media-fullscreen-active):not(.lute-edit-page-view) {
     overflow: hidden !important;
     height: 100dvh !important;
   }

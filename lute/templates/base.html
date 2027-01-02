@@ -106,7 +106,7 @@
           document.documentElement.setAttribute('data-pc-book-kind', pcBookKind);
         }
         // PC Reader (> 980px) synchronous pre-paint restoration (zero FOUC)
-        if (window.innerWidth > 980 && location.pathname && location.pathname.indexOf('/read/') === 0) {
+        if (window.innerWidth > 980 && location.pathname && location.pathname.indexOf('/read/') === 0 && !/^\/read\/(editpage|new_page)\//.test(location.pathname)) {
           var isVideoBook = pcBookKind === 'video';
           var panelsKey = isVideoBook ? 'lute_pc_panels_hidden_video' : 'lute_pc_panels_hidden';
           var readModeKey = isVideoBook ? 'lute_pc_read_mode_video' : 'lute_pc_read_mode';

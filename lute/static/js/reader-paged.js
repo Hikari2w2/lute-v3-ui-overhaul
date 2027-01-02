@@ -2631,6 +2631,111 @@
     }
   }
 
+  function normalizeTextForAnchor(s) {
+    return String(s || "")
+      .replace(/\u200B/g, "")
+      .replace(/\{/g, "[")
+      .replace(/\}/g, "]")
+      .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+      .replace(/[\u2013\u2014\u2212]/g, "-")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  }
+
+  function getVisibleParagraphRange() {
+    if (!isActive()) return null;
+    const els = getEls();
+    if (!els.theText || !els.trackEl || state.stride <= 0 || state.clipW <= 0) {
+      return null;
+    }
+
+    const trackRect = els.trackEl.getBoundingClientRect();
+    const sheetStart = state.sheetIndex * state.stride;
+    const sheetEnd = sheetStart + state.clipW;
+    const paras = Array.from(els.theText.children).filter(function (el) {
+      return el.tagName === "P";
+    });
+    if (paras.length === 0) return null;
+
+    let startParaIdx = Infinity;
+    let endParaIdx = -1;
+
+    for (let i = 0; i < paras.length; i++) {
+      const p = paras[i];
+      if (p.classList.contains("lute-paged-spacer-p")) continue;
+
+      const nodes = p.querySelectorAll("span.textitem, img.book-illustration");
+      for (let j = 0; j < nodes.length; j++) {
+        const node = nodes[j];
+        if (node.closest && node.closest(".media-ts-pill")) continue;
+        if (node.tagName === "SPAN") {
+          const clean = (node.textContent || "").replace(/\u200B/g, "");
+          if (clean === "") continue;
+        }
+        const rr = getRelHorizontalRange(node, trackRect);
+        if (rr && rr.end > sheetStart + 1 && rr.start < sheetEnd - 1) {
+          if (i < startParaIdx) startParaIdx = i;
+          if (i > endParaIdx) endParaIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (endParaIdx < 0 || startParaIdx > endParaIdx) return null;
+
+    const anchorFrom = Math.max(0, startParaIdx - 1);
+    const anchorTo = Math.min(paras.length - 1, endParaIdx + 1);
+    const anchors = [];
+
+    for (let idx = anchorFrom; idx <= anchorTo; idx++) {
+      const p = paras[idx];
+      const nodes = p.querySelectorAll("span.textitem, img.book-illustration");
+      const parts = [];
+      let hasImg = false;
+      let firstImgAlt = "";
+      let hasNonEmptyText = false;
+
+      for (let j = 0; j < nodes.length; j++) {
+        const node = nodes[j];
+        if (node.closest && node.closest(".media-ts-pill")) continue;
+        if (node.tagName === "IMG") {
+          hasImg = true;
+          const alt = node.getAttribute("alt") || "";
+          if (!firstImgAlt) firstImgAlt = alt;
+          parts.push("[[img:" + alt + "]]");
+        } else if (node.tagName === "SPAN") {
+          const txt = (node.textContent || "").replace(/\u200B/g, "");
+          if (txt.trim() !== "") hasNonEmptyText = true;
+          parts.push(txt);
+        }
+      }
+
+      if (hasImg && !hasNonEmptyText && firstImgAlt) {
+        anchors.push({ idx: idx, kind: "image", norm: "", imageFilename: firstImgAlt });
+      } else if (!hasImg && !hasNonEmptyText) {
+        anchors.push({ idx: idx, kind: "empty", norm: "", imageFilename: "" });
+      } else {
+        anchors.push({
+          idx: idx,
+          kind: "text",
+          norm: normalizeTextForAnchor(parts.join("")),
+          imageFilename: ""
+        });
+      }
+    }
+
+    return {
+      sheetIndex: state.sheetIndex,
+      totalSheets: state.totalSheets,
+      paraCount: paras.length,
+      startParaIdx: startParaIdx,
+      endParaIdx: endParaIdx,
+      anchors: anchors
+    };
+  }
+
   window.LutePagedReader = {
     isActive: isActive,
     getMode: function () { return state.mode; },
@@ -2653,6 +2758,7 @@
     preserveAnchorAround: preserveAnchorAround,
     revealElement: revealElement,
     getSheetIndex: function () { return state.sheetIndex; },
+    getVisibleParagraphRange: getVisibleParagraphRange,
     findSheetForElement: findSheetForElement,
     cancelPendingRestore: function () { clearRestoringAnchor(); clearScrollRestorePending(); },
     onPageLoaded: onPageLoaded,

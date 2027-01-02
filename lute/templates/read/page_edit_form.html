@@ -1,45 +1,113 @@
 {% extends 'base.html' %}
 
-{% block title %}Edit Text{% endblock %}
-{% block header %}Edit Text{% endblock %}
+{% block title %}{{ 'Add Page Before' if edit_action == 'new_before' else ('Add Page After' if edit_action == 'new_after' else 'Edit Page') }}{% endblock %}
+{% block header %}{{ 'Add Page Before' if edit_action == 'new_before' else ('Add Page After' if edit_action == 'new_after' else 'Edit Page') }}{% endblock %}
 {% block body_class %}lute-edit-page-view{% endblock %}
 
-{% block body %}
-
-<div class="edit-page-header">
-  <button type="button" class="edit-page-back-btn" style="display: none;" onclick="history.back(); return false;" aria-label="Back">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-  </button>
-  <h1>Edit Text</h1>
-</div>
-
-{% if form.errors %}
-<div class="edit-page-errors">
-{% for field_name, field_errors in form.errors.items() %}
-<p>{{ field_name }}
-  <ul>
-    {% for error in field_errors %}
-    <li>{{ error }}</li>
-    {% endfor %}
-  </ul>
-</p>
-{% endfor %}
-</div>
-{% endif %}
-
-<form method="POST" class="edit-page-form">
-  {{ form.hidden_tag() }}
-
-  <table id="edit-page-table">
-    <tr><td class="edit-page-text-cell">
-        {{ form.text(class="form-largetextarea", dir=text_dir) }}
-    </td></tr>
-    <tr><td class="edit-page-actions">
-        <button id="submit" type="submit" class="btn btn-primary">Save</button>
-        <button type="button" class="btn edit-page-cancel-btn" onclick="history.back(); return false;">Cancel</button>
-    </td></tr>
-  </table>
-</form>
-
+{% block preloadassets %}
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/page_edit.css') }}" />
 {% endblock %}
 
+{% block body %}
+{% set page_heading = 'Add Page Before' if edit_action == 'new_before' else ('Add Page After' if edit_action == 'new_after' else 'Edit Page') %}
+
+<div
+  class="ep-shell"
+  id="ep-shell"
+  data-book-id="{{ book.id }}"
+  data-page-num="{{ pagenum }}"
+  data-page-count="{{ page_count }}"
+  data-edit-action="{{ edit_action }}"
+  data-has-media="{{ '1' if has_media else '0' }}"
+  data-cancel-url="{{ cancel_url }}"
+  data-has-errors="{{ '1' if form.errors else '0' }}"
+>
+  <header class="ep-header">
+    <button type="button" id="ep-back-btn" class="ep-icon-btn" aria-label="Back">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"/>
+        <polyline points="12 19 5 12 12 5"/>
+      </svg>
+    </button>
+
+    <div class="ep-title-group">
+      <h1>{{ page_heading }}</h1>
+      <p class="ep-book-title" title="{{ book.title }}">{{ book.title }}</p>
+    </div>
+
+    <div class="ep-header-meta">
+      <span class="ep-badge">Page {{ pagenum }} / {{ page_count }}</span>
+      <span id="ep-sheet-badge" class="ep-badge ep-badge-muted" hidden></span>
+    </div>
+
+    <button type="submit" form="ep-form" id="ep-mob-save-btn" class="ep-btn ep-btn-primary ep-mob-save-btn">Save</button>
+  </header>
+
+  <div id="ep-toolbar" class="ep-toolbar" hidden>
+    <div id="ep-scope-group" class="ep-seg-group" role="group" aria-label="Edit scope" hidden>
+      <button type="button" id="ep-scope-section" class="ep-seg-btn" data-scope="section" aria-pressed="false">Visible section</button>
+      <button type="button" id="ep-scope-full" class="ep-seg-btn" data-scope="full" aria-pressed="true">Full page</button>
+    </div>
+    <span id="ep-slice-hint" class="ep-slice-hint" hidden></span>
+  </div>
+
+  {% if has_media %}
+  <div id="ep-media-banner" class="ep-media-banner" role="note">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/>
+      <line x1="12" y1="8" x2="12" y2="12"/>
+      <line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <span>Media-synced page: avoid adding or removing line breaks to keep timestamps aligned.</span>
+  </div>
+  {% endif %}
+
+  {% if form.errors %}
+  <div class="ep-errors" role="alert">
+    {% for field_name, field_errors in form.errors.items() %}
+    <p class="ep-error-field">{{ field_name }}</p>
+    <ul>
+      {% for error in field_errors %}
+      <li>{{ error }}</li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <form id="ep-form" method="POST" class="ep-form">
+    {{ form.hidden_tag() }}
+
+    <div class="ep-editor-wrap">
+      {{ form.text(class="ep-textarea ep-textarea-full", dir=text_dir, spellcheck="true") }}
+      <textarea id="ep-section-text" class="ep-textarea ep-textarea-section" dir="{{ text_dir }}" spellcheck="true" hidden></textarea>
+    </div>
+
+    <div class="ep-footer">
+      <div class="ep-stats">
+        <span id="ep-word-count" class="ep-stat">Words: 0</span>
+        <span class="ep-stat-sep" aria-hidden="true">·</span>
+        <span id="ep-line-count" class="ep-stat">Lines: 0</span>
+      </div>
+
+      <div class="ep-actions">
+        <button type="button" id="ep-cancel-btn" class="ep-btn ep-btn-ghost">Cancel</button>
+        <button id="submit" type="submit" class="ep-btn ep-btn-primary">Save <kbd class="ep-kbd">Ctrl+S</kbd></button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<div id="ep-discard-modal" class="ep-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="ep-discard-title">
+  <div class="ep-modal-card">
+    <h2 id="ep-discard-title" class="ep-modal-title">Discard unsaved changes?</h2>
+    <p class="ep-modal-desc">Your edits on this page have not been saved yet.</p>
+    <div class="ep-modal-actions">
+      <button type="button" id="ep-modal-keep" class="ep-btn ep-btn-ghost">Keep editing</button>
+      <button type="button" id="ep-modal-discard" class="ep-btn ep-btn-danger">Discard</button>
+    </div>
+  </div>
+</div>
+
+<script type="text/javascript" src="/static/js/never_cache/page-edit.js" charset="utf-8" defer></script>
+{% endblock %}

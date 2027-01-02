@@ -1680,6 +1680,30 @@
   function edit_current_page() {
     const bookid = $('#book_id').val();
     const pagenum = parseInt($('#page_num').val());
+    try {
+      const pageCount = parseInt($('#page_count').val(), 10) || 1;
+      const isMediaBook = document.body.classList.contains('has-media-book');
+      const isPaged = Boolean(
+        window.LutePagedReader &&
+        typeof window.LutePagedReader.isActive === 'function' &&
+        window.LutePagedReader.isActive()
+      );
+      const payload = {
+        bookId: parseInt(bookid, 10),
+        pageNum: pagenum,
+        pageCount: pageCount,
+        readMode: isPaged ? 'paged' : 'scroll',
+        isMediaBook: isMediaBook,
+        ts: Date.now()
+      };
+      if (isPaged && typeof window.LutePagedReader.getVisibleParagraphRange === 'function') {
+        const range = window.LutePagedReader.getVisibleParagraphRange();
+        if (range) {
+          Object.assign(payload, range);
+        }
+      }
+      sessionStorage.setItem('lute_edit_page_ctx', JSON.stringify(payload));
+    } catch (e) {}
     location.href = `/read/editpage/${bookid}/${pagenum}`;
   }
 
