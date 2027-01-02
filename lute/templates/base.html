@@ -44,32 +44,179 @@
           lexend: { family: "'Lexend', sans-serif", weight: '400' },
           mono: { family: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Roboto Mono', monospace", weight: '400' }
         };
-        var rwFontRaw = localStorage.getItem('lute_reader_window_font');
-        var rwFontKey = rwFontRaw && Object.prototype.hasOwnProperty.call(rwFontAliases, rwFontRaw)
-          ? rwFontAliases[rwFontRaw]
-          : rwFontRaw;
-        if (rwFontKey && Object.prototype.hasOwnProperty.call(rwFonts, rwFontKey)) {
-          document.documentElement.setAttribute('data-reader-font', rwFontKey);
-          document.documentElement.style.setProperty('--reader-window-font', rwFonts[rwFontKey].family);
-          document.documentElement.style.setProperty('--reader-window-font-weight', rwFonts[rwFontKey].weight);
-        } else {
-          document.documentElement.removeAttribute('data-reader-font');
-          document.documentElement.style.removeProperty('--reader-window-font');
-          document.documentElement.style.removeProperty('--reader-window-font-weight');
+        var pcBookKind = {% if (request.blueprint == 'read' or request.path.startswith('/read/')) and book is defined %}{% if has_media_video is defined and has_media_video %}'video'{% elif has_media_audio_only is defined and has_media_audio_only %}'media_audio'{% elif book.audio_filename %}'classic_audio'{% else %}'text'{% endif %}{% else %}''{% endif %};
+        if (pcBookKind) {
+          document.documentElement.setAttribute('data-pc-book-kind', pcBookKind);
         }
-        var rwPadRaw = localStorage.getItem('lute_reader_window_pad_x');
-        if (rwPadRaw !== null && rwPadRaw !== '') {
-          var rwPad = parseInt(rwPadRaw, 10);
-          if (!isNaN(rwPad)) {
-            if (rwPad < 4) rwPad = 4;
-            if (rwPad > 32) rwPad = 32;
-            document.documentElement.style.setProperty('--reader-window-pad-x', rwPad + 'px');
+        var isReadRoute = Boolean(location.pathname && location.pathname.indexOf('/read/') === 0 && !/^\/read\/(editpage|new_page)\//.test(location.pathname));
+        var applyFontToRoot = function (rawKey) {
+          var key = rawKey && Object.prototype.hasOwnProperty.call(rwFontAliases, rawKey)
+            ? rwFontAliases[rawKey]
+            : rawKey;
+          if (key && Object.prototype.hasOwnProperty.call(rwFonts, key)) {
+            document.documentElement.setAttribute('data-reader-font', key);
+            document.documentElement.style.setProperty('--reader-window-font', rwFonts[key].family);
+            document.documentElement.style.setProperty('--reader-window-font-weight', rwFonts[key].weight);
+          } else {
+            document.documentElement.removeAttribute('data-reader-font');
+            document.documentElement.style.removeProperty('--reader-window-font');
+            document.documentElement.style.removeProperty('--reader-window-font-weight');
           }
+        };
+        if (isReadRoute) {
+          var MOB_PROFILES_KEY = 'lute_mob_reader_profiles';
+          var getMobProfileKey = function (kindOverride) {
+            var k = kindOverride || document.documentElement.getAttribute('data-pc-book-kind') || pcBookKind || '';
+            if (k === 'video') return 'video';
+            if (k === 'media_audio' || k === 'audio_sync') return 'audio_sync';
+            return 'text';
+          };
+          var resolveMobFontKey = function (rawKey) {
+            if (!rawKey) return 'default';
+            var mapped = Object.prototype.hasOwnProperty.call(rwFontAliases, rawKey) ? rwFontAliases[rawKey] : rawKey;
+            return Object.prototype.hasOwnProperty.call(rwFonts, mapped) ? mapped : 'default';
+          };
+          var normMobProfile = function (pKey, raw) {
+            var src = raw && typeof raw === 'object' ? raw : {};
+            var fs = parseFloat(src.fontSize);
+            if (isNaN(fs)) fs = 20;
+            fs = Math.max(12, Math.min(40, Math.round(fs)));
+            var lh = parseFloat(src.lineHeight);
+            if (isNaN(lh)) lh = 1.8;
+            lh = Math.max(1.3, Math.min(3.5, Math.round(lh * 10) / 10));
+            var ff = resolveMobFontKey(src.fontFamily);
+            var px = parseInt(src.padX, 10);
+            if (isNaN(px)) px = 14;
+            px = Math.max(4, Math.min(32, px));
+            var al = src.textAlign;
+            if (pKey === 'text') {
+              al = (al === 'justify') ? 'justify' : 'left';
+            } else {
+              al = (al === 'center' || al === 'right' || al === 'justify') ? al : 'left';
+            }
+            var rm = (src.readMode === 'paged') ? 'paged' : 'scroll';
+            return { fontSize: fs, lineHeight: lh, fontFamily: ff, padX: px, textAlign: al, readMode: rm };
+          };
+          var readOrMigrateMobProfiles = function () {
+            var rawStore = null;
+            try { rawStore = localStorage.getItem(MOB_PROFILES_KEY); } catch (e3) {}
+            if (rawStore) {
+              try {
+                var parsed = JSON.parse(rawStore);
+                if (parsed && typeof parsed === 'object') {
+                  return {
+                    v: 1,
+                    text: normMobProfile('text', parsed.text),
+                    audio_sync: normMobProfile('audio_sync', parsed.audio_sync),
+                    video: normMobProfile('video', parsed.video)
+                  };
+                }
+              } catch (e4) {}
+            }
+            var seedFs = null, seedLh = null, seedFf = 'default', seedPx = 14, seedTextAlign = 'left', seedMediaAlign = 'left';
+            try {
+              seedFs = parseFloat(localStorage.getItem('fontSize'));
+              seedLh = parseFloat(localStorage.getItem('paraLineHeight'));
+              seedFf = resolveMobFontKey(localStorage.getItem('lute_reader_window_font'));
+              var pxRaw = localStorage.getItem('lute_reader_window_pad_x');
+              if (pxRaw !== null && pxRaw !== '') {
+                var pxP = parseInt(pxRaw, 10);
+                if (!isNaN(pxP)) seedPx = pxP;
+              }
+              seedTextAlign = localStorage.getItem('lute_mobile_text_align') === 'justify' ? 'justify' : 'left';
+              var mAl = localStorage.getItem('lute_media_text_align');
+              seedMediaAlign = (mAl === 'center' || mAl === 'right' || mAl === 'justify') ? mAl : 'left';
+            } catch (e5) {}
+            var baseSeed = {
+              fontSize: (seedFs !== null && !isNaN(seedFs)) ? seedFs : 20,
+              lineHeight: (seedLh !== null && !isNaN(seedLh)) ? seedLh : 1.8,
+              fontFamily: seedFf,
+              padX: seedPx,
+              readMode: 'scroll'
+            };
+            var migrated = {
+              v: 1,
+              text: normMobProfile('text', { fontSize: baseSeed.fontSize, lineHeight: baseSeed.lineHeight, fontFamily: baseSeed.fontFamily, padX: baseSeed.padX, textAlign: seedTextAlign, readMode: baseSeed.readMode }),
+              audio_sync: normMobProfile('audio_sync', { fontSize: baseSeed.fontSize, lineHeight: baseSeed.lineHeight, fontFamily: baseSeed.fontFamily, padX: baseSeed.padX, textAlign: seedMediaAlign, readMode: baseSeed.readMode }),
+              video: normMobProfile('video', { fontSize: baseSeed.fontSize, lineHeight: baseSeed.lineHeight, fontFamily: baseSeed.fontFamily, padX: baseSeed.padX, textAlign: seedMediaAlign, readMode: baseSeed.readMode })
+            };
+            try { localStorage.setItem(MOB_PROFILES_KEY, JSON.stringify(migrated)); } catch (e6) {}
+            return migrated;
+          };
+          var applyMobProfileToRoot = function (kindOverride) {
+            var pKey = getMobProfileKey(kindOverride);
+            var p = readOrMigrateMobProfiles()[pKey];
+            document.documentElement.style.setProperty('--mob-font-size', p.fontSize + 'px');
+            document.documentElement.style.setProperty('--mob-line-height', String(p.lineHeight));
+            applyFontToRoot(p.fontFamily);
+            document.documentElement.style.setProperty('--reader-window-pad-x', p.padX + 'px');
+            if (pKey === 'text') {
+              if (p.textAlign === 'justify') {
+                document.documentElement.setAttribute('data-mobile-text-align', 'justify');
+              } else {
+                document.documentElement.removeAttribute('data-mobile-text-align');
+              }
+              document.documentElement.removeAttribute('data-mobile-media-align');
+            } else {
+              document.documentElement.setAttribute('data-mobile-media-align', p.textAlign);
+              document.documentElement.removeAttribute('data-mobile-text-align');
+            }
+            return p;
+          };
+          window.LuteMobileProfiles = {
+            getProfileKey: getMobProfileKey,
+            getAll: readOrMigrateMobProfiles,
+            get: function (kindOverride) {
+              return readOrMigrateMobProfiles()[getMobProfileKey(kindOverride)];
+            },
+            set: function (keyOrObj, val, kindOverride) {
+              var pKey = getMobProfileKey(typeof val === 'string' && keyOrObj && typeof keyOrObj === 'object' ? val : kindOverride);
+              var all = readOrMigrateMobProfiles();
+              var cur = all[pKey];
+              var nextRaw = {
+                fontSize: cur.fontSize,
+                lineHeight: cur.lineHeight,
+                fontFamily: cur.fontFamily,
+                padX: cur.padX,
+                textAlign: cur.textAlign,
+                readMode: cur.readMode
+              };
+              if (keyOrObj && typeof keyOrObj === 'object') {
+                for (var fk in keyOrObj) {
+                  if (Object.prototype.hasOwnProperty.call(keyOrObj, fk)) {
+                    nextRaw[fk] = keyOrObj[fk];
+                  }
+                }
+              } else if (typeof keyOrObj === 'string') {
+                nextRaw[keyOrObj] = val;
+              }
+              all[pKey] = normMobProfile(pKey, nextRaw);
+              try { localStorage.setItem(MOB_PROFILES_KEY, JSON.stringify(all)); } catch (e7) {}
+              return all[pKey];
+            },
+            applyToRoot: applyMobProfileToRoot,
+            FONTS: rwFonts,
+            FONT_ALIASES: rwFontAliases
+          };
         }
-        if (localStorage.getItem('lute_mobile_text_align') === 'justify') {
-          document.documentElement.setAttribute('data-mobile-text-align', 'justify');
+        if (window.innerWidth <= 980 && isReadRoute && window.LuteMobileProfiles) {
+          window.LuteMobileProfiles.applyToRoot();
         } else {
-          document.documentElement.removeAttribute('data-mobile-text-align');
+          applyFontToRoot(localStorage.getItem('lute_reader_window_font'));
+          var rwPadRaw = localStorage.getItem('lute_reader_window_pad_x');
+          if (rwPadRaw !== null && rwPadRaw !== '') {
+            var rwPad = parseInt(rwPadRaw, 10);
+            if (!isNaN(rwPad)) {
+              if (rwPad < 4) rwPad = 4;
+              if (rwPad > 32) rwPad = 32;
+              document.documentElement.style.setProperty('--reader-window-pad-x', rwPad + 'px');
+            }
+          }
+          if (localStorage.getItem('lute_mobile_text_align') === 'justify') {
+            document.documentElement.setAttribute('data-mobile-text-align', 'justify');
+          } else {
+            document.documentElement.removeAttribute('data-mobile-text-align');
+          }
         }
         var tbMode = localStorage.getItem('lute_mobile_topbar_mode');
         if (tbMode !== 'compact' && tbMode !== 'overlay' && tbMode !== 'collapsible') {
@@ -101,12 +248,8 @@
         } else {
           document.documentElement.removeAttribute('data-mobile-video-edge');
         }
-        var pcBookKind = {% if (request.blueprint == 'read' or request.path.startswith('/read/')) and book is defined %}{% if has_media_video is defined and has_media_video %}'video'{% elif has_media_audio_only is defined and has_media_audio_only %}'media_audio'{% elif book.audio_filename %}'classic_audio'{% else %}'text'{% endif %}{% else %}''{% endif %};
-        if (pcBookKind) {
-          document.documentElement.setAttribute('data-pc-book-kind', pcBookKind);
-        }
         // PC Reader (> 980px) synchronous pre-paint restoration (zero FOUC)
-        if (window.innerWidth > 980 && location.pathname && location.pathname.indexOf('/read/') === 0 && !/^\/read\/(editpage|new_page)\//.test(location.pathname)) {
+        if (window.innerWidth > 980 && isReadRoute) {
           var isVideoBook = pcBookKind === 'video';
           var panelsKey = isVideoBook ? 'lute_pc_panels_hidden_video' : 'lute_pc_panels_hidden';
           var readModeKey = isVideoBook ? 'lute_pc_read_mode_video' : 'lute_pc_read_mode';

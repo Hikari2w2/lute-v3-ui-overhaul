@@ -285,9 +285,9 @@
   let activeSelectionOrders = [];
 
   function applySelectionBorder(orders) {
-    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected");
+    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected, #thetext span.textitem.lute-lingq-mt, #thetext span.textitem.mob-mt-start, #thetext span.textitem.mob-mt-end");
     for (let i = 0; i < prev.length; i++) {
-      prev[i].classList.remove("lute-lingq-selected");
+      prev[i].classList.remove("lute-lingq-selected", "lute-lingq-mt", "mob-mt-start", "mob-mt-end");
     }
     const clean = [];
     const seen = Object.create(null);
@@ -302,20 +302,50 @@
     }
     activeSelectionOrders = clean;
     if (!clean.length) return;
-    for (let j = 0; j < clean.length; j++) {
-      const sel = '#media-fs-subtitle-box span.word[data-order="' + clean[j] + '"], #thetext span.word[data-order="' + clean[j] + '"]';
+    if (clean.length === 1) {
+      const sel = '#media-fs-subtitle-box span.word[data-order="' + clean[0] + '"], #thetext span.word[data-order="' + clean[0] + '"]';
       const nodes = document.querySelectorAll(sel);
       for (let k = 0; k < nodes.length; k++) {
         nodes[k].classList.add("lute-lingq-selected");
       }
+      return;
+    }
+    let minOrd = Infinity;
+    let maxOrd = -Infinity;
+    for (let j = 0; j < clean.length; j++) {
+      const fsSel = '#media-fs-subtitle-box span.word[data-order="' + clean[j] + '"]';
+      const fsNodes = document.querySelectorAll(fsSel);
+      for (let k = 0; k < fsNodes.length; k++) {
+        fsNodes[k].classList.add("lute-lingq-selected");
+      }
+      const numOrd = parseInt(clean[j], 10);
+      if (!isNaN(numOrd)) {
+        if (numOrd < minOrd) minOrd = numOrd;
+        if (numOrd > maxOrd) maxOrd = numOrd;
+      }
+    }
+    if (minOrd <= maxOrd && isFinite(minOrd) && isFinite(maxOrd)) {
+      const items = document.querySelectorAll("#thetext span.textitem[data-order]");
+      let firstEl = null;
+      let lastEl = null;
+      for (let m = 0; m < items.length; m++) {
+        const ord = parseInt(items[m].getAttribute("data-order"), 10);
+        if (!isNaN(ord) && ord >= minOrd && ord <= maxOrd) {
+          items[m].classList.add("lute-lingq-mt");
+          if (!firstEl) firstEl = items[m];
+          lastEl = items[m];
+        }
+      }
+      if (firstEl) firstEl.classList.add("mob-mt-start");
+      if (lastEl) lastEl.classList.add("mob-mt-end");
     }
   }
 
   function clearSelectionBorder() {
     activeSelectionOrders = [];
-    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected");
+    const prev = document.querySelectorAll("#media-fs-subtitle-box span.word.lute-lingq-selected, #thetext span.word.lute-lingq-selected, #thetext span.textitem.lute-lingq-mt, #thetext span.textitem.mob-mt-start, #thetext span.textitem.mob-mt-end");
     for (let i = 0; i < prev.length; i++) {
-      prev[i].classList.remove("lute-lingq-selected");
+      prev[i].classList.remove("lute-lingq-selected", "lute-lingq-mt", "mob-mt-start", "mob-mt-end");
     }
   }
 
@@ -475,6 +505,25 @@
   let htmlHoverCache = Object.create(null);
   let termLookupCache = Object.create(null);
   let aiCache = Object.create(null);
+  let cachedAllTags = null;
+
+  function mergeCachedAllTags(tags) {
+    if (!Array.isArray(tags) || !tags.length) return;
+    if (cachedAllTags === null) cachedAllTags = [];
+    for (let i = 0; i < tags.length; i++) {
+      const t = cleanZws(tags[i]);
+      if (!t) continue;
+      let exists = false;
+      const tLow = t.toLowerCase();
+      for (let j = 0; j < cachedAllTags.length; j++) {
+        if (String(cachedAllTags[j]).toLowerCase() === tLow) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) cachedAllTags.push(t);
+    }
+  }
 
   function termCacheKey(id, langId, text) {
     if (id && Number(id) > 0) return "id:" + String(id);
@@ -517,10 +566,18 @@
       url += "lang_id=" + encodeURIComponent(String(opts.langId || getBookLangId())) +
         "&text=" + encodeURIComponent(cleanZws(opts.text).replace(/\//g, "LUTESLASH"));
     }
+    if (cachedAllTags !== null) {
+      url += "&include_tags=0";
+    }
     const p = fetch(url, { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         if (!d || d.error) return null;
+        if (Array.isArray(d.all_tags)) {
+          cachedAllTags = d.all_tags.slice();
+        } else if (cachedAllTags !== null) {
+          d.all_tags = cachedAllTags.slice();
+        }
         termLookupCache[key] = d;
         if (d.id) termLookupCache["id:" + String(d.id)] = d;
         if (d.lang_id && d.text) termLookupCache[termCacheKey(null, d.lang_id, d.text)] = d;
@@ -4118,9 +4175,7 @@
       html += "  </div>";
       html += "</div>";
 
-      if (isSplitMode()) {
-        html += renderMetaBlockHtml();
-      }
+      html += renderMetaBlockHtml();
 
       col.innerHTML = html;
       const tas = col.querySelectorAll(".lmc-translation-input");
@@ -4135,6 +4190,9 @@
       if (!cardEl || !state) return;
       const col = cardEl.querySelector(".lmc-dict-col");
       if (!col) return;
+
+      const studyLang = cleanZws((state && state.language_name) || getBookLangName() || "English") || "English";
+      const transLang = cleanZws(aiSettings.translation_language || aiSettings.native_language || "");
 
       const slideList = (Array.isArray(pages) && pages.length > 0)
         ? pages
@@ -4206,14 +4264,44 @@
           html += '        <div class="lmc-context-notes-text">' + escapeHtml(cleanZws(ai.notes)) + "</div>";
           html += "      </div>";
         }
+        if (!isSplitMode() && !spLoading && ai) {
+          const spExamples = Array.isArray(ai.examples) ? ai.examples : [];
+          const spExItems = (Array.isArray(ai.example_items) && ai.example_items.length > 0)
+            ? ai.example_items
+            : spExamples;
+          const inlineEx = [];
+          for (let ei = 0; ei < spExItems.length && inlineEx.length < 2; ei++) {
+            const parsedEx = parseAiExampleItem(spExItems[ei], studyLang, transLang);
+            if (parsedEx && parsedEx.sentence) inlineEx.push(parsedEx);
+          }
+          if (inlineEx.length > 0) {
+            const moreLabel = (sentencesCount && sentencesCount > 0)
+              ? ("All sentences (" + sentencesCount + ") ›")
+              : "All examples ›";
+            html += '      <div class="lmc-dict-card lmc-inline-ai-examples">';
+            html += '        <div class="lmc-inline-ex-hdr">';
+            html += '          <span class="lmc-dict-title">AI Examples</span>';
+            html += '          <button type="button" class="lmc-inline-ex-more" data-lmc-action="switch-tab" data-tab="sentences">' + escapeHtml(moreLabel) + "</button>";
+            html += "        </div>";
+            for (let ie = 0; ie < inlineEx.length; ie++) {
+              const exObj = inlineEx[ie];
+              html += '        <div class="lmc-inline-ex-row">';
+              html += '          <div class="lmc-ai-ex-body">';
+              html += '            <div class="lmc-sent-item-text">' + highlightTermInSentence(exObj.sentence, state.text) + "</div>";
+              if (exObj.translation) {
+                html += '            <div class="lmc-ex-tr">' + escapeHtml(exObj.translation) + "</div>";
+              }
+              html += "          </div>";
+              html += '          <button type="button" class="lmc-circle-btn is-sm lmc-sent-audio-btn" data-lmc-action="play-saved-sentence" data-is-ai-example="1" data-sent-lang="' + escapeHtml(studyLang) + '" data-sent-text="' + escapeHtml(exObj.sentence) + '" aria-label="Play example audio">' + ICONS.speakerSmClean + "</button>";
+              html += "        </div>";
+            }
+            html += "      </div>";
+          }
+        }
         html += "    </div>";
       }
       html += "  </div>";
       html += "</div>";
-
-      if (!isSplitMode()) {
-        html += renderMetaBlockHtml();
-      }
 
       col.innerHTML = html;
       const vp = col.querySelector(".lmc-dict-sense-viewport");
@@ -5557,6 +5645,9 @@
             openedAsUnknown = false;
             preLinkSnapshot = null;
             clearDirty();
+            if (state && Array.isArray(state.tags) && state.tags.length) {
+              mergeCachedAllTags(state.tags);
+            }
             invalidateTermCaches();
             updateDomWordsAfterSave(res.term_id, res.status, wasNewMulti, res.affected_term_ids);
             const cbSave = openCallbacks && openCallbacks.onSave;
@@ -5780,6 +5871,8 @@
         const v = cleanZws(e.target.value).slice(0, 20);
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
+          mergeCachedAllTags([v]);
+          state.all_tags = cachedAllTags.slice();
           markDirty("tags");
           renderEditorCol();
           renderDictCol();
@@ -6068,6 +6161,8 @@
         const v = inp ? cleanZws(inp.value).slice(0, 20) : "";
         if (v && !hasTagCI(state.tags, v)) {
           state.tags.push(v);
+          mergeCachedAllTags([v]);
+          state.all_tags = cachedAllTags.slice();
           markDirty("tags");
           renderEditorCol();
           renderDictCol();
@@ -6336,7 +6431,9 @@
         romanization: cleanZws(payload.termData?.romanization || ""),
         show_romanization: payload.termData?.show_romanization !== false,
         tags: Array.isArray(payload.termData?.tags) ? payload.termData.tags.slice() : [],
-        all_tags: Array.isArray(payload.termData?.all_tags) ? payload.termData.all_tags.slice() : [],
+        all_tags: Array.isArray(payload.termData?.all_tags)
+          ? payload.termData.all_tags.slice()
+          : (cachedAllTags !== null ? cachedAllTags.slice() : []),
         parents: Array.isArray(payload.termData?.parents) ? payload.termData.parents.slice() : [],
         parent_data: payload.termData?.parent_data || null,
         sync_status: Boolean(payload.termData?.sync_status),
@@ -6678,6 +6775,13 @@
           sentencesData = Array.isArray(d.sentences) ? d.sentences : [];
           sentencesCount = sentencesData.length;
           renderNavTabs();
+          if (cardEl && !isSplitMode() && sentencesCount > 0) {
+            const moreBtns = cardEl.querySelectorAll(".lmc-inline-ex-more");
+            const moreTxt = "All sentences (" + sentencesCount + ") ›";
+            for (let mb = 0; mb < moreBtns.length; mb++) {
+              moreBtns[mb].textContent = moreTxt;
+            }
+          }
           if (activeTab === "sentences") renderSentencesPanel();
         })
         .catch(function () {});

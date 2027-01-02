@@ -304,7 +304,9 @@
     flowMode: readPref('lute_media_flow_mode', 'lines'),
     textWidth: readPref('lute_media_text_width', 'full'),
     textAlign: (function () {
-      var rawAlign = readPref('lute_media_text_align', 'left');
+      var rawAlign = (window.innerWidth <= 980 && window.LuteMobileProfiles)
+        ? window.LuteMobileProfiles.get().textAlign
+        : readPref('lute_media_text_align', 'left');
       return (rawAlign === 'center' || rawAlign === 'right' || rawAlign === 'justify') ? rawAlign : 'left';
     })(),
     textOffset: clampedOffset,
@@ -4245,6 +4247,9 @@
       theText.classList.toggle('media-text-compact', prefs.textWidth === 'compact');
       theText.classList.remove('media-text-align-left', 'media-text-align-center', 'media-text-align-right', 'media-text-align-justify');
       theText.classList.add('media-text-align-' + prefs.textAlign);
+      if (window.innerWidth <= 980 && window.LuteMobileProfiles) {
+        document.documentElement.setAttribute('data-mobile-media-align', prefs.textAlign);
+      }
       theText.style.setProperty('--media-cue-gap', prefs.cueGap + 'px');
       theText.style.setProperty('--media-text-offset', prefs.textOffset + 'px');
     }
@@ -8076,7 +8081,12 @@
           if (nextAlign === 'left' || nextAlign === 'center' || nextAlign === 'right' || nextAlign === 'justify') {
             e.preventDefault();
             prefs.textAlign = nextAlign;
-            writePref('lute_media_text_align', prefs.textAlign);
+            if (window.innerWidth <= 980 && window.LuteMobileProfiles) {
+              window.LuteMobileProfiles.set('textAlign', nextAlign);
+              document.documentElement.setAttribute('data-mobile-media-align', nextAlign);
+            } else {
+              writePref('lute_media_text_align', prefs.textAlign);
+            }
             applyCustomization();
           }
         });

@@ -219,6 +219,8 @@ function _add_mobile_interactions() {
   let curEndIdx = -1;
   let paintedLo = -1;
   let paintedHi = -1;
+  let paintedItemLo = -1;
+  let paintedItemHi = -1;
   let rafId = null;
   let pendingX = 0;
   let pendingY = 0;
@@ -246,33 +248,47 @@ function _add_mobile_interactions() {
   }
 
   function paintRange(nextLo, nextHi) {
-    if (paintedLo !== -1 && paintedHi !== -1) {
-      for (let i = paintedLo; i <= paintedHi; i++) {
-        if (i < nextLo || i > nextHi) {
-          const el = cachedWords[i];
+    const nextItemLo = (nextLo !== -1 && nextHi !== -1) ? cachedWordItemIdx[nextLo] : -1;
+    const nextItemHi = (nextLo !== -1 && nextHi !== -1) ? cachedWordItemIdx[nextHi] : -1;
+    if (paintedItemLo !== -1 && cachedItems[paintedItemLo]) {
+      cachedItems[paintedItemLo].classList.remove('mob-mt-start');
+    }
+    if (paintedItemHi !== -1 && cachedItems[paintedItemHi]) {
+      cachedItems[paintedItemHi].classList.remove('mob-mt-end');
+    }
+    if (paintedItemLo !== -1 && paintedItemHi !== -1) {
+      for (let i = paintedItemLo; i <= paintedItemHi; i++) {
+        if (i < nextItemLo || i > nextItemHi) {
+          const el = cachedItems[i];
           if (el) el.classList.remove('lute-drag-selecting');
         }
       }
     }
-    if (nextLo !== -1 && nextHi !== -1) {
-      for (let i = nextLo; i <= nextHi; i++) {
-        if (paintedLo === -1 || i < paintedLo || i > paintedHi) {
-          const el = cachedWords[i];
+    if (nextItemLo !== -1 && nextItemHi !== -1) {
+      for (let i = nextItemLo; i <= nextItemHi; i++) {
+        if (paintedItemLo === -1 || i < paintedItemLo || i > paintedItemHi) {
+          const el = cachedItems[i];
           if (el) el.classList.add('lute-drag-selecting');
         }
       }
+      if (cachedItems[nextItemLo]) cachedItems[nextItemLo].classList.add('mob-mt-start');
+      if (cachedItems[nextItemHi]) cachedItems[nextItemHi].classList.add('mob-mt-end');
     }
     paintedLo = nextLo;
     paintedHi = nextHi;
+    paintedItemLo = nextItemLo;
+    paintedItemHi = nextItemHi;
   }
 
   function clearDragState() {
     clearHoldTimer();
     cancelPendingRaf();
-    if (paintedLo !== -1 && paintedHi !== -1) {
-      for (let i = paintedLo; i <= paintedHi; i++) {
-        const el = cachedWords[i];
-        if (el) el.classList.remove('lute-drag-selecting');
+    if (paintedItemLo !== -1 && paintedItemHi !== -1) {
+      for (let i = paintedItemLo; i <= paintedItemHi; i++) {
+        const el = cachedItems[i];
+        if (el) {
+          el.classList.remove('lute-drag-selecting', 'mob-mt-start', 'mob-mt-end');
+        }
       }
     }
     activeTouchId = null;
@@ -288,6 +304,8 @@ function _add_mobile_interactions() {
     curEndIdx = -1;
     paintedLo = -1;
     paintedHi = -1;
+    paintedItemLo = -1;
+    paintedItemHi = -1;
   }
 
   function getRangeCharLength(idxA, idxB) {
