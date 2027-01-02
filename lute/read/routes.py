@@ -145,6 +145,8 @@ def new_page(bookid, position, pagenum):
     "Create a new page."
     form = TextForm()
     book = _find_book(bookid)
+    if book is None:
+        return redirect("/", 302)
 
     if form.validate_on_submit():
         t = None
@@ -163,9 +165,22 @@ def new_page(bookid, position, pagenum):
 
         return redirect(f"/read/{book.id}", 302)
 
+    safe_pagenum = book.page_in_range(pagenum)
+    edit_action = "new_before" if position == "before" else "new_after"
+    has_media = bool(get_book_media_type(book.id))
+    cancel_url = f"/read/{book.id}/page/{safe_pagenum}"
     text_dir = "rtl" if book.language.right_to_left else "ltr"
     return render_template(
-        "read/page_edit_form.html", hide_top_menu=True, form=form, text_dir=text_dir
+        "read/page_edit_form.html",
+        hide_top_menu=True,
+        form=form,
+        text_dir=text_dir,
+        book=book,
+        pagenum=safe_pagenum,
+        page_count=book.page_count,
+        edit_action=edit_action,
+        has_media=has_media,
+        cancel_url=cancel_url,
     )
 
 
@@ -722,18 +737,32 @@ def flashcopied():
 def edit_page(bookid, pagenum):
     "Edit the text on a page."
     book = _find_book(bookid)
+    if book is None:
+        return redirect("/", 302)
     text = book.text_at_page(pagenum)
     if text is None:
         return redirect("/", 302)
+    safe_pagenum = book.page_in_range(pagenum)
     form = TextForm(obj=text)
 
     if form.validate_on_submit():
         form.populate_obj(text)
         db.session.add(text)
         db.session.commit()
-        return redirect(f"/read/{book.id}", 302)
+        return redirect(f"/read/{book.id}/page/{safe_pagenum}", 302)
 
+    has_media = bool(get_book_media_type(book.id))
+    cancel_url = f"/read/{book.id}/page/{safe_pagenum}"
     text_dir = "rtl" if book.language.right_to_left else "ltr"
     return render_template(
-        "read/page_edit_form.html", hide_top_menu=True, form=form, text_dir=text_dir
+        "read/page_edit_form.html",
+        hide_top_menu=True,
+        form=form,
+        text_dir=text_dir,
+        book=book,
+        pagenum=safe_pagenum,
+        page_count=book.page_count,
+        edit_action="edit",
+        has_media=has_media,
+        cancel_url=cancel_url,
     )

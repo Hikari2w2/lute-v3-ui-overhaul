@@ -1,0 +1,594 @@
+/* ==========================================================================
+   Page Editor Overhaul — Isolated CSS (100% scoped to body.lute-edit-page-view)
+   Zero backdrop-filter; solid Mantine Dark & Light surfaces.
+   ========================================================================== */
+
+body.lute-edit-page-view {
+  background-color: var(--bg-color) !important;
+  color: var(--text-main) !important;
+  overflow-x: clip !important;
+  margin: 0 !important;
+}
+
+body.lute-edit-page-view .container {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  padding: 24px 20px 32px 20px !important;
+  box-sizing: border-box !important;
+}
+
+body.lute-edit-page-view .ep-shell {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Header */
+body.lute-edit-page-view .ep-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-elevated);
+  color: var(--text-bright);
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+              background-color 140ms ease,
+              border-color 140ms ease;
+}
+
+body.lute-edit-page-view .ep-icon-btn:hover {
+  border-color: var(--text-muted);
+}
+
+body.lute-edit-page-view .ep-icon-btn:active {
+  transform: scale(0.92);
+}
+
+body.lute-edit-page-view .ep-title-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+body.lute-edit-page-view .ep-title-group h1 {
+  margin: 0;
+  padding: 0;
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-bright);
+  letter-spacing: -0.01em;
+}
+
+body.lute-edit-page-view .ep-book-title {
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lute-edit-page-view .ep-header-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-bright);
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+body.lute-edit-page-view .ep-badge-muted {
+  color: var(--text-muted);
+}
+
+body.lute-edit-page-view .ep-mob-save-btn {
+  display: none;
+}
+
+/* Toolbar & segmented pill */
+body.lute-edit-page-view .ep-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-toolbar[hidden],
+body.lute-edit-page-view .ep-seg-group[hidden],
+body.lute-edit-page-view .ep-slice-hint[hidden],
+body.lute-edit-page-view .ep-badge[hidden] {
+  display: none !important;
+}
+
+body.lute-edit-page-view .ep-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+body.lute-edit-page-view .ep-seg-btn {
+  position: relative;
+  height: 30px;
+  padding: 0 12px;
+  margin: 0;
+  margin-left: -1px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-elevated);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+              background-color 140ms ease,
+              border-color 140ms ease,
+              color 140ms ease;
+}
+
+body.lute-edit-page-view .ep-seg-btn:first-child {
+  margin-left: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+body.lute-edit-page-view .ep-seg-btn:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+body.lute-edit-page-view .ep-seg-btn:hover:not(:disabled) {
+  z-index: 2;
+  border-color: var(--text-muted);
+  color: var(--text-bright);
+}
+
+body.lute-edit-page-view .ep-seg-btn.is-active {
+  z-index: 2;
+  background-color: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+body.lute-edit-page-view .ep-seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+body.lute-edit-page-view .ep-seg-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+body.lute-edit-page-view .ep-slice-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Media-sync warning banner */
+body.lute-edit-page-view .ep-media-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--status-2-bg);
+  color: var(--status-2-color);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-media-banner svg {
+  flex-shrink: 0;
+}
+
+/* Form errors */
+body.lute-edit-page-view .ep-errors {
+  margin: 12px 18px 0 18px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background-color: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--text-bright);
+  font-size: 0.84rem;
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-error-field {
+  margin: 0 0 4px 0;
+  font-weight: 600;
+}
+
+body.lute-edit-page-view .ep-errors ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* Form & Textarea */
+body.lute-edit-page-view .ep-form {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+body.lute-edit-page-view .ep-editor-wrap {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+body.lute-edit-page-view .ep-textarea {
+  display: block;
+  width: 100%;
+  min-height: clamp(360px, 60dvh, 680px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-elevated);
+  color: var(--text-bright);
+  font-family: inherit;
+  font-size: 15.5px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+  box-shadow: none;
+  -webkit-appearance: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+body.lute-edit-page-view .ep-textarea[hidden] {
+  display: none !important;
+}
+
+html[data-color-scheme="light"] body.lute-edit-page-view .ep-textarea {
+  background-color: var(--surface) !important;
+  color: var(--text-bright) !important;
+  border-color: var(--border) !important;
+}
+
+body.lute-edit-page-view .ep-textarea:focus,
+html[data-color-scheme="light"] body.lute-edit-page-view .ep-textarea:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 2px var(--primary-soft) !important;
+}
+
+/* Footer */
+body.lute-edit-page-view .ep-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface);
+  flex-shrink: 0;
+}
+
+body.lute-edit-page-view .ep-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+body.lute-edit-page-view .ep-stat.is-warn {
+  color: var(--status-2-color);
+  font-weight: 600;
+}
+
+body.lute-edit-page-view .ep-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Buttons (custom classes to avoid global .btn overrides) */
+body.lute-edit-page-view .ep-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  margin: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--lute-motion-tap, 210ms) var(--lute-ease-tap, cubic-bezier(0.34, 1.38, 0.64, 1)),
+              background-color 140ms ease,
+              border-color 140ms ease;
+}
+
+body.lute-edit-page-view .ep-btn:active {
+  transform: scale(0.92);
+}
+
+body.lute-edit-page-view .ep-btn-primary {
+  background-color: var(--primary);
+  border: 1px solid var(--primary);
+  color: #FFFFFF;
+}
+
+body.lute-edit-page-view .ep-btn-primary:hover {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+body.lute-edit-page-view .ep-btn-ghost {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-bright);
+}
+
+body.lute-edit-page-view .ep-btn-ghost:hover {
+  border-color: var(--text-muted);
+}
+
+body.lute-edit-page-view .ep-btn-danger {
+  background-color: var(--danger);
+  border: 1px solid var(--danger);
+  color: #FFFFFF;
+}
+
+body.lute-edit-page-view .ep-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1;
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  border: none;
+}
+
+/* Discard modal */
+body.lute-edit-page-view .ep-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: rgba(0, 0, 0, 0.56);
+  box-sizing: border-box;
+}
+
+body.lute-edit-page-view .ep-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+body.lute-edit-page-view .ep-modal-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 20px;
+  border-radius: 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+  animation: ep-modal-pop var(--lute-motion-enter, 215ms) var(--lute-ease-spring, cubic-bezier(0.32, 1.30, 0.56, 1));
+}
+
+body.lute-edit-page-view .ep-modal-title {
+  margin: 0 0 6px 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+body.lute-edit-page-view .ep-modal-desc {
+  margin: 0 0 18px 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+body.lute-edit-page-view .ep-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@keyframes ep-modal-pop {
+  from {
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ==========================================================================
+   Mobile layout (<= 980px)
+   ========================================================================== */
+@media screen and (max-width: 980px) {
+  body.lute-edit-page-view {
+    height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  body.lute-edit-page-view .container {
+    height: 100dvh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  body.lute-edit-page-view .ep-shell {
+    height: 100dvh;
+    max-width: 100%;
+    border: none;
+    border-radius: 0;
+  }
+
+  body.lute-edit-page-view .ep-header {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  body.lute-edit-page-view .ep-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+
+  body.lute-edit-page-view .ep-header-meta {
+    display: none;
+  }
+
+  body.lute-edit-page-view .ep-mob-save-btn {
+    display: inline-flex;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 14px;
+    font-size: 0.88rem;
+  }
+
+  body.lute-edit-page-view .ep-media-banner {
+    padding: 8px 12px;
+    font-size: 0.76rem;
+  }
+
+  body.lute-edit-page-view .ep-errors {
+    margin: 8px 12px 0 12px;
+    font-size: 0.8rem;
+  }
+
+  body.lute-edit-page-view .ep-form {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  body.lute-edit-page-view .ep-editor-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  body.lute-edit-page-view .ep-textarea {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    font-size: 16px;
+    line-height: 1.6;
+    padding: 12px;
+    resize: none;
+    overflow-y: auto;
+  }
+
+  body.lute-edit-page-view .ep-footer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+  }
+
+  body.lute-edit-page-view .ep-footer #submit,
+  body.lute-edit-page-view .ep-kbd {
+    display: none;
+  }
+
+  body.lute-edit-page-view .ep-btn-ghost {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 14px;
+  }
+
+  html.lute-no-blur body.lute-edit-page-view .ep-modal-card {
+    backdrop-filter: none !important;
+    background-color: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+  }
+
+  html.lute-no-blur[data-color-scheme="light"] body.lute-edit-page-view .ep-modal-card {
+    backdrop-filter: none !important;
+    background-color: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  body.lute-edit-page-view .ep-icon-btn,
+  body.lute-edit-page-view .ep-seg-btn,
+  body.lute-edit-page-view .ep-btn,
+  body.lute-edit-page-view .ep-textarea {
+    transition: none !important;
+  }
+  body.lute-edit-page-view .ep-icon-btn:active,
+  body.lute-edit-page-view .ep-seg-btn:active:not(:disabled),
+  body.lute-edit-page-view .ep-btn:active {
+    transform: none !important;
+  }
+  body.lute-edit-page-view .ep-modal-card {
+    animation: none !important;
+  }
+}
